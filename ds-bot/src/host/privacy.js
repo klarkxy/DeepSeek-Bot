@@ -201,7 +201,8 @@ export function install(rt) {
         if (bot) throw closed(bot, 'capabilities')
         return
       }
-      case 'update_bot': {
+      case 'update_bot':
+      case 'crop_avatar': {
         const bot = target(args.bot)
         if (bot) throw closed(bot, 'settings')
         return

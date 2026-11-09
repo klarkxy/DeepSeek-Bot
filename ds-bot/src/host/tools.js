@@ -1,8 +1,12 @@
 // Team tools: the roster, bot-to-bot messages, group chat settings and posts, and the
 // question and view cards. Group rounds and reading chats are in groups.js.
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { readAvatar } from './avatar.js'
+import { readAvatar, readImageSource } from './avatar.js'
+import { SOURCE_MAX_BYTES as CROP_SOURCE_MAX_BYTES, cropAvatar } from './avatar-crop.js'
 import { COLORS, EXTRA_COLORS, MESSAGE_INLINE_MAX, ROOM_MODES, SOURCE_KIND } from './constants.js'
 import { within } from './folders.js'
 import { absoluteLinks } from './links.js'
@@ -46,6 +50,15 @@ const AVATAR_PARAM = {
   description: 'Profile picture: a local image path (a relative path starts in your working folder) or a data URL. PNG, JPEG, WebP, or GIF; square, 256x256 recommended, up to 120 KB. Images are not resized.',
 }
 const WORKING_DIRECTORY_TOOL = 'working_directory'
+
+// Outside the Bot's folders, so a preview does not land in the user's project.
+async function savePreview({ bytes, mime }) {
+  const folder = join(tmpdir(), 'ds-bot-avatar-previews')
+  await mkdir(folder, { recursive: true })
+  const path = join(folder, `${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.${mime === 'image/png' ? 'png' : 'jpg'}`)
+  await writeFile(path, bytes)
+  return path
+}
 
 export function install(rt) {
   const { ctx, state } = rt
@@ -403,6 +416,45 @@ export function install(rt) {
         return bot.id === caller.id ? `Updated ${next.name}. From your next step on, you work in ${folder}.` : `Updated ${next.name}. It now works in ${folder}.`
       } catch (error) {
         return `Could not update the Bot: ${error.message}`
+      }
+    },
+  }))
+
+  const FRACTION = side => ({ type: 'number', description: `${side}, as a fraction of the picture as it is shown (0 to 1); give all four, or none for the centre square` })
+  rt.teamTools.push(defineTool({
+    name: 'crop_avatar',
+    description: 'Main Bot only. Cut a square out of a larger PNG or JPEG picture, scale it to at most 256x256, and make it a Bot\'s profile picture. Look at the picture first (read_image) and choose the part around the face or subject; a part that is not square becomes the square around it. With apply false you get a preview file to check with read_image first.',
+    parameters: {
+      image: { type: 'string', required: true, description: 'The picture: a local image path (a relative path starts in your working folder) or a data URL. PNG or JPEG, up to 25 MB.' },
+      bot: { type: 'string', description: 'Exact name of the Bot that gets the photo; leave out for yourself' },
+      left: FRACTION('Left edge of the part to keep'),
+      top: FRACTION('Top edge of the part to keep'),
+      width: FRACTION('Width of the part to keep'),
+      height: FRACTION('Height of the part to keep'),
+      apply: { type: 'boolean', description: 'false: only save the cropped photo to a preview file and return its path. Default true: set it as the Bot\'s photo.' },
+    },
+    output,
+    async execute(args, exec) {
+      await rt.load()
+      const self = rt.selfOf(exec.agent?.id)
+      if (!rt.isMain(self)) return 'Only a Main Bot can crop profile pictures. Ask a Main Bot, or pass a square image of up to 120 KB to update_bot.'
+      const bot = args.bot ? rt.findBot(args.bot) : rt.botOf(self)
+      if (bot === undefined) return `No Bot named ${args.bot}.`
+      try {
+        const source = await readImageSource(String(args.image ?? ''), { baseDir: rt.sessionFolder?.(exec.agent?.session ?? exec.agent), isData: rt.inData, maxBytes: CROP_SOURCE_MAX_BYTES })
+        const cropped = cropAvatar(source, args)
+        const { x, y, side } = cropped.square
+        const what = `a ${side}x${side} square at (${x}, ${y}) of the ${cropped.picture.width}x${cropped.picture.height} picture, scaled to ${cropped.side}x${cropped.side}`
+        if (args.apply === false) {
+          const path = await savePreview(cropped)
+          return `Saved a preview of ${what} at ${path}. Check it with read_image, then call crop_avatar again with apply true, or pass this file to update_bot as avatar.`
+        }
+        const image = await readAvatar(`data:${cropped.mime};base64,${cropped.bytes.toString('base64')}`)
+        // Read after the waits above, so a character chosen meanwhile stays.
+        const next = await rt.updateBot(bot.id, { avatar: { ...rt.botOf(bot.id)?.avatar, image } }, self, exec.agent?.id)
+        return `Set ${next.name}'s photo from ${what}.`
+      } catch (error) {
+        return `Could not crop the photo: ${error.message}`
       }
     },
   }))

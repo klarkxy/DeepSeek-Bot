@@ -276,7 +276,8 @@ test('a Bot cannot reach the library: no tool offers it', async (t) => {
   t.after(stop)
 
   const names = rt.teamTools.map(d => d.name)
-  assert.equal(names.some(name => /avatar|library|photo/i.test(name)), false)
+  // crop_avatar cuts a photo from a picture the Bot names; it does not read the library.
+  assert.equal(names.some(name => name !== 'crop_avatar' && /avatar|library|photo/i.test(name)), false)
   // The tools that set a photo still take a path or a data URL.
   for (const name of ['create_bot', 'update_bot']) {
     const schema = rt.teamTools.find(d => d.name === name).parameters

@@ -10,7 +10,7 @@ import { MAX_AVATAR_IMAGE } from './constants.js'
 // Base64 is four characters for every three bytes, and the data URL adds a mime
 // prefix, so a raw image must stay under this to fit MAX_AVATAR_IMAGE once stored.
 const LONGEST_PREFIX = 'data:image/jpeg;base64,'
-const MAX_BYTES = Math.floor((MAX_AVATAR_IMAGE - LONGEST_PREFIX.length) / 4) * 3
+export const MAX_BYTES = Math.floor((MAX_AVATAR_IMAGE - LONGEST_PREFIX.length) / 4) * 3
 const HINT = 'Use a square image; 256x256 is recommended.'
 const MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 
@@ -44,7 +44,9 @@ const expandHome = (text) => {
   return text
 }
 
-async function readLocal(path, baseDir, isData) {
+const sourceTooLarge = limit => size => `The image is too large: ${size} bytes, and the limit is ${limit} bytes.`
+
+async function readLocalBytes(path, baseDir, isData, maxBytes, large) {
   const full = resolve(baseDir ?? process.cwd(), expandHome(path))
   // Checked and read at the real path, where links lead, so a link cannot reach into
   // DSH's data, and one changed after the check is not followed.
@@ -59,18 +61,18 @@ async function readLocal(path, baseDir, isData) {
   }
   if (!info.isFile()) throw new Error(`${full} is not an image file. Pass the path of an image file.`)
   if (await isData?.(real)) throw new Error(`${full} is in DeepSeek Harness data, so it cannot be a Bot's photo. Pass an image from another folder.`)
-  if (info.size > MAX_BYTES) throw new Error(tooLarge(info.size))
+  if (info.size > maxBytes) throw new Error(large(info.size))
   let bytes
   try {
     bytes = await readFile(real)
   } catch (error) {
     throw new Error(`Cannot read the image at ${full}: ${error?.code === 'EACCES' ? 'permission denied' : error.message}`)
   }
-  if (bytes.length > MAX_BYTES) throw new Error(tooLarge(bytes.length))
-  return toDataUrl(bytes)
+  if (bytes.length > maxBytes) throw new Error(large(bytes.length))
+  return bytes
 }
 
-function readDataUrl(value) {
+function dataUrlBytes(value) {
   const comma = value.indexOf(',')
   if (comma === -1) throw new Error(`The avatar data URL has no comma before its image data. ${HINT}`)
   const header = value.slice('data:'.length, comma)
@@ -81,7 +83,11 @@ function readDataUrl(value) {
   if (payload === '' || payload.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(payload)) {
     throw new Error('The avatar data URL does not hold valid base64 image data.')
   }
-  const bytes = Buffer.from(payload, 'base64')
+  return Buffer.from(payload, 'base64')
+}
+
+function readDataUrl(value) {
+  const bytes = dataUrlBytes(value)
   return { url: toDataUrl(bytes), bytes, mime: mimeOf(bytes) }
 }
 
@@ -96,12 +102,30 @@ export function avatarBytes(value) {
 // lies in data a Bot may not read from. Links are not fetched: the host would reach
 // addresses, such as local services, that dsh's own web fetch refuses.
 export async function readAvatar(input, { baseDir, isData } = {}) {
+  const value = checkedInput(input)
+  if (/^data:/i.test(value)) return readDataUrl(value).url
+  return toDataUrl(await readLocalBytes(value, baseDir, isData, MAX_BYTES, tooLarge))
+}
+
+// The same inputs as readAvatar, for an image that is cut down before it is stored:
+// the raw bytes and their real type, up to `maxBytes`.
+export async function readImageSource(input, { baseDir, isData, maxBytes }) {
+  const value = checkedInput(input)
+  const large = sourceTooLarge(maxBytes)
+  const bytes = /^data:/i.test(value) ? dataUrlBytes(value) : await readLocalBytes(value, baseDir, isData, maxBytes, large)
+  if (bytes.length > maxBytes) throw new Error(large(bytes.length))
+  const mime = mimeOf(bytes)
+  if (mime === undefined) throw new Error('The image must be a PNG, JPEG, WebP, or GIF file.')
+  return { bytes, mime }
+}
+
+function checkedInput(input) {
   const value = typeof input === 'string' ? input.trim() : ''
   if (value === '') throw new Error(`Give an image path or a data URL. ${HINT}`)
-  if (/^data:/i.test(value)) return readDataUrl(value).url
+  if (/^data:/i.test(value)) return value
   if (/^https?:\/\//i.test(value)) throw new Error('An http(s) link is not downloaded here. Save the image to a file and pass its path, or pass a data URL.')
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) throw new Error(`The avatar must be a local image path or a data URL. ${HINT}`)
   // A network path (\\host\share) would make Windows connect to that host and sign in.
   if (/^[\\/]{2}/.test(value)) throw new Error('A network path is not read here. Copy the image to this computer and pass its path, or pass a data URL.')
-  return readLocal(value, baseDir, isData)
+  return value
 }
