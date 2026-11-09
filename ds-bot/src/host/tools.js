@@ -423,7 +423,7 @@ export function install(rt) {
   const FRACTION = side => ({ type: 'number', description: `${side}, as a fraction of the picture as it is shown (0 to 1); give all four, or none for the centre square` })
   rt.teamTools.push(defineTool({
     name: 'crop_avatar',
-    description: 'Main Bot only. Cut a square out of a larger PNG or JPEG picture, scale it to at most 256x256, and make it a Bot\'s profile picture. Look at the picture first (read_image) and choose the part around the face or subject; a part that is not square becomes the square around it. With apply false you get a preview file to check with read_image first.',
+    description: 'Cut a square out of a larger PNG or JPEG picture, scale it to at most 256x256, and make it your profile picture, or another Bot\'s if you are a Main Bot. Look at the picture first (read_image) and choose the part around the face or subject; a part that is not square becomes the square around it. With apply false you get a preview file to check with read_image first.',
     parameters: {
       image: { type: 'string', required: true, description: 'The picture: a local image path (a relative path starts in your working folder) or a data URL. PNG or JPEG, up to 25 MB.' },
       bot: { type: 'string', description: 'Exact name of the Bot that gets the photo; leave out for yourself' },
@@ -437,9 +437,11 @@ export function install(rt) {
     async execute(args, exec) {
       await rt.load()
       const self = rt.selfOf(exec.agent?.id)
-      if (!rt.isMain(self)) return 'Only a Main Bot can crop profile pictures. Ask a Main Bot, or pass a square image of up to 120 KB to update_bot.'
-      const bot = args.bot ? rt.findBot(args.bot) : rt.botOf(self)
+      const caller = rt.botOf(self)
+      if (caller === undefined) return 'Only Bots on the team can use crop_avatar.'
+      const bot = args.bot ? rt.findBot(args.bot) : caller
       if (bot === undefined) return `No Bot named ${args.bot}.`
+      if (bot.id !== caller.id && !rt.isMain(self)) return 'Only a Main Bot can change another Bot\'s photo. Leave out bot to change your own, or ask a Main Bot with message_bot.'
       try {
         const source = await readImageSource(String(args.image ?? ''), { baseDir: rt.sessionFolder?.(exec.agent?.session ?? exec.agent), isData: rt.inData, maxBytes: CROP_SOURCE_MAX_BYTES })
         const cropped = cropAvatar(source, args)

@@ -5,13 +5,13 @@
 
 ## 为什么
 
-`create_bot` / `update_bot` 收的头像必须已经是 120 KB 以内的小方图，主机不缩放。用户给的是一张大图（立绘、截图、合影）时，Bot 只能请用户自己去裁。主 Bot 看得见图（`read_image`），应该能自己挑出脸或主体那一块，裁好直接换上。
+`create_bot` / `update_bot` 收的头像必须已经是 120 KB 以内的小方图，主机不缩放。用户给的是一张大图（立绘、截图、合影）时，Bot 只能请用户自己去裁。Bot 看得见图（`read_image`），应该能自己挑出脸或主体那一块，裁好直接换上。
 
 DSH 不给插件提供裁切：`ctx.attachments.readImageRequest` 只能整体缩小。sharp 在 DSH 安装里，按规则不能依赖。所以裁切在插件里用纯 JavaScript 做：`pngjs`（MIT）和 `jpeg-js`（BSD-3-Clause），都没有下级依赖，也不带原生模块。
 
 ## 已定的行为
 
-- 工具 `crop_avatar`，**只给 Main Bot 用**：和 `create_bot` 一样，对所有 Bot 都列出，但非 Main Bot 调用时会被拒绝，并提示它去找 Main Bot，或者把现成的小方图交给 `update_bot`。私密 Bot 的头像，其他 Bot 改不了（与 `update_bot` 走同一个隐私判断）。
+- 工具 `crop_avatar`，权限和 `update_bot` 一样：每个 Bot 都能改自己的头像；用 `bot` 改别的 Bot，只有 Main Bot 可以。私密 Bot 的头像，其他 Bot 改不了（与 `update_bot` 走同一个隐私判断）。
 - 输入：本地路径或 data URL，PNG 或 JPEG，最大 25 MB、4000 万像素；解码在主机唯一的线程上跑，这个上限把耗时压在一秒左右。WebP 和 GIF 会被拒绝，并提示先转成 PNG 或 JPEG。
 - 选区：`left`、`top`、`width`、`height`，都是占**显示出来的图**的比例（0 到 1）。用比例而不是像素，是因为 `read_image` 给 Bot 看的是缩小过的图。JPEG 先按 EXIF 方向转正，坐标和 Bot 看到的一致。四个都不给就取中心正方形；只给一部分会被拒绝。
 - 选区不是正方形时，取以它中心为中心、能把它整个装下的正方形，超出图片边缘就往里挪；图片放不下时取图片短边。边长小于 16 像素会被拒绝。

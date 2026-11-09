@@ -1112,7 +1112,7 @@ test('update_bot checks a level against the model it names, and a failure change
   assert.equal((await current()).name, 'Writer')
 })
 
-test('crop_avatar sets a photo cut from a larger picture, for Main Bots only', async (t) => {
+test('crop_avatar sets a photo cut from a larger picture; only a Main Bot sets another Bot\'s', async (t) => {
   const { call, stop } = start()
   t.after(stop)
   const chief = (await call('state', {})).value.mainBotId
@@ -1125,8 +1125,13 @@ test('crop_avatar sets a photo cut from a larger picture, for Main Bots only', a
   const tool = (args, self) => rt.teamTools.find(d => d.name === 'crop_avatar').execute({ image: join(dir, 'team.png'), ...args }, { agent: { id: self } })
   const current = async () => (await call('state', {})).value.bots.find(bot => bot.id === writer.id)
 
-  assert.match(await tool({ bot: 'Writer' }, writer.id), /^Only a Main Bot can crop/)
-  assert.equal((await current()).avatar.image, undefined)
+  const main = async () => (await call('state', {})).value.bots.find(bot => bot.id === chief)
+  assert.match(await tool({ bot: (await main()).name }, writer.id), /^Only a Main Bot can change another Bot's photo/)
+  assert.equal((await main()).avatar?.image, undefined)
+  // Any Bot sets its own photo.
+  assert.match(await tool({}, writer.id), /^Set Writer's photo from /)
+  assert.match((await current()).avatar.image, /^data:image\/jpeg;base64,/)
+  await call('update-bot', { id: writer.id, avatar: { shape: 'star' } })
 
   const preview = await tool({ bot: 'Writer', left: 0, top: 0, width: 0.25, height: 0.5, apply: false }, chief)
   assert.match(preview, /^Saved a preview of a 150x150 square at \(0, 0\) of the 600x300 picture, scaled to 150x150 at /)
