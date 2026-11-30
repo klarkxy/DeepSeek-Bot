@@ -63,7 +63,11 @@ function AppTile({ app, actions, onOpen, showsSignIn, onSignIn, readOnly = false
     if (auth.kind === 'oauth') {
       onSignIn()
       const win = reserveWindow()
-      return void run(actions.connectorConnect(app.id, {}), view => openSignIn(win, app.id, view), () => win.close())
+      return void run(actions.connectorConnect(app.id, {}), (view) => {
+        openSignIn(win, app.id, view)
+        // A service that needs the user's own client has its form in the detail view.
+        if (view?.connectors?.find(entry => entry.id === app.id)?.state === 'needs-client') onOpen()
+      }, () => win.close())
     }
     return void run(actions.connectorConnect(app.id, {}))
   }

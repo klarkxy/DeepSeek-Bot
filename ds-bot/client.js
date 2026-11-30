@@ -2136,6 +2136,23 @@ var init_zh = __esm({
       "Cloudflare product documentation": "Cloudflare 产品文档",
       "Maps, places, and routes in China": "中国地图、地点和路线",
       "Read and send email over IMAP and SMTP": "通过 IMAP 和 SMTP 收发邮件",
+      "At {app}, create a Web application client and check {option}.": "在 {app} 创建 Web application 类型的客户端，并勾选 {option}。",
+      "Add this authorized redirect URI:": "添加这个已获授权的重定向 URI：",
+      "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "把 Client ID 和 Client Secret 填到这里。Secret 会存进密钥，离线访问由 DS Bot 自行请求。",
+      "Client secret": "Client secret",
+      "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP 含写入工具。只读是 DS Bot 的过滤开关；关闭后才允许修改。",
+      "Gmail through MCP. Mailbox is a separate integration": "Gmail 通过 MCP 接入。Mailbox 是独立集成",
+      "Files and folders in Google Drive": "Google 云端硬盘里的文件和文件夹",
+      "Documents in Google Docs": "Google 文档里的文档",
+      "Spreadsheets in Google Sheets": "Google 表格里的电子表格",
+      "Presentations in Google Slides": "Google 幻灯片里的演示文稿",
+      "Calendars and events": "日历和日程",
+      "Chat spaces and messages": "Chat 空间和消息",
+      "Task lists and tasks": "任务列表和任务",
+      "Contacts and directory profiles": "联系人和通讯录资料",
+      "Google developer documentation": "Google 开发者文档",
+      "Places, routes, and weather. Google bills usage": "地点、路线和天气。用量由 Google 计费",
+      "Projects, issues, and merge requests": "项目、issue 和合并请求",
       "IMAP host": "IMAP 服务器",
       "SMTP host": "SMTP 服务器",
       "Sign in with Google": "使用 Google 登录",
@@ -5443,6 +5460,23 @@ var init_ja = __esm({
       "Cloudflare product documentation": "Cloudflare 製品ドキュメント",
       "Maps, places, and routes in China": "中国国内の地図、スポット、ルート検索",
       "Read and send email over IMAP and SMTP": "IMAP と SMTP でメールを送受信",
+      "At {app}, create a Web application client and check {option}.": "{app} で Web アプリケーション タイプのクライアントを作成し、{option} にチェックを入れてください。",
+      "Add this authorized redirect URI:": "このリダイレクト URI を承認済みとして追加してください：",
+      "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "Client ID と Client Secret をここに入力してください。Secret はシークレットに保存され、オフラインアクセスは DS Bot が自動で要求します。",
+      "Client secret": "Client secret",
+      "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP には書き込みツールが含まれます。読み取り専用は DS Bot のフィルターです。変更を許可するにはオフにしてください。",
+      "Gmail through MCP. Mailbox is a separate integration": "MCP 経由の Gmail。Mailbox は別の統合です",
+      "Files and folders in Google Drive": "Google ドライブのファイルとフォルダ",
+      "Documents in Google Docs": "Google ドキュメントの文書",
+      "Spreadsheets in Google Sheets": "Google スプレッドシートの表",
+      "Presentations in Google Slides": "Google スライドのプレゼンテーション",
+      "Calendars and events": "カレンダーと予定",
+      "Chat spaces and messages": "Chat のスペースとメッセージ",
+      "Task lists and tasks": "タスクリストとタスク",
+      "Contacts and directory profiles": "連絡先とディレクトリのプロフィール",
+      "Google developer documentation": "Google デベロッパー向けドキュメント",
+      "Places, routes, and weather. Google bills usage": "場所、ルート、天気。利用料金は Google が請求します",
+      "Projects, issues, and merge requests": "プロジェクト、Issue、マージリクエスト",
       "IMAP host": "IMAP サーバー",
       "SMTP host": "SMTP サーバー",
       "Sign in with Google": "Google でサインイン",
@@ -9377,6 +9411,23 @@ var init_ko = __esm({
       "Cloudflare product documentation": "Cloudflare 제품 문서",
       "Maps, places, and routes in China": "중국 지도, 장소 및 경로",
       "Read and send email over IMAP and SMTP": "IMAP 및 SMTP로 이메일 읽기 및 보내기",
+      "At {app}, create a Web application client and check {option}.": "{app}에서 웹 애플리케이션 유형의 클라이언트를 만들고 {option}을(를) 체크하세요.",
+      "Add this authorized redirect URI:": "승인된 리디렉션 URI에 다음 주소를 추가하세요:",
+      "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "Client ID와 Client Secret을 여기에 입력하세요. Secret은 시크릿에 저장되며, 오프라인 액세스는 DS Bot이 직접 요청합니다.",
+      "Client secret": "Client secret",
+      "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP에는 쓰기 도구가 포함됩니다. 읽기 전용은 DS Bot의 필터이며, 변경을 허용하려면 끄세요.",
+      "Gmail through MCP. Mailbox is a separate integration": "MCP를 통한 Gmail. Mailbox는 별도 통합입니다",
+      "Files and folders in Google Drive": "Google 드라이브의 파일과 폴더",
+      "Documents in Google Docs": "Google Docs 문서",
+      "Spreadsheets in Google Sheets": "Google Sheets 스프레드시트",
+      "Presentations in Google Slides": "Google Slides 프레젠테이션",
+      "Calendars and events": "캘린더와 일정",
+      "Chat spaces and messages": "Chat 스페이스와 메시지",
+      "Task lists and tasks": "할 일 목록과 할 일",
+      "Contacts and directory profiles": "연락처와 디렉터리 프로필",
+      "Google developer documentation": "Google 개발자 문서",
+      "Places, routes, and weather. Google bills usage": "장소, 경로, 날씨. 사용량은 Google이 청구합니다",
+      "Projects, issues, and merge requests": "프로젝트, 이슈, 병합 요청",
       "IMAP host": "IMAP 서버",
       "SMTP host": "SMTP 서버",
       "Sign in with Google": "Google로 로그인",
@@ -13314,6 +13365,23 @@ var init_es = __esm({
       "Cloudflare product documentation": "Documentación de productos de Cloudflare",
       "Maps, places, and routes in China": "Mapas, lugares y rutas en China",
       "Read and send email over IMAP and SMTP": "Leer y enviar correo mediante IMAP y SMTP",
+      "At {app}, create a Web application client and check {option}.": "En {app}, crea un cliente de tipo aplicación web y marca {option}.",
+      "Add this authorized redirect URI:": "Añade este URI de redirección autorizado:",
+      "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "Pega aquí el Client ID y el Client Secret. El secreto se guarda en Secretos y DS Bot solicita el acceso sin conexión por su cuenta.",
+      "Client secret": "Client secret",
+      "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP incluye herramientas de escritura. Solo lectura es un filtro de DS Bot; desactívalo para permitir cambios.",
+      "Gmail through MCP. Mailbox is a separate integration": "Gmail a través de MCP. Mailbox es una integración independiente",
+      "Files and folders in Google Drive": "Archivos y carpetas de Google Drive",
+      "Documents in Google Docs": "Documentos de Google Docs",
+      "Spreadsheets in Google Sheets": "Hojas de cálculo de Google Sheets",
+      "Presentations in Google Slides": "Presentaciones de Google Slides",
+      "Calendars and events": "Calendarios y eventos",
+      "Chat spaces and messages": "Espacios y mensajes de Chat",
+      "Task lists and tasks": "Listas de tareas y tareas",
+      "Contacts and directory profiles": "Contactos y perfiles del directorio",
+      "Google developer documentation": "Documentación para desarrolladores de Google",
+      "Places, routes, and weather. Google bills usage": "Lugares, rutas y tiempo. Google factura el uso",
+      "Projects, issues, and merge requests": "Proyectos, incidencias y solicitudes de fusión",
       "IMAP host": "Servidor IMAP",
       "SMTP host": "Servidor SMTP",
       "Sign in with Google": "Iniciar sesión con Google",
@@ -17209,6 +17277,23 @@ var init_fr = __esm({
       "Cloudflare product documentation": "Documentation des produits Cloudflare",
       "Maps, places, and routes in China": "Cartes, lieux et itinéraires en Chine",
       "Read and send email over IMAP and SMTP": "Lire et envoyer des e-mails via IMAP et SMTP",
+      "At {app}, create a Web application client and check {option}.": "Dans {app}, créez un client de type application Web et cochez {option}.",
+      "Add this authorized redirect URI:": "Ajoutez cet URI de redirection autorisé :",
+      "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "Collez ici le Client ID et le Client Secret. Le secret est conservé dans Secrets, et DS Bot demande lui-même l’accès hors ligne.",
+      "Client secret": "Client secret",
+      "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP inclut des outils d’écriture. Lecture seule est un filtre de DS Bot ; désactivez-le pour autoriser les modifications.",
+      "Gmail through MCP. Mailbox is a separate integration": "Gmail via MCP. Mailbox est une intégration distincte",
+      "Files and folders in Google Drive": "Fichiers et dossiers de Google Drive",
+      "Documents in Google Docs": "Documents Google Docs",
+      "Spreadsheets in Google Sheets": "Feuilles de calcul Google Sheets",
+      "Presentations in Google Slides": "Présentations Google Slides",
+      "Calendars and events": "Agendas et événements",
+      "Chat spaces and messages": "Espaces et messages Chat",
+      "Task lists and tasks": "Listes de tâches et tâches",
+      "Contacts and directory profiles": "Contacts et profils de l’annuaire",
+      "Google developer documentation": "Documentation Google pour les développeurs",
+      "Places, routes, and weather. Google bills usage": "Lieux, itinéraires et météo. Google facture l’usage",
+      "Projects, issues, and merge requests": "Projets, tickets et demandes de fusion",
       "IMAP host": "Serveur IMAP",
       "SMTP host": "Serveur SMTP",
       "Sign in with Google": "Se connecter avec Google",
@@ -21143,6 +21228,23 @@ var init_de = __esm({
       "Cloudflare product documentation": "Cloudflare-Produktdokumentation",
       "Maps, places, and routes in China": "Karten, Orte und Routen in China",
       "Read and send email over IMAP and SMTP": "E-Mails über IMAP und SMTP lesen und senden",
+      "At {app}, create a Web application client and check {option}.": "Erstelle in {app} einen Client vom Typ Webanwendung und aktiviere {option}.",
+      "Add this authorized redirect URI:": "Füge diesen autorisierten Weiterleitungs-URI hinzu:",
+      "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "Trage hier die Client ID und das Client Secret ein. Das Secret wird in den Geheimnissen gespeichert, und DS Bot fordert den Offlinezugriff selbst an.",
+      "Client secret": "Client secret",
+      "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP enthält Schreibwerkzeuge. Nur lesen ist ein DS-Bot-Filter; schalte es aus, um Änderungen zu erlauben.",
+      "Gmail through MCP. Mailbox is a separate integration": "Gmail über MCP. Mailbox ist eine separate Integration",
+      "Files and folders in Google Drive": "Dateien und Ordner in Google Drive",
+      "Documents in Google Docs": "Dokumente in Google Docs",
+      "Spreadsheets in Google Sheets": "Tabellen in Google Sheets",
+      "Presentations in Google Slides": "Präsentationen in Google Slides",
+      "Calendars and events": "Kalender und Termine",
+      "Chat spaces and messages": "Chat-Spaces und Nachrichten",
+      "Task lists and tasks": "Aufgabenlisten und Aufgaben",
+      "Contacts and directory profiles": "Kontakte und Verzeichnisprofile",
+      "Google developer documentation": "Google-Entwicklerdokumentation",
+      "Places, routes, and weather. Google bills usage": "Orte, Routen und Wetter. Google berechnet die Nutzung",
+      "Projects, issues, and merge requests": "Projekte, Issues und Merge Requests",
       "IMAP host": "IMAP-Server",
       "SMTP host": "SMTP-Server",
       "Sign in with Google": "Mit Google anmelden",
@@ -49051,6 +49153,18 @@ function ClientPanel({ connector, actions, run: run2 }) {
   const app = setup?.appUrl?.replace(/^https?:\/\//, "");
   const uri = connector.redirectUri;
   const copies = (0, import_react34.useSyncExternalStore)(watchCopies, () => codeCopies.get(uri) ?? 0);
+  const google = setup?.kind === "google";
+  const redirect = uri ? (0, import_react34.createElement)(
+    "div",
+    { className: "bt-connector-setup-uri" },
+    (0, import_react34.createElement)("code", { className: "bt-connector-uri" }, uri),
+    (0, import_react34.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => void copyCode(uri) }, t("Copy")),
+    copies > 0 ? (0, import_react34.createElement)(
+      "span",
+      { className: "bt-connector-copied", role: "status" },
+      (0, import_react34.createElement)("span", { key: copies, className: "bt-connector-copied-text" }, (0, import_react34.createElement)(CheckIcon), t("Copied to clipboard"))
+    ) : null
+  ) : null;
   return (0, import_react34.createElement)(
     "div",
     { className: "bt-connector-form" },
@@ -49059,37 +49173,33 @@ function ClientPanel({ connector, actions, run: run2 }) {
     (0, import_react34.createElement)(
       "div",
       { className: "bt-connector-setup" },
-      (0, import_react34.createElement)(
+      google ? (0, import_react34.createElement)(
+        "ol",
+        { className: "bt-connector-steps" },
+        (0, import_react34.createElement)("li", null, (0, import_react34.createElement)("span", null, t("At {app}, create a Web application client and check {option}.", { app, option: "“Use this client for an AI-powered agent”" }))),
+        (0, import_react34.createElement)("li", null, (0, import_react34.createElement)("span", null, t("Add this authorized redirect URI:")), redirect),
+        (0, import_react34.createElement)("li", null, t("Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself."))
+      ) : (0, import_react34.createElement)(
         "ol",
         { className: "bt-connector-steps" },
         (0, import_react34.createElement)(
           "li",
           null,
           (0, import_react34.createElement)("span", null, setup?.kind === "slack" ? t("In OAuth & Permissions at {app}, add this redirect URL:", { app }) : t("In the app settings, add this redirect URL:")),
-          uri ? (0, import_react34.createElement)(
-            "div",
-            { className: "bt-connector-setup-uri" },
-            (0, import_react34.createElement)("code", { className: "bt-connector-uri" }, uri),
-            (0, import_react34.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => void copyCode(uri) }, t("Copy")),
-            copies > 0 ? (0, import_react34.createElement)(
-              "span",
-              { className: "bt-connector-copied", role: "status" },
-              (0, import_react34.createElement)("span", { key: copies, className: "bt-connector-copied-text" }, (0, import_react34.createElement)(CheckIcon), t("Copied to clipboard"))
-            ) : null
-          ) : null
+          redirect
         ),
         setup?.kind === "slack" ? (0, import_react34.createElement)("li", null, t("Turn on the MCP features and scopes the app needs.")) : null,
         (0, import_react34.createElement)("li", null, t("Copy the Client ID and Client Secret here."))
       )
     ),
     (0, import_react34.createElement)("input", { className: "bt-input", "aria-label": t("Client ID"), placeholder: t("Client ID"), value: clientId, spellCheck: false, autoComplete: "off", onChange: (e) => setClientId(e.target.value) }),
-    (0, import_react34.createElement)("label", { className: "bt-q-field bt-secret-field" }, (0, import_react34.createElement)(MaskedInput, { value: clientSecret, onChange: setClientSecret, label: t("Client secret (optional)") })),
+    (0, import_react34.createElement)("label", { className: "bt-q-field bt-secret-field" }, (0, import_react34.createElement)(MaskedInput, { value: clientSecret, onChange: setClientSecret, label: google ? t("Client secret") : t("Client secret (optional)") })),
     (0, import_react34.createElement)(
       "div",
       { className: "bt-connector-form-row" },
       setup?.appUrl ? (0, import_react34.createElement)("button", { type: "button", className: "bt-connector-link", onClick: () => openPage(setup.appUrl) }, t("Open app settings")) : (0, import_react34.createElement)("span", { className: "bt-connector-wait" }),
       (0, import_react34.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => void run2(actions.connectorCancel(connector.id)) }, t("Cancel")),
-      (0, import_react34.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", disabled: clientId.trim() === "", onClick: () => void run2(actions.connectorClient(connector.id, clientId.trim(), clientSecret.trim() || void 0)) }, t("Continue"))
+      (0, import_react34.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", disabled: clientId.trim() === "" || google && clientSecret.trim() === "", onClick: () => void run2(actions.connectorClient(connector.id, clientId.trim(), clientSecret.trim() || void 0)) }, t("Continue"))
     )
   );
 }
@@ -49195,7 +49305,9 @@ function ConnectorRow({ connector, actions, readOnly = false }) {
       { className: "bt-connector-ro" },
       (0, import_react34.createElement)(SwitchRow, { label: t("Read-only"), on: connector.readOnly === true, disabled: readOnly, onChange: (checked) => {
         if (!readOnly) void run2(actions.connectorSet(connector.id, { readOnly: checked }));
-      } })
+      } }),
+      // Google's address still offers write tools; only DS Bot's filter keeps them back.
+      connector.auth?.clientSetup?.kind === "google" ? (0, import_react34.createElement)("div", { className: "bt-set-hint" }, t("Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.")) : null
     ) : null,
     (0, import_react34.createElement)(SignInPanel, { connector, actions, run: run2, onUseToken: () => {
       if (!readOnly) setForm("token");
@@ -62050,7 +62162,10 @@ function AppTile({ app, actions, onOpen, showsSignIn, onSignIn, readOnly = false
     if (auth.kind === "oauth") {
       onSignIn();
       const win = reserveWindow();
-      return void run2(actions.connectorConnect(app.id, {}), (view) => openSignIn(win, app.id, view), () => win.close());
+      return void run2(actions.connectorConnect(app.id, {}), (view) => {
+        openSignIn(win, app.id, view);
+        if (view?.connectors?.find((entry) => entry.id === app.id)?.state === "needs-client") onOpen();
+      }, () => win.close());
     }
     return void run2(actions.connectorConnect(app.id, {}));
   };

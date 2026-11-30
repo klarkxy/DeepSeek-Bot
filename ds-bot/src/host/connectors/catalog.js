@@ -9,16 +9,47 @@
 //           `clientSetup` marks a service where the user brings a client of
 //           their own: `appUrl` is where they configure it, `kind` picks the
 //           steps the client form explains before they paste it.
+//           `scopes` replaces whatever scope discovery reports; it is needed
+//           when the authorization server does not publish the service's own
+//           scopes (Google publishes only OIDC ones). `offline: true` asks for
+//           offline access (`access_type=offline`; the `offline_access` scope
+//           also makes the SDK add `prompt=consent`) so a refresh token comes
+//           back at all. `authorizationServer` names the issuer to discover
+//           when probing the MCP server would fall back to the wrong origin.
 //   key   — an API key in a header (`header`, optional `prefix`) or a query
 //           parameter (`query`); `keyUrl` is where the user gets one.
 // `headers` are extra static headers; `whoami` reads the account name after
-// sign-in for the row.
+// sign-in for the row. `readOnlyDefault: true` starts the gateway's read-only
+// filtering on first connect; an explicit user setting always wins.
 
 // The OAuth client id DS Bot is registered as on GitHub. Filled in at release;
 // overridable for development. Empty keeps the pasted-token form only.
 export const GITHUB_CLIENT_ID = process.env.DS_BOT_GITHUB_OAUTH_CLIENT_ID ?? 'Ov23liin4waZGLSJJgn5'
 
 const oauth = (url, clientSetup) => ({ remote: { url }, auth: { kind: 'oauth', ...(clientSetup ? { clientSetup } : {}) } })
+
+// Google Workspace MCP servers share one shape: the user brings a Web
+// application client of their own (Google offers no dynamic registration),
+// the consent screen scopes live only in the catalog because Google's OIDC
+// metadata publishes none of them, and offline access is the only way a
+// refresh token comes back. The consent scope list is the full one: read-only
+// filtering stays DS Bot's gateway job, so turning the switch off does not
+// strand the user with a token that cannot write.
+const GOOGLE_CLIENT_SETUP = { kind: 'google', appUrl: 'https://console.cloud.google.com/auth/clients' }
+const GOOGLE_USERINFO = { url: 'https://openidconnect.googleapis.com/v1/userinfo', field: 'email' }
+const ga = name => `https://www.googleapis.com/auth/${name}`
+const googleWorkspace = (service, scopes, url) => ({
+  remote: { url: url ?? `https://${service}mcp.googleapis.com/mcp/v1self` },
+  auth: {
+    kind: 'oauth',
+    scopes: ['openid', ga('userinfo.email'), 'offline_access', ...scopes.map(ga)],
+    authorizationServer: 'https://accounts.google.com',
+    offline: true,
+    clientSetup: GOOGLE_CLIENT_SETUP,
+  },
+  whoami: GOOGLE_USERINFO,
+  readOnlyDefault: true,
+})
 
 export const CATALOG = [
   {
@@ -70,6 +101,41 @@ export const CATALOG = [
     remote: { url: 'https://mcp.amap.com/mcp' },
     auth: { kind: 'key', query: 'key', keyUrl: 'https://lbs.amap.com/api/mcp-server/create' },
   },
+  // The nine Google Workspace MCP servers that are GA. The first eight use the
+  // /mcp/v1self endpoints, which omit the write tools that need Google's form
+  // approval; People publishes /mcp/v1 only, and its three tools need no such
+  // approval. v1self still carries write tools, so these rows start read-only
+  // and the user lifts the filter explicitly.
+  { id: 'gmail', name: 'Gmail MCP', category: 'work', about: 'Gmail through MCP. Mailbox is a separate integration',
+    ...googleWorkspace('gmail', ['gmail.readonly', 'gmail.compose', 'gmail.modify', 'gmail.settings.basic']) },
+  { id: 'gdrive', name: 'Google Drive', category: 'docs', about: 'Files and folders in Google Drive',
+    ...googleWorkspace('drive', ['drive.readonly', 'drive.file']) },
+  { id: 'gdocs', name: 'Google Docs', category: 'docs', about: 'Documents in Google Docs',
+    ...googleWorkspace('docs', ['drive.readonly', 'drive.file', 'documents.readonly', 'documents']) },
+  { id: 'gsheets', name: 'Google Sheets', category: 'docs', about: 'Spreadsheets in Google Sheets',
+    ...googleWorkspace('sheets', ['drive.readonly', 'drive.file', 'spreadsheets.readonly', 'spreadsheets']) },
+  { id: 'gslides', name: 'Google Slides', category: 'docs', about: 'Presentations in Google Slides',
+    ...googleWorkspace('slides', ['drive.readonly', 'drive.file', 'presentations.readonly', 'presentations']) },
+  { id: 'gcalendar', name: 'Google Calendar', category: 'work', about: 'Calendars and events',
+    ...googleWorkspace('calendar', ['calendar.calendarlist.readonly', 'calendar.events.freebusy', 'calendar.events.readonly', 'calendar.events']) },
+  { id: 'gchat', name: 'Google Chat', category: 'work', about: 'Chat spaces and messages',
+    ...googleWorkspace('chat', ['chat.spaces.readonly', 'chat.memberships.readonly', 'chat.messages.readonly', 'chat.messages.create', 'chat.users.readstate', 'chat.users.spacesettings']) },
+  { id: 'gtasks', name: 'Google Tasks', category: 'work', about: 'Task lists and tasks',
+    ...googleWorkspace('tasks', ['tasks.readonly', 'tasks']) },
+  { id: 'gpeople', name: 'Google People', category: 'work', about: 'Contacts and directory profiles',
+    ...googleWorkspace('people', ['directory.readonly', 'userinfo.profile', 'contacts.readonly'], 'https://people.googleapis.com/mcp/v1') },
+  {
+    id: 'developer-knowledge', name: 'Developer Knowledge', category: 'docs', about: 'Google developer documentation',
+    remote: { url: 'https://developerknowledge.googleapis.com/mcp' },
+    auth: { kind: 'key', header: 'X-Goog-Api-Key', keyUrl: 'https://console.cloud.google.com/apis/credentials' },
+  },
+  {
+    id: 'maps-experience', name: 'Maps Experience', category: 'search', about: 'Places, routes, and weather. Google bills usage',
+    remote: { url: 'https://mapstools.googleapis.com/mcp' },
+    auth: { kind: 'key', header: 'X-Goog-Api-Key', keyUrl: 'https://developers.google.com/maps/get-started#api-key' },
+  },
+  // GitLab registers the client itself (DCR) and accepts one scope: mcp.
+  { id: 'gitlab', name: 'GitLab', category: 'dev', about: 'Projects, issues, and merge requests', ...oauth('https://gitlab.com/api/v4/mcp') },
   { id: 'mail', name: 'Mailbox', category: 'mail', about: 'Read and send email over IMAP and SMTP', auth: { kind: 'none' } },
 ]
 

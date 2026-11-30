@@ -19,7 +19,10 @@ const https = (url, what) => {
 }
 
 // Probes the MCP server and resolves the authorization server and its metadata.
-export async function discover(serverUrl, { fetch: request = fetch, originFallback = true } = {}) {
+// `authorizationServer` overrides the fallback when the server publishes no
+// protected-resource metadata: without it probing would treat the MCP origin
+// itself as the issuer, which Google's endpoints are not.
+export async function discover(serverUrl, { fetch: request = fetch, originFallback = true, authorizationServer } = {}) {
   const {
     discoverOAuthProtectedResourceMetadata,
     discoverAuthorizationServerMetadata,
@@ -38,7 +41,7 @@ export async function discover(serverUrl, { fetch: request = fetch, originFallba
     resourceMetadata = await discoverOAuthProtectedResourceMetadata(serverUrl, { resourceMetadataUrl: challenge.resourceMetadataUrl }, send)
   } catch { resourceMetadata = undefined }
   // Older servers publish AS metadata on the MCP origin with no protected-resource doc.
-  const asUrl = resourceMetadata?.authorization_servers?.[0] ?? (originFallback ? new URL(serverUrl).origin : serverUrl)
+  const asUrl = resourceMetadata?.authorization_servers?.[0] ?? authorizationServer ?? (originFallback ? new URL(serverUrl).origin : serverUrl)
   let metadata
   try {
     metadata = await discoverAuthorizationServerMetadata(asUrl, { fetchFn: send })
@@ -111,8 +114,10 @@ export async function resolveClient(entry, discovery, redirectUri, fixedPort, st
   return null
 }
 
-// Browser PKCE: the SDK makes the S256 verifier and the URL.
-export async function beginBrowser(discovery, clientInformation, redirectUri, { state, scope } = {}) {
+// Browser PKCE: the SDK makes the S256 verifier and the URL. `extraParams` are
+// service-specific authorization parameters the generic flow cannot know —
+// Google's `access_type=offline` is the reason a refresh token exists at all.
+export async function beginBrowser(discovery, clientInformation, redirectUri, { state, scope, extraParams } = {}) {
   const { startAuthorization } = await loadMcpClient()
   const { authorizationUrl, codeVerifier } = await startAuthorization(discovery.authorizationServerUrl, {
     metadata: discovery.metadata,
@@ -122,6 +127,7 @@ export async function beginBrowser(discovery, clientInformation, redirectUri, { 
     state,
     resource: discovery.resource,
   })
+  for (const [name, value] of Object.entries(extraParams ?? {})) authorizationUrl.searchParams.set(name, value)
   return { url: String(authorizationUrl), codeVerifier }
 }
 

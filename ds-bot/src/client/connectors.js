@@ -103,30 +103,38 @@ function ClientPanel({ connector, actions, run }) {
   const app = setup?.appUrl?.replace(/^https?:\/\//, '')
   const uri = connector.redirectUri
   const copies = useSyncExternalStore(watchCopies, () => codeCopies.get(uri) ?? 0)
+  const google = setup?.kind === 'google'
+  const redirect = uri ? h('div', { className: 'bt-connector-setup-uri' },
+    h('code', { className: 'bt-connector-uri' }, uri),
+    h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => void copyCode(uri) }, t('Copy')),
+    copies > 0 ? h('span', { className: 'bt-connector-copied', role: 'status' },
+      h('span', { key: copies, className: 'bt-connector-copied-text' }, h(CheckIcon), t('Copied to clipboard'))) : null) : null
   return h('div', { className: 'bt-connector-form' },
     // The app on the service side has to know the address the browser comes back
     // to, and its own MCP features, before the pasted client can sign in.
     h('div', { className: 'bt-connector-setup' },
-      h('ol', { className: 'bt-connector-steps' },
-        h('li', null,
-          h('span', null, setup?.kind === 'slack'
-            ? t('In OAuth & Permissions at {app}, add this redirect URL:', { app })
-            : t('In the app settings, add this redirect URL:')),
-          uri ? h('div', { className: 'bt-connector-setup-uri' },
-            h('code', { className: 'bt-connector-uri' }, uri),
-            h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => void copyCode(uri) }, t('Copy')),
-            copies > 0 ? h('span', { className: 'bt-connector-copied', role: 'status' },
-              h('span', { key: copies, className: 'bt-connector-copied-text' }, h(CheckIcon), t('Copied to clipboard'))) : null) : null),
-        setup?.kind === 'slack' ? h('li', null, t('Turn on the MCP features and scopes the app needs.')) : null,
-        h('li', null, t('Copy the Client ID and Client Secret here.')))),
+      google
+        // Google's console is in the user's language, so its option name stays as Google words it.
+        ? h('ol', { className: 'bt-connector-steps' },
+          h('li', null, h('span', null, t('At {app}, create a Web application client and check {option}.', { app, option: '“Use this client for an AI-powered agent”' }))),
+          h('li', null, h('span', null, t('Add this authorized redirect URI:')), redirect),
+          h('li', null, t('Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.')))
+        : h('ol', { className: 'bt-connector-steps' },
+          h('li', null,
+            h('span', null, setup?.kind === 'slack'
+              ? t('In OAuth & Permissions at {app}, add this redirect URL:', { app })
+              : t('In the app settings, add this redirect URL:')),
+            redirect),
+          setup?.kind === 'slack' ? h('li', null, t('Turn on the MCP features and scopes the app needs.')) : null,
+          h('li', null, t('Copy the Client ID and Client Secret here.')))),
     h('input', { className: 'bt-input', 'aria-label': t('Client ID'), placeholder: t('Client ID'), value: clientId, spellCheck: false, autoComplete: 'off', onChange: e => setClientId(e.target.value) }),
-    h('label', { className: 'bt-q-field bt-secret-field' }, h(MaskedInput, { value: clientSecret, onChange: setClientSecret, label: t('Client secret (optional)') })),
+    h('label', { className: 'bt-q-field bt-secret-field' }, h(MaskedInput, { value: clientSecret, onChange: setClientSecret, label: google ? t('Client secret') : t('Client secret (optional)') })),
     h('div', { className: 'bt-connector-form-row' },
       setup?.appUrl
         ? h('button', { type: 'button', className: 'bt-connector-link', onClick: () => openPage(setup.appUrl) }, t('Open app settings'))
         : h('span', { className: 'bt-connector-wait' }),
       h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => void run(actions.connectorCancel(connector.id)) }, t('Cancel')),
-      h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: clientId.trim() === '', onClick: () => void run(actions.connectorClient(connector.id, clientId.trim(), clientSecret.trim() || undefined)) }, t('Continue'))))
+      h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: clientId.trim() === '' || (google && clientSecret.trim() === ''), onClick: () => void run(actions.connectorClient(connector.id, clientId.trim(), clientSecret.trim() || undefined)) }, t('Continue'))))
 }
 
 function TokenPanel({ connector, actions, run, onDone }) {
@@ -206,7 +214,9 @@ export function ConnectorRow({ connector, actions, readOnly = false }) {
         h('span', { className: 'bt-connector-status' }, statusText(connector))),
       actionsNode ? h('span', { className: 'bt-connector-actions' }, actionsNode) : null),
     connector.readOnly !== undefined && on && connector.state === 'ready' ? h('div', { className: 'bt-connector-ro' },
-      h(SwitchRow, { label: t('Read-only'), on: connector.readOnly === true, disabled: readOnly, onChange: checked => { if (!readOnly) void run(actions.connectorSet(connector.id, { readOnly: checked })) } })) : null,
+      h(SwitchRow, { label: t('Read-only'), on: connector.readOnly === true, disabled: readOnly, onChange: checked => { if (!readOnly) void run(actions.connectorSet(connector.id, { readOnly: checked })) } }),
+      // Google's address still offers write tools; only DS Bot's filter keeps them back.
+      connector.auth?.clientSetup?.kind === 'google' ? h('div', { className: 'bt-set-hint' }, t('Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.')) : null) : null,
     h(SignInPanel, { connector, actions, run, onUseToken: () => { if (!readOnly) setForm('token') } }),
     !readOnly && connector.state === 'needs-client' && !pending?.kind ? h(ClientPanel, { connector, actions, run }) : null,
     !readOnly && form === 'token' ? h(TokenPanel, { connector, actions, run, onDone: () => { setForm(null); setError(null) } }) : null,

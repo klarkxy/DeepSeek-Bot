@@ -40,7 +40,7 @@ OAuth 登录的顺序是定的：目录里写的客户端 → CIMD → DCR → �
 
 ## 不做
 
-- 不加 Google 的 Gmail/Drive/Calendar MCP（开发者预览条款），不引入任何厂商 logo。
+- ~~不加 Google 的 Gmail/Drive/Calendar MCP（开发者预览条款）~~：这条历史前提已被 2026-11-30 的 GA 接入决定取代，见变更记录；Preview 项目与非官方社区服务仍不加入。不新增任何厂商 logo。
 - 不把凭据放进 Bot shell 或 mcp-client 配置；不改 DSH。
 
 ## 已知限制
@@ -51,6 +51,9 @@ OAuth 登录的顺序是定的：目录里写的客户端 → CIMD → DCR → �
 - Google 登录在应用过审前仅限测试账号。
 
 ## 变更
+
+- 2026-11-30：Google 官方 Workspace MCP 已 GA，新增 Gmail、Drive、Docs、Sheets、Slides、Calendar、Chat、Tasks、People 九项远程连接器，以及 Developer Knowledge、Maps Experience、GitLab。Workspace 前八项使用官方 `/mcp/v1self` 兼容端点（People 只有 `/mcp/v1` 且无需表单审批）；这不是只读端点，也不承诺 `/mcp/v1` 的全量工具或表单审批支持。Workspace 默认启用 DS Bot 的 `readOnly` 网关过滤，用户显式设置优先，切换时重挂对应连接器以刷新工具清单；实际只读能力仍依赖上游 `readOnlyHint`。每项 Google OAuth 使用官方列出的独立产品 scopes，`authorizationServer` 使用 `https://accounts.google.com`，目录 scope 覆盖 discovery 的过宽广播，并请求 `offline_access` 与 `access_type=offline`；手动 Web application Client 需勾选 AI-powered agent，Client Secret 仅入 Secrets。Developer Knowledge 与 Maps 使用 `X-Goog-Api-Key`，GitLab 沿用 DCR 的 `mcp` scope。Mailbox 是独立接入，不与 Gmail MCP 合并。Classroom / Universal Search 仍需 Developer Preview，Keep 官方 MCP 尚未发布，均不加入。本轮只验证公开元数据和本地 mock 流程，未连接真实 Google / GitLab 账号、未读写真实业务数据或调用付费 Maps。
+
 
 - 2026-11-08 自定义远程连接器可选 OAuth：`custom.oauth` 存进状态，`entryFor` 回报 `oauth` 并暴露 `remote.url`，凭据/刷新/只读开关复用目录流程；旧的自定义连接器不变。
 - 2026-11-04 重写：修正网关把连接器路径和 query 丢到源站根的问题；下游断开销毁上游；只读模式拒批请求；CIMD 存储客户端只在固定端口复用；邮箱附件路径收紧并显示大小；卡片回话与密钥卡同一机制。

@@ -154,10 +154,19 @@ export function install(rt) {
     return { url, headers }
   }
 
+  // A catalog entry may start read-only (the Google Workspace rows do: their
+  // endpoints carry write tools). Whatever the user last set always wins, and
+  // an explicit `false` is a setting too, so it survives restarts.
+  const readOnlyOf = (id) => {
+    const saved = state.connectors?.[id]?.readOnly
+    if (saved !== undefined) return saved === true
+    return entryFor(id)?.readOnlyDefault === true
+  }
+
   const gateway = async () => {
     gateways.gw ??= createGateway({
       credential: upstreamOf,
-      readOnly: id => state.connectors?.[id]?.readOnly === true,
+      readOnly: readOnlyOf,
       onUnauthorized: id => refreshConnector(id),
       sessionRecovery: id => {
         const mount = mounts.get(id)
@@ -425,7 +434,11 @@ export function install(rt) {
       // Refresh needs to know which client signed in; DCR already persisted its result.
       if (resolved.via !== 'dcr') await saveState(id, { client: { via: resolved.via, clientId: resolved.clientInformation.client_id } })
       const stateParam = randomBytes(16).toString('base64url')
-      const { url, codeVerifier } = await oauth.beginBrowser(pending.discovery, resolved.clientInformation, redirectUri, { state: stateParam })
+      // `offline` asks the authorization server for offline access; without it
+      // Google issues no refresh token at all. The SDK adds `prompt=consent` on
+      // its own once `offline_access` is among the scopes.
+      const extraParams = entry.auth.offline === true ? { access_type: 'offline' } : undefined
+      const { url, codeVerifier } = await oauth.beginBrowser(pending.discovery, resolved.clientInformation, redirectUri, { state: stateParam, scope: Array.isArray(entry.auth.scopes) ? entry.auth.scopes.join(' ') : undefined, extraParams })
       if (stopped) {
         await endPending(id)
         return
@@ -517,10 +530,14 @@ export function install(rt) {
       const remote = entry.remote?.url
       if (remote === undefined) throw new Error('This connector has no server address')
       if (insecure(remote)) throw new Error('Connector addresses must start with https://')
-      const discovery = await oauth.discover(remote)
+      const discovery = await oauth.discover(remote, { authorizationServer: entry.auth.authorizationServer })
       if (stopped) return
       if (discovery.metadata === undefined) throw new Error('This service does not publish OAuth sign-in metadata')
-      state.connectors = { ...(state.connectors ?? {}), [id]: { ...state.connectors?.[id], oauth: { authorizationServerUrl: discovery.authorizationServerUrl, resource: discovery.resource, scope: discovery.scope } } }
+      // The catalog's scope list wins over whatever the challenge or resource
+      // metadata advertises: Google's OIDC metadata publishes only openid/email/
+      // profile, none of the service scopes the consent screen needs.
+      const scope = Array.isArray(entry.auth.scopes) ? entry.auth.scopes.join(' ') : discovery.scope
+      state.connectors = { ...(state.connectors ?? {}), [id]: { ...state.connectors?.[id], oauth: { authorizationServerUrl: discovery.authorizationServerUrl, resource: discovery.resource, scope } } }
       await rt.save()
       if (stopped) return
       await startBrowserFlow(id, entry, { discovery })
@@ -848,7 +865,7 @@ export function install(rt) {
       // Signing in rewrites a row's auth to OAuth, so an added remote server asks about
       // read-only by what it has (an address) rather than by how it signs in; a catalog
       // entry with no sign-in keeps the switch off.
-      ...(remote && connected && (entry.auth.kind === 'oauth' || entry.auth.kind === 'key' || (entry.custom !== undefined && entry.auth.kind === 'custom')) ? { readOnly: saved?.readOnly === true } : {}),
+      ...(remote && connected && (entry.auth.kind === 'oauth' || entry.auth.kind === 'key' || (entry.custom !== undefined && entry.auth.kind === 'custom')) ? { readOnly: readOnlyOf(entry.id) } : {}),
       offFor: saved?.offFor ?? [],
       tools: gateways.gw?.toolCount?.(entry.id) ?? 0,
       ...(entry.custom !== undefined ? { custom: true } : {}),
@@ -976,6 +993,11 @@ export function install(rt) {
       if (Array.isArray(body.offFor)) patch.offFor = [...new Set(body.offFor.filter(id => rt.botOf(id) !== undefined))]
       await saveState(entry.id, patch)
       rt.reapplyToolMasks?.()
+      // The mcp-client caches tools/list. Only the gateway's filtering changes
+      // with the read-only switch, so a mounted remote connector has to come
+      // back up to learn the filtered list in either direction; local command
+      // servers never show the switch and their mount config cannot change.
+      if (body.readOnly !== undefined && entry.custom?.command === undefined && hasCredential(entry.id)) await enqueue(() => restartMount(entry.id))
       return connectorsView()
     },
     async 'connector-add'(body) {

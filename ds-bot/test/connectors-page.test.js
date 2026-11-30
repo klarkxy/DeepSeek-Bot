@@ -642,3 +642,69 @@ test('ConnectorsPage disables ConnectorRow actions in detail and connected views
   assert.equal(disconnectBtn?.props.disabled, true, 'Disconnect disabled in read-only mode')
   assert.equal(roSwitch?.props.disabled, true, 'Read-only switch disabled in read-only mode')
 })
+
+// Google asks for a Web application client that is marked for an AI agent, so its
+// form names that choice, shows the exact redirect URI, and needs the secret.
+const googleDrive = extra => ({
+  id: 'gdrive', name: 'Google Drive', category: 'docs', about: 'Files and folders in Google Drive', state: 'needs-client',
+  auth: { kind: 'oauth', clientSetup: { kind: 'google', appUrl: 'https://console.cloud.google.com/auth/clients' } },
+  redirectUri: 'http://127.0.0.1:38517/callback', offFor: [], tools: 0, ...extra,
+})
+
+test('the Google client form names the agent option, the exact redirect, and keeps the secret required', () => {
+  const sent = []
+  slots.length = 0
+  active = () => expand(ConnectorRow({ connector: googleDrive(), actions: { connectorClient: (id, clientId, clientSecret) => { sent.push({ id, clientId, clientSecret }); return Promise.resolve({ connectors: [] }) } } }))
+  rerender()
+  const text = flatten(collect(node => node.props?.className === 'bt-connector-setup')[0]).join(' ')
+  assert.match(text, /At console\.cloud\.google\.com\/auth\/clients, create a Web application client and check “Use this client for an AI-powered agent”\./)
+  assert.match(text, /Add this authorized redirect URI:/)
+  assert.match(text, /http:\/\/127\.0\.0\.1:38517\/callback/)
+  assert.match(text, /The secret is kept in Secrets, and DS Bot requests offline access itself\./)
+  assert.doesNotMatch(text, /MCP features and scopes/)
+  assert.equal(collect(node => node.type === 'li').length, 3)
+  assert.ok(collect(n => n.type === 'input' && n.props?.['aria-label'] === 'Client secret')[0], 'the secret field is not marked optional')
+  assert.equal(collect(n => n.type === 'input' && n.props?.['aria-label'] === 'Client secret (optional)').length, 0)
+  const proceed = () => collect(n => n.type === 'button' && flatten(n).join('') === 'Continue')[0]
+  fill('Client ID', 'cid-g')
+  assert.equal(proceed().props.disabled, true, 'a client ID alone is not enough')
+  fill('Client secret', 'sec-g')
+  assert.equal(proceed().props.disabled, false)
+  opened.length = 0
+  click('Open app settings')
+  assert.equal(opened[0], 'https://console.cloud.google.com/auth/clients')
+  click('Continue')
+  assert.deepEqual(sent, [{ id: 'gdrive', clientId: 'cid-g', clientSecret: 'sec-g' }])
+})
+
+test('a catalog tile that needs the user client opens its detail form right after Connect', async () => {
+  slots.length = 0
+  const waiting = googleDrive()
+  const page = pageWith(googleDrive({ state: 'off', redirectUri: undefined }), {
+    connectorConnect: () => {
+      page.roster = pageWith(waiting).roster
+      // The page's own hooks come first; the tile's hook slots must not leak into the detail view it opens.
+      return Promise.resolve().then(() => { slots.length = 5; return { connectors: [waiting], mail: { accounts: [] } } })
+    },
+  })
+  renderPage(page)
+  sectionButton('Docs & files', 'Connect').props.onClick()
+  await flush()
+  rerender()
+  assert.equal(has('bt-app-sub').length, 1, 'the detail view is open')
+  assert.equal(has('bt-connector-setup').length, 1, 'with the client form')
+  assert.match(pageText(), /http:\/\/127\.0\.0\.1:38517\/callback/)
+  assert.match(pageText(), /Files and folders in Google Drive/)
+})
+
+test('a connected Google row says Read-only is the DS Bot filter, other rows do not', () => {
+  const draw = (connector) => {
+    slots.length = 0
+    active = () => expand(ConnectorRow({ connector, actions: {} }))
+    rerender()
+    return flatten(collect(node => node.props?.className === 'bt-connector-ro')[0]).join(' ')
+  }
+  const ready = { state: 'ready', readOnly: true, redirectUri: undefined, tools: 4, account: 'me@example.com' }
+  assert.match(draw(googleDrive(ready)), /Read-only.*Google MCP includes write tools\. Read-only is a DS Bot filter; turn it off to allow changes\./)
+  assert.doesNotMatch(draw({ ...googleDrive(ready), id: 'slack', name: 'Slack', auth: { kind: 'oauth', clientSetup: { kind: 'slack', appUrl: 'https://api.slack.com/apps' } } }), /Google MCP/)
+})
