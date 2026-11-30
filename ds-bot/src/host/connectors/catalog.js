@@ -134,8 +134,13 @@ export const CATALOG = [
     remote: { url: 'https://mapstools.googleapis.com/mcp' },
     auth: { kind: 'key', header: 'X-Goog-Api-Key', keyUrl: 'https://developers.google.com/maps/get-started#api-key' },
   },
-  // GitLab registers the client itself (DCR) and accepts one scope: mcp.
-  { id: 'gitlab', name: 'GitLab', category: 'dev', about: 'Projects, issues, and merge requests', ...oauth('https://gitlab.com/api/v4/mcp') },
+  // GitLab registers the client itself (DCR) and accepts one scope: mcp. The
+  // list is explicit so the authorize request cannot inherit a broader set
+  // whatever the metadata happens to advertise.
+  {
+    id: 'gitlab', name: 'GitLab', category: 'dev', about: 'Projects, issues, and merge requests',
+    ...oauth('https://gitlab.com/api/v4/mcp'), auth: { kind: 'oauth', scopes: ['mcp'] },
+  },
   { id: 'mail', name: 'Mailbox', category: 'mail', about: 'Read and send email over IMAP and SMTP', auth: { kind: 'none' } },
 ]
 

@@ -92,7 +92,10 @@ export async function resolveClient(entry, discovery, redirectUri, fixedPort, st
     }
     let full
     try {
-      full = await registerClient(discovery.authorizationServerUrl, { metadata, clientMetadata, scope: discovery.scope, fetchFn: timed(request) })
+      // The catalog's scope list wins here too: registering with whatever the
+      // resource metadata broadcasts would ask for more than the sign-in needs.
+      const scope = Array.isArray(entry.auth?.scopes) ? entry.auth.scopes.join(' ') : discovery.scope
+      full = await registerClient(discovery.authorizationServerUrl, { metadata, clientMetadata, scope, fetchFn: timed(request) })
     } catch (error) {
       // An authorization server may refuse RFC 7591 registration outright (Figma
       // does). The row then asks for the client ID of an app the user registered,

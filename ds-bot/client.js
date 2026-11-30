@@ -2139,6 +2139,9 @@ var init_zh = __esm({
       "At {app}, create a Web application client and check {option}.": "在 {app} 创建 Web application 类型的客户端，并勾选 {option}。",
       "Add this authorized redirect URI:": "添加这个已获授权的重定向 URI：",
       "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "把 Client ID 和 Client Secret 填到这里。Secret 会存进密钥，离线访问由 DS Bot 自行请求。",
+      "People has read tools only. The Google consent screen asks for read access only.": "People 只有读取工具。Google 同意页只请求读取权限。",
+      "Read-only filters tools after sign-in. The Google consent screen still lists write access, so you can allow changes later.": "只读会在登录后过滤工具。Google 同意页仍会列出写入权限，方便你之后允许修改。",
+      "People has read tools only. Turning off Read-only adds no write access.": "People 只有读取工具。关闭“只读”也不会增加写入权限。",
       "Client secret": "Client secret",
       "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP 含写入工具。只读是 DS Bot 的过滤开关；关闭后才允许修改。",
       "Gmail through MCP. Mailbox is a separate integration": "Gmail 通过 MCP 接入。Mailbox 是独立集成",
@@ -5463,6 +5466,9 @@ var init_ja = __esm({
       "At {app}, create a Web application client and check {option}.": "{app} で Web アプリケーション タイプのクライアントを作成し、{option} にチェックを入れてください。",
       "Add this authorized redirect URI:": "このリダイレクト URI を承認済みとして追加してください：",
       "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "Client ID と Client Secret をここに入力してください。Secret はシークレットに保存され、オフラインアクセスは DS Bot が自動で要求します。",
+      "People has read tools only. The Google consent screen asks for read access only.": "People には読み取りツールのみあります。Google の同意画面では読み取り権限のみを要求します。",
+      "Read-only filters tools after sign-in. The Google consent screen still lists write access, so you can allow changes later.": "読み取り専用はログイン後にツールを制限します。Google の同意画面には書き込み権限も表示されるため、後で変更を許可できます。",
+      "People has read tools only. Turning off Read-only adds no write access.": "People には読み取りツールのみあります。読み取り専用をオフにしても書き込み権限は追加されません。",
       "Client secret": "Client secret",
       "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP には書き込みツールが含まれます。読み取り専用は DS Bot のフィルターです。変更を許可するにはオフにしてください。",
       "Gmail through MCP. Mailbox is a separate integration": "MCP 経由の Gmail。Mailbox は別の統合です",
@@ -9414,6 +9420,9 @@ var init_ko = __esm({
       "At {app}, create a Web application client and check {option}.": "{app}에서 웹 애플리케이션 유형의 클라이언트를 만들고 {option}을(를) 체크하세요.",
       "Add this authorized redirect URI:": "승인된 리디렉션 URI에 다음 주소를 추가하세요:",
       "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "Client ID와 Client Secret을 여기에 입력하세요. Secret은 시크릿에 저장되며, 오프라인 액세스는 DS Bot이 직접 요청합니다.",
+      "People has read tools only. The Google consent screen asks for read access only.": "People에는 읽기 도구만 있습니다. Google 동의 화면에서는 읽기 권한만 요청합니다.",
+      "Read-only filters tools after sign-in. The Google consent screen still lists write access, so you can allow changes later.": "읽기 전용은 로그인 후 도구를 제한합니다. Google 동의 화면에는 쓰기 권한도 표시되므로 나중에 변경을 허용할 수 있습니다.",
+      "People has read tools only. Turning off Read-only adds no write access.": "People에는 읽기 도구만 있습니다. 읽기 전용을 꺼도 쓰기 권한은 추가되지 않습니다.",
       "Client secret": "Client secret",
       "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP에는 쓰기 도구가 포함됩니다. 읽기 전용은 DS Bot의 필터이며, 변경을 허용하려면 끄세요.",
       "Gmail through MCP. Mailbox is a separate integration": "MCP를 통한 Gmail. Mailbox는 별도 통합입니다",
@@ -13368,6 +13377,9 @@ var init_es = __esm({
       "At {app}, create a Web application client and check {option}.": "En {app}, crea un cliente de tipo aplicación web y marca {option}.",
       "Add this authorized redirect URI:": "Añade este URI de redirección autorizado:",
       "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "Pega aquí el Client ID y el Client Secret. El secreto se guarda en Secretos y DS Bot solicita el acceso sin conexión por su cuenta.",
+      "People has read tools only. The Google consent screen asks for read access only.": "People solo tiene herramientas de lectura. La pantalla de consentimiento de Google solo solicita acceso de lectura.",
+      "Read-only filters tools after sign-in. The Google consent screen still lists write access, so you can allow changes later.": "Solo lectura filtra las herramientas tras iniciar sesión. La pantalla de consentimiento de Google también muestra acceso de escritura para que puedas permitir cambios más adelante.",
+      "People has read tools only. Turning off Read-only adds no write access.": "People solo tiene herramientas de lectura. Desactivar Solo lectura no añade acceso de escritura.",
       "Client secret": "Client secret",
       "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP incluye herramientas de escritura. Solo lectura es un filtro de DS Bot; desactívalo para permitir cambios.",
       "Gmail through MCP. Mailbox is a separate integration": "Gmail a través de MCP. Mailbox es una integración independiente",
@@ -17280,6 +17292,9 @@ var init_fr = __esm({
       "At {app}, create a Web application client and check {option}.": "Dans {app}, créez un client de type application Web et cochez {option}.",
       "Add this authorized redirect URI:": "Ajoutez cet URI de redirection autorisé :",
       "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "Collez ici le Client ID et le Client Secret. Le secret est conservé dans Secrets, et DS Bot demande lui-même l’accès hors ligne.",
+      "People has read tools only. The Google consent screen asks for read access only.": "People propose uniquement des outils de lecture. L’écran de consentement Google demande uniquement l’accès en lecture.",
+      "Read-only filters tools after sign-in. The Google consent screen still lists write access, so you can allow changes later.": "Lecture seule filtre les outils après la connexion. L’écran de consentement Google propose aussi l’accès en écriture afin que vous puissiez autoriser les modifications plus tard.",
+      "People has read tools only. Turning off Read-only adds no write access.": "People propose uniquement des outils de lecture. Désactiver Lecture seule n’ajoute aucun accès en écriture.",
       "Client secret": "Client secret",
       "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP inclut des outils d’écriture. Lecture seule est un filtre de DS Bot ; désactivez-le pour autoriser les modifications.",
       "Gmail through MCP. Mailbox is a separate integration": "Gmail via MCP. Mailbox est une intégration distincte",
@@ -21231,6 +21246,9 @@ var init_de = __esm({
       "At {app}, create a Web application client and check {option}.": "Erstelle in {app} einen Client vom Typ Webanwendung und aktiviere {option}.",
       "Add this authorized redirect URI:": "Füge diesen autorisierten Weiterleitungs-URI hinzu:",
       "Paste the Client ID and Client Secret here. The secret is kept in Secrets, and DS Bot requests offline access itself.": "Trage hier die Client ID und das Client Secret ein. Das Secret wird in den Geheimnissen gespeichert, und DS Bot fordert den Offlinezugriff selbst an.",
+      "People has read tools only. The Google consent screen asks for read access only.": "People bietet nur Lesezugriffe. Der Google-Zustimmungsbildschirm fragt nur Lesezugriff an.",
+      "Read-only filters tools after sign-in. The Google consent screen still lists write access, so you can allow changes later.": "Nur lesen filtert die Werkzeuge nach der Anmeldung. Der Google-Zustimmungsbildschirm enthält weiterhin Schreibzugriff, damit du später Änderungen erlauben kannst.",
+      "People has read tools only. Turning off Read-only adds no write access.": "People bietet nur Lesezugriffe. Nur lesen auszuschalten fügt keinen Schreibzugriff hinzu.",
       "Client secret": "Client secret",
       "Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.": "Google MCP enthält Schreibwerkzeuge. Nur lesen ist ein DS-Bot-Filter; schalte es aus, um Änderungen zu erlauben.",
       "Gmail through MCP. Mailbox is a separate integration": "Gmail über MCP. Mailbox ist eine separate Integration",
@@ -49146,6 +49164,8 @@ function SignInPanel({ connector, actions, run: run2, onUseToken }) {
   if (kind === "device") return (0, import_react34.createElement)(DevicePanel, { connector, actions, run: run2, onUseToken });
   return null;
 }
+var GOOGLE_SETUP_GUIDE = "https://developers.google.com/workspace/guides/configure-mcp-servers";
+var GOOGLE_READ_ONLY_ID = "gpeople";
 function ClientPanel({ connector, actions, run: run2 }) {
   const [clientId, setClientId] = (0, import_react34.useState)("");
   const [clientSecret, setClientSecret] = (0, import_react34.useState)("");
@@ -49190,7 +49210,14 @@ function ClientPanel({ connector, actions, run: run2 }) {
         ),
         setup?.kind === "slack" ? (0, import_react34.createElement)("li", null, t("Turn on the MCP features and scopes the app needs.")) : null,
         (0, import_react34.createElement)("li", null, t("Copy the Client ID and Client Secret here."))
-      )
+      ),
+      // Read-only works after sign-in; the consent screen lists what the catalog asks for.
+      google ? (0, import_react34.createElement)("div", { className: "bt-set-hint" }, connector.id === GOOGLE_READ_ONLY_ID ? t("People has read tools only. The Google consent screen asks for read access only.") : t("Read-only filters tools after sign-in. The Google consent screen still lists write access, so you can allow changes later.")) : null,
+      google ? (0, import_react34.createElement)(
+        "div",
+        { className: "bt-mail-links" },
+        (0, import_react34.createElement)("button", { type: "button", className: "bt-connector-link", onClick: () => openPage(GOOGLE_SETUP_GUIDE) }, t("Official help"))
+      ) : null
     ),
     (0, import_react34.createElement)("input", { className: "bt-input", "aria-label": t("Client ID"), placeholder: t("Client ID"), value: clientId, spellCheck: false, autoComplete: "off", onChange: (e) => setClientId(e.target.value) }),
     (0, import_react34.createElement)("label", { className: "bt-q-field bt-secret-field" }, (0, import_react34.createElement)(MaskedInput, { value: clientSecret, onChange: setClientSecret, label: google ? t("Client secret") : t("Client secret (optional)") })),
@@ -49307,7 +49334,7 @@ function ConnectorRow({ connector, actions, readOnly = false }) {
         if (!readOnly) void run2(actions.connectorSet(connector.id, { readOnly: checked }));
       } }),
       // Google's address still offers write tools; only DS Bot's filter keeps them back.
-      connector.auth?.clientSetup?.kind === "google" ? (0, import_react34.createElement)("div", { className: "bt-set-hint" }, t("Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.")) : null
+      connector.auth?.clientSetup?.kind === "google" ? (0, import_react34.createElement)("div", { className: "bt-set-hint" }, connector.id === GOOGLE_READ_ONLY_ID ? t("People has read tools only. Turning off Read-only adds no write access.") : t("Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.")) : null
     ) : null,
     (0, import_react34.createElement)(SignInPanel, { connector, actions, run: run2, onUseToken: () => {
       if (!readOnly) setForm("token");

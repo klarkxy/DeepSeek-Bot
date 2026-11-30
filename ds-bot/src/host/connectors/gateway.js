@@ -97,9 +97,27 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
   // headers named here, and does not follow a redirect (the server's answer, not something to
   // follow with the credential attached). It would speak HTTP/2 to a server that offers it; the
   // old client spoke HTTP/1.1 only, so that is kept. The answer is a stream and is never buffered
+  // The read-only policy is read where the bytes actually leave, not where the
+  // request came in: a call parked on its body or on a 401 refresh must not
+  // slip out after the user turns the filter on. The refusal is thrown so both
+  // the first forward and the post-refresh retry share one guard.
+  const REFUSED = Symbol('read-only refusal')
+  const writeGuard = (id, rpc) => {
+    if (readOnly(id) !== true) return null
+    if (Array.isArray(rpc)) return { jsonrpc: '2.0', id: null, error: { code: -32600, message: `The ${id} connector is read-only: batched calls are refused.` } }
+    if (rpc?.method === 'tools/call' && !toolReadOnly(id, rpc.params?.name)) return refuseCall(id, rpc)
+    return null
+  }
+
   // here. `signal` ends the call when the client leaves.
-  async function sendUpstream(id, entry, method, path, headers, body, signal) {
+  async function sendUpstream(id, entry, method, path, headers, body, signal, rpc) {
     const { request } = await loadUndici()
+    const refusal = rpc !== undefined ? writeGuard(id, rpc) : null
+    if (refusal !== null) {
+      const error = new Error('read-only')
+      error[REFUSED] = refusal
+      throw error
+    }
     const target = new URL(entry.url)
     const suffix = new URL(path, 'http://x')
     if (suffix.pathname !== '/') {
@@ -159,8 +177,26 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
     if (req.method === 'POST' && body !== undefined) {
       try { rpc = JSON.parse(body.toString('utf8')) } catch { /* not JSON-RPC */ }
     }
+    // The first guard, fast: bytes never start upstream for a refused write.
+    // The same guard runs again inside sendUpstream, right before the request
+    // leaves — and again for the retry after a 401 refresh — because the switch
+    // may have flipped while this call was parked on its body or on the refresh.
+    if (req.method === 'POST' && rpc !== undefined) {
+      const refusal = writeGuard(id, rpc)
+      if (refusal !== null) {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify(refusal))
+        return
+      }
+    }
     const send = async (target) => {
-      const upstream = await sendUpstream(id, target, req.method, path, req.headers, body, abort.signal)
+      let upstream
+      try {
+        upstream = await sendUpstream(id, target, req.method, path, req.headers, body, abort.signal, rpc)
+      } catch (error) {
+        if (error?.[REFUSED] !== undefined) return { statusCode: -1, refusal: error[REFUSED], headers: {}, destroy() {}, resume() {}, on: () => {}, pipe: () => {} }
+        throw error
+      }
       if (upstream.statusCode === 404 && recover !== undefined) {
         // Deliver the failed call's response before asking the engine to dispose the client.
         res.once('finish', () => recover(() => sessions.get(id) === session))
@@ -169,17 +205,6 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
     }
     // Read-only: a write tools/call never reaches the server.
     if (limited && req.method === 'POST' && body !== undefined) {
-      if (Array.isArray(rpc)) {
-        // A batch could hide a write call, so read-only refuses them outright.
-        res.writeHead(200, { 'content-type': 'application/json' })
-        res.end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message: `The ${id} connector is read-only: batched calls are refused.` } }))
-        return
-      }
-      if (rpc?.method === 'tools/call' && !toolReadOnly(id, rpc.params?.name)) {
-        res.writeHead(200, { 'content-type': 'application/json' })
-        res.end(JSON.stringify(refuseCall(id, rpc)))
-        return
-      }
       if (rpc?.method === 'tools/list') {
         let upstream = await send(entry)
         if (upstream.statusCode === 401) {
@@ -227,6 +252,12 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
     let upstream
     try {
       upstream = await send(entry)
+      if (upstream.statusCode === -1) {
+        // Refused at the wire: the switch flipped while this call waited.
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify(upstream.refusal))
+        return
+      }
       // One refresh + retry when the answer is still unsent.
       if (upstream.statusCode === 401) {
         let retried = false
@@ -239,6 +270,12 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
         if (retried) {
           upstream.resume()
           upstream = await send(credential(id) ?? entry)
+          if (upstream.statusCode === -1) {
+            // The refresh finished, but the write itself must not leave now.
+            res.writeHead(200, { 'content-type': 'application/json' })
+            res.end(JSON.stringify(upstream.refusal))
+            return
+          }
         } else if (abort.signal.aborted) {
           upstream.destroy()
           return

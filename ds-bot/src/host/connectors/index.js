@@ -69,22 +69,30 @@ export function install(rt) {
     if (custom.oauth !== true || custom.url === undefined) return added
     return { ...added, auth: { kind: 'oauth' }, remote: { url: custom.url } }
   }
+  // A custom connector may predate a catalog entry with the same id. Keep its
+  // URL, credentials and settings together: the custom row shadows that catalog
+  // entry until the user removes it. Renaming it would also have to move Secrets
+  // atomically with state.json, which cannot be guaranteed across a crash.
   const entries = () => {
-    const list = [...CATALOG.filter(entry => entry.id !== 'github' || options !== null)]
-    for (const [id, saved] of Object.entries(state.connectors ?? {})) {
-      if (saved?.custom) list.push(customEntry(id, saved.custom))
+    const customs = Object.entries(state.connectors ?? {}).filter(([, saved]) => saved?.custom !== undefined)
+    const shadowed = new Set(customs.map(([id]) => id))
+    const list = [...CATALOG.filter(entry => (entry.id !== 'github' || options !== null) && !shadowed.has(entry.id))]
+    for (const [id, saved] of customs) {
+      list.push(customEntry(id, saved.custom))
     }
     return list
   }
   const entryFor = (id) => {
+    // A custom row wins over the catalog: its credentials must never be sent
+    // to the official endpoint the id now names.
+    const custom = state.connectors?.[id]?.custom
+    if (custom !== undefined) return customEntry(id, custom)
     const catalog = entryOf(id)
     // rt.config.github keeps its url/api overrides from the old single connector.
     if (catalog !== undefined && id === 'github' && options?.url !== undefined) {
       return { ...catalog, remote: { url: options.url } }
     }
     if (catalog !== undefined) return catalog
-    const custom = state.connectors?.[id]?.custom
-    if (custom !== undefined) return customEntry(id, custom)
     return undefined
   }
   const known = (id) => {

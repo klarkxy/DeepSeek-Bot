@@ -96,6 +96,10 @@ export function SignInPanel({ connector, actions, run, onUseToken }) {
   return null
 }
 
+const GOOGLE_SETUP_GUIDE = 'https://developers.google.com/workspace/guides/configure-mcp-servers'
+// People's catalog scopes are all read-only, so Read-only changes nothing there.
+const GOOGLE_READ_ONLY_ID = 'gpeople'
+
 function ClientPanel({ connector, actions, run }) {
   const [clientId, setClientId] = useState('')
   const [clientSecret, setClientSecret] = useState('')
@@ -126,7 +130,13 @@ function ClientPanel({ connector, actions, run }) {
               : t('In the app settings, add this redirect URL:')),
             redirect),
           setup?.kind === 'slack' ? h('li', null, t('Turn on the MCP features and scopes the app needs.')) : null,
-          h('li', null, t('Copy the Client ID and Client Secret here.')))),
+          h('li', null, t('Copy the Client ID and Client Secret here.'))),
+      // Read-only works after sign-in; the consent screen lists what the catalog asks for.
+      google ? h('div', { className: 'bt-set-hint' }, connector.id === GOOGLE_READ_ONLY_ID
+        ? t('People has read tools only. The Google consent screen asks for read access only.')
+        : t('Read-only filters tools after sign-in. The Google consent screen still lists write access, so you can allow changes later.')) : null,
+      google ? h('div', { className: 'bt-mail-links' },
+        h('button', { type: 'button', className: 'bt-connector-link', onClick: () => openPage(GOOGLE_SETUP_GUIDE) }, t('Official help'))) : null),
     h('input', { className: 'bt-input', 'aria-label': t('Client ID'), placeholder: t('Client ID'), value: clientId, spellCheck: false, autoComplete: 'off', onChange: e => setClientId(e.target.value) }),
     h('label', { className: 'bt-q-field bt-secret-field' }, h(MaskedInput, { value: clientSecret, onChange: setClientSecret, label: google ? t('Client secret') : t('Client secret (optional)') })),
     h('div', { className: 'bt-connector-form-row' },
@@ -216,7 +226,9 @@ export function ConnectorRow({ connector, actions, readOnly = false }) {
     connector.readOnly !== undefined && on && connector.state === 'ready' ? h('div', { className: 'bt-connector-ro' },
       h(SwitchRow, { label: t('Read-only'), on: connector.readOnly === true, disabled: readOnly, onChange: checked => { if (!readOnly) void run(actions.connectorSet(connector.id, { readOnly: checked })) } }),
       // Google's address still offers write tools; only DS Bot's filter keeps them back.
-      connector.auth?.clientSetup?.kind === 'google' ? h('div', { className: 'bt-set-hint' }, t('Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.')) : null) : null,
+      connector.auth?.clientSetup?.kind === 'google' ? h('div', { className: 'bt-set-hint' }, connector.id === GOOGLE_READ_ONLY_ID
+        ? t('People has read tools only. Turning off Read-only adds no write access.')
+        : t('Google MCP includes write tools. Read-only is a DS Bot filter; turn it off to allow changes.')) : null) : null,
     h(SignInPanel, { connector, actions, run, onUseToken: () => { if (!readOnly) setForm('token') } }),
     !readOnly && connector.state === 'needs-client' && !pending?.kind ? h(ClientPanel, { connector, actions, run }) : null,
     !readOnly && form === 'token' ? h(TokenPanel, { connector, actions, run, onDone: () => { setForm(null); setError(null) } }) : null,

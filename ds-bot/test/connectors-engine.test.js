@@ -38,6 +38,14 @@ const teamHome = (extra = {}) => {
 }
 const mounts = ctx => { const list = []; ctx.plugin = (given, config) => { const m = { config, disposed: false }; list.push(m); return { await: async () => {}, dispose: () => { m.disposed = true } } }; return list }
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } })
+const within = async (check, timeout = 5000) => {
+  const end = Date.now() + timeout
+  while (Date.now() < end) {
+    if (check()) return true
+    await delay(25)
+  }
+  return false
+}
 
 // --- oauth.js --------------------------------------------------------------
 
@@ -305,6 +313,46 @@ test('gateway read-only filters tools/list and refuses write tools/call', async 
   assert.deepEqual(allowed.result, { ok: true })
 })
 
+test('flipping the read-only filter refuses write calls at once, before any re-mount', async (t) => {
+  // The re-mount after connector-set only refreshes the cached tools/list; the
+  // enforcement itself reads the flag per request, so the window between the
+  // switch and the re-mount finishing is never writable.
+  const list = { jsonrpc: '2.0', id: 1, result: { tools: [
+    { name: 'read_thing', annotations: { readOnlyHint: true } },
+    { name: 'write_thing' },
+  ] } }
+  const upstream = createServer((req, res) => {
+    let raw = ''
+    req.on('data', c => { raw += c })
+    req.on('end', () => {
+      const rpc = JSON.parse(raw)
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(rpc.method === 'tools/list' ? list : { jsonrpc: '2.0', id: rpc.id, result: { ok: true } }))
+    })
+  })
+  const port = await listen(upstream)
+  t.after(() => upstream.close())
+  let limited = false
+  const gw = createGateway({ credential: () => ({ url: `http://127.0.0.1:${port}`, headers: {} }), readOnly: () => limited, onUnauthorized: async () => false })
+  await gw.listen()
+  t.after(() => gw.close())
+  const head = { Authorization: `Bearer ${gw.nonce}`, 'content-type': 'application/json' }
+  // Learn the annotations with the filter off: the list is unfiltered, write tools exist.
+  await fetch(gw.urlFor('svc'), { method: 'POST', headers: head, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) })
+  const open = await (await fetch(gw.urlFor('svc'), { method: 'POST', headers: head, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'write_thing', arguments: {} } }) })).json()
+  assert.deepEqual(open.result, { ok: true }, 'the write tool passes while the filter is off')
+  // The flag flips; the very next call is refused locally, nothing re-mounted.
+  limited = true
+  const refused = await (await fetch(gw.urlFor('svc'), { method: 'POST', headers: head, body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'write_thing', arguments: {} } }) })).json()
+  assert.match(refused.error.message, /read-only/)
+  const allowed = await (await fetch(gw.urlFor('svc'), { method: 'POST', headers: head, body: JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'read_thing', arguments: {} } }) })).json()
+  assert.deepEqual(allowed.result, { ok: true })
+  // Flipping back off opens the write tool immediately too.
+  limited = false
+  const reopened = await (await fetch(gw.urlFor('svc'), { method: 'POST', headers: head, body: JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'write_thing', arguments: {} } }) })).json()
+  assert.deepEqual(reopened.result, { ok: true })
+})
+
 test('gateway retries once on a 401 after the credential hook refreshes', async (t) => {
   let hits = 0
   const upstream = createServer((req, res) => {
@@ -323,6 +371,111 @@ test('gateway retries once on a 401 after the credential hook refreshes', async 
   assert.equal(response.status, 200)
   assert.equal(hits, 2)
   assert.equal(refreshes, 1)
+})
+
+test('a write parked on its request body never leaves when the filter turns on mid-read', async (t) => {
+  // The call arrives while writes are allowed, but the user flips the switch
+  // before the body finishes uploading: nothing may reach the server.
+  const hits = []
+  const upstream = createServer((req, res) => {
+    hits.push(req.method)
+    let raw = ''
+    req.on('data', c => { raw += c })
+    req.on('end', () => {
+      const rpc = JSON.parse(raw)
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(rpc.method === 'tools/list'
+        ? { jsonrpc: '2.0', id: rpc.id, result: { tools: [{ name: 'write_thing' }] } }
+        : { jsonrpc: '2.0', id: rpc.id, result: { ok: true } }))
+    })
+  })
+  const port = await listen(upstream)
+  t.after(() => upstream.close())
+  let limited = false
+  const gw = createGateway({ credential: () => ({ url: `http://127.0.0.1:${port}`, headers: {} }), readOnly: () => limited, onUnauthorized: async () => false })
+  await gw.listen()
+  t.after(() => gw.close())
+  const head = { Authorization: `Bearer ${gw.nonce}`, 'content-type': 'application/json' }
+  // Prime the annotations so the write tool is known to be writable.
+  await fetch(gw.urlFor('svc'), { method: 'POST', headers: head, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) })
+  // A body that streams one byte and then waits for the test to release it.
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const body = new ReadableStream({
+    async start(controller) {
+      controller.enqueue(new TextEncoder().encode(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'write_thing', arguments: {} } })))
+      await gate
+      controller.close()
+    },
+  })
+  const pending = fetch(gw.urlFor('svc'), { method: 'POST', headers: head, body, duplex: 'half' })
+  // The body is mid-flight; the filter goes on now.
+  await delay(50)
+  limited = true
+  release()
+  const response = await pending
+  const answer = await response.json()
+  assert.match(String(answer.error?.message ?? ''), /read-only/, 'the call is refused, not forwarded')
+  assert.equal(hits.filter((method, i) => i > 0).length, 0, 'the write never reached the upstream server')
+  assert.equal(hits.length, 1, 'only the priming tools/list ever arrived')
+})
+
+test('a write parked on a 401 refresh never retries upstream when the filter turns on meanwhile', async (t) => {
+  // The first attempt already left (legally), the server answered 401, and the
+  // user turns read-only on while the refresh is still running: the retry must
+  // be refused even though the call began with writes allowed.
+  const hits = []
+  const upstream = createServer((req, res) => {
+    hits.push(hits.length)
+    let raw = ''
+    req.on('data', c => { raw += c })
+    req.on('end', () => {
+      const rpc = JSON.parse(raw)
+      if (rpc.method === 'tools/list') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result: { tools: [{ name: 'write_thing' }] } }))
+        return
+      }
+      if (hits.length === 2) { res.writeHead(401); res.end(); return }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result: { ok: true } }))
+    })
+  })
+  const port = await listen(upstream)
+  t.after(() => upstream.close())
+  let limited = false
+  let releaseRefresh
+  const refreshing = new Promise(resolve => { releaseRefresh = resolve })
+  let refreshStarted
+  const refreshSeen = new Promise(resolve => { refreshStarted = resolve })
+  const gw = createGateway({
+    credential: () => ({ url: `http://127.0.0.1:${port}`, headers: {} }),
+    readOnly: () => limited,
+    onUnauthorized: async () => {
+      refreshStarted()
+      await refreshing
+      return true
+    },
+  })
+  await gw.listen()
+  t.after(() => gw.close())
+  const head = { Authorization: `Bearer ${gw.nonce}`, 'content-type': 'application/json' }
+  await fetch(gw.urlFor('svc'), { method: 'POST', headers: head, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) })
+  const write = JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'write_thing', arguments: {} } })
+  const pending = fetch(gw.urlFor('svc'), { method: 'POST', headers: head, body: write })
+  // The first attempt is out and answered 401; the refresh is in flight.
+  await refreshSeen
+  limited = true
+  releaseRefresh()
+  const answer = await (await pending).json()
+  assert.match(String(answer.error?.message ?? ''), /read-only/, 'the retry is refused after the flip')
+  assert.equal(hits.length, 2, 'only the priming list and the first attempt ever reached the server: no retry went out')
+
+  // The other direction: with the filter off again a write passes right away,
+  // no stale snapshot in the way.
+  limited = false
+  const open = await (await fetch(gw.urlFor('svc'), { method: 'POST', headers: head, body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'write_thing', arguments: {} } }) })).json()
+  assert.deepEqual(open.result, { ok: true }, 'writes pass again once the filter is off')
 })
 
 // --- engine -----------------------------------------------------------------
@@ -491,6 +644,66 @@ test('custom connectors get unique ids that never collide with the catalog', asy
   assert.ok(ids.every(id => list.some(m => m.config.serverName === id)))
   assert.throws(() => validateCapabilityName('notion'), /reserved/)
   assert.equal(validateCapabilityName('my-tool'), 'my-tool')
+})
+
+test('a custom connector from before the catalog grew keeps its id, route and credentials', async (t) => {
+  const home = teamHome({
+    connectors: {
+      gmail: { custom: { name: 'My Gmail Relay', url: 'https://relay.example.com/mcp', headers: {} } },
+      'developer-knowledge': { custom: { name: 'Knowledge Mirror', url: 'https://mirror.example.com/mcp', headers: {} } },
+      gitlab: { custom: { name: 'GitLab Selfhosted', url: 'https://gitlab.example.com/api/v4/mcp', oauth: true }, oauth: { authorizationServerUrl: 'https://gitlab.example.com', scope: 'mcp' }, client: { via: 'manual', clientId: 'selfhosted-client' } },
+    },
+  })
+  writeFileSync(join(home, 'secrets.json'), JSON.stringify({ version: 1, secrets: [
+    { name: 'CONNECTOR_GMAIL_TOKEN', value: 'relay-token', purpose: 'My Gmail Relay connector', scope: [], createdAt: 1 },
+    { name: 'CONNECTOR_GITLAB_TOKEN', value: 'selfhosted-token', purpose: 'GitLab Selfhosted connector', scope: [], createdAt: 1 },
+  ] }))
+  const ctx = fakeContext()
+  const plugin = { name: 'mcp', apply() {} }
+  ctx.get = name => name === 'loader' ? { import: async () => ({ default: plugin }), unwrapExports: e => e.default } : undefined
+  const list = mounts(ctx)
+  const rt = createRuntime(ctx, { home, github: false })
+  t.after(async () => { await ctx.dispose(); rmSync(home, { recursive: true, force: true }) })
+  await rt.load()
+  await rt.loadSecrets()
+  assert.ok(await within(() => ['gmail', 'developer-knowledge', 'gitlab'].every(id => list.some(m => m.config.serverName === id))))
+
+  const saved = rt.state.connectors
+  assert.equal(saved.gmail.custom.name, 'My Gmail Relay')
+  assert.equal(saved['developer-knowledge'].custom.name, 'Knowledge Mirror')
+  assert.equal(saved.gitlab.custom.name, 'GitLab Selfhosted')
+  assert.equal(saved.gitlab.oauth.scope, 'mcp')
+  assert.equal(saved.gitlab.client.clientId, 'selfhosted-client')
+  assert.equal(saved['gmail-x'], undefined)
+  assert.equal(saved['gitlab-x'], undefined)
+  assert.equal(rt.secretValue('CONNECTOR_GMAIL_TOKEN'), 'relay-token')
+  assert.equal(rt.secretValue('CONNECTOR_GITLAB_TOKEN'), 'selfhosted-token')
+  assert.equal(rt.secretValue('CONNECTOR_GMAIL_X_TOKEN'), undefined)
+  assert.equal(rt.secretValue('CONNECTOR_GITLAB_X_TOKEN'), undefined)
+
+  // A shadowed catalog row is not a second action with the same id. Removing
+  // the custom row releases the id for the official entry.
+  const view = await rt.connectorsView()
+  const rows = view.connectors.filter(row => ['gmail', 'developer-knowledge', 'gitlab'].includes(row.id))
+  assert.deepEqual(rows.map(row => row.name).sort(), ['GitLab Selfhosted', 'Knowledge Mirror', 'My Gmail Relay'])
+  assert.equal(rows.every(row => row.custom === true), true)
+  const relay = rt.connectorsInternals.upstreamOf('gmail')
+  assert.equal(relay.url, 'https://relay.example.com/mcp')
+  assert.equal(relay.headers.Authorization, undefined)
+  const selfhosted = rt.connectorsInternals.upstreamOf('gitlab')
+  assert.equal(selfhosted.url, 'https://gitlab.example.com/api/v4/mcp')
+  assert.equal(selfhosted.headers.Authorization, 'Bearer selfhosted-token')
+  assert.ok(list.some(m => m.config.serverName === 'gmail'))
+
+  const added = await rt.connectorEndpoint('connector-add', { name: 'GitLab', url: 'https://another.example.com/mcp' })
+  const created = added.connectors.filter(row => row.custom && row.about === 'https://another.example.com/mcp').map(row => row.id)
+  assert.equal(created.length, 1)
+  assert.ok(!created.includes('gitlab') && !created.includes('gmail'))
+  await rt.connectorEndpoint('connector-disconnect', { id: 'gmail' })
+  assert.equal(rt.state.connectors.gmail, undefined)
+  assert.equal(rt.secretValue('CONNECTOR_GMAIL_TOKEN'), undefined)
+  const after = await rt.connectorsView()
+  assert.equal(after.connectors.find(row => row.id === 'gmail')?.custom, undefined)
 })
 
 test('an expired remote MCP session remounts only its connector without replaying calls', async (t) => {

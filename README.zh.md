@@ -140,7 +140,7 @@ Main Bot 是你的团队总管，拥有创建和修改其他 Bot、管理群聊�
 
 ### 连接器、能力与功能包
 
-- **设置 → 连接 → 连接器**：接入 GitHub、Gmail、QQ 邮箱、163 等邮箱及远程 MCP 服务（支持浏览器 OAuth 登录或固定 Header/Key），或从 Claude Desktop、Cursor、VS Code 导入配置。凭据存在受保护/可加密的密钥库中（**设置 → 工具 → 密钥**），发邮件默认需要确认。
+- **设置 → 连接 → 连接器**：接入 GitHub、GitLab、Gmail、QQ 邮箱、163 等邮箱及远程 MCP 服务（支持浏览器 OAuth 登录或固定 Header/Key），或从 Claude Desktop、Cursor、VS Code 导入配置。目录内置九项 Google Workspace MCP 服务（Gmail MCP、Drive、Docs、Sheets、Slides、Calendar、Chat、Tasks、People）、Developer Knowledge 与 Maps Experience；Google 登录需要你在 Cloud Console 自建的 Web application 客户端，Workspace 行默认开启只读——这是 DS Bot 网关过滤，可按连接器单独关闭。凭据存在受保护/可加密的密钥库中（**设置 → 工具 → 密钥**），发邮件默认需要确认。Gmail MCP 与 Mailbox（邮箱）是相互独立的接入。
 - **设置 → 工具 → 能力**：管理团队共享的 MCP 服务、技能和能力包。每个 Bot 可按项设为**常驻**（每轮加载）、**清单**（提示词仅占一行索引，任务需要时由 Bot 用 `use_pack` / `drop_pack` 按会话装卸）或**关**；Bot 添加的本地命令必须经你批准才能运行。
 
 ### 联网搜索与 DeepSeek 服务

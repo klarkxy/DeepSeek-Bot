@@ -140,7 +140,7 @@ All bots share your desktop, so only one bot can hold an app or the foreground p
 
 ### Connectors, capabilities and feature packs
 
-- **Settings → Connect → Connectors**: Connect GitHub, Gmail, QQ Mail, 163 and other mailboxes, and remote MCP servers (OAuth browser sign-in or static headers/keys), or import configs from Claude Desktop, Cursor and VS Code. Credentials stay in encrypted/protected secrets (`Settings → Tools → Secrets`), and outbound emails require confirmation by default.
+- **Settings → Connect → Connectors**: Connect GitHub, GitLab, Gmail, QQ Mail, 163 and other mailboxes, and remote MCP servers (OAuth browser sign-in or static headers/keys), or import configs from Claude Desktop, Cursor and VS Code. The catalog includes the nine Google Workspace MCP servers (Gmail MCP, Drive, Docs, Sheets, Slides, Calendar, Chat, Tasks, People), Developer Knowledge and Maps Experience; Google sign-in needs your own Web application client from Cloud Console, and the Workspace rows start read-only — a DS Bot gateway filter you can lift per connector. Credentials stay in encrypted/protected secrets (`Settings → Tools → Secrets`), and outbound emails require confirmation by default. Gmail MCP is separate from the Mailbox integration.
 - **Settings → Tools → Capabilities**: Manage shared MCP servers, skills and packs for the team. Each bot can set an item to **Always** (loaded every turn), **Catalog** (listed in a compact index and loaded on demand via `use_pack` / `drop_pack`), or **Off**. Local commands added by a bot require your approval before they run.
 
 ### Web search & DeepSeek services

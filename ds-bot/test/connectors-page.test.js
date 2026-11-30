@@ -708,3 +708,37 @@ test('a connected Google row says Read-only is the DS Bot filter, other rows do 
   assert.match(draw(googleDrive(ready)), /Read-only.*Google MCP includes write tools\. Read-only is a DS Bot filter; turn it off to allow changes\./)
   assert.doesNotMatch(draw({ ...googleDrive(ready), id: 'slack', name: 'Slack', auth: { kind: 'oauth', clientSetup: { kind: 'slack', appUrl: 'https://api.slack.com/apps' } } }), /Google MCP/)
 })
+
+test('the Google client form says Read-only works after sign-in and links the official setup guide', () => {
+  const draw = (connector) => {
+    slots.length = 0
+    active = () => expand(ConnectorRow({ connector, actions: {} }))
+    rerender()
+    return flatten(collect(node => node.props?.className === 'bt-connector-setup')[0]).join(' ')
+  }
+  const workspace = draw(googleDrive())
+  assert.match(workspace, /Read-only filters tools after sign-in\. The Google consent screen still lists write access, so you can allow changes later\./)
+  assert.doesNotMatch(workspace, /People has read tools only/)
+  assert.equal(collect(n => n.type === 'li').length, 3, 'a hint, not a fourth step')
+  opened.length = 0
+  click('Official help')
+  assert.equal(opened[0], 'https://developers.google.com/workspace/guides/configure-mcp-servers')
+  // People has no write scopes, so it never promises or asks for write access.
+  const people = draw(googleDrive({ id: 'gpeople', name: 'Google People' }))
+  assert.match(people, /People has read tools only\. The Google consent screen asks for read access only\./)
+  assert.doesNotMatch(people, /write access|allow changes/)
+  assert.equal(collect(n => n.type === 'li').length, 3)
+  // Other services keep their own form: no Google hint, no guide link.
+  const slack = draw({ ...googleDrive(), id: 'slack', name: 'Slack', auth: { kind: 'oauth', clientSetup: { kind: 'slack', appUrl: 'https://api.slack.com/apps' } } })
+  assert.doesNotMatch(slack, /Google|Read-only/)
+  assert.equal(collect(n => n.type === 'button' && flatten(n).join('') === 'Official help').length, 0)
+})
+
+test('a connected People row does not suggest that turning Read-only off adds write access', () => {
+  slots.length = 0
+  active = () => expand(ConnectorRow({ connector: googleDrive({ id: 'gpeople', name: 'Google People', state: 'ready', readOnly: true, redirectUri: undefined, tools: 3 }), actions: {} }))
+  rerender()
+  const text = flatten(collect(node => node.props?.className === 'bt-connector-ro')[0]).join(' ')
+  assert.match(text, /People has read tools only\. Turning off Read-only adds no write access\./)
+  assert.doesNotMatch(text, /turn it off to allow changes/)
+})
