@@ -119,11 +119,15 @@ export function install(rt) {
     current.then(cleanup, cleanup)
     return current
   }
-  const sameConnection = (id, entry, saved) => {
-    if (state.connectors?.[id] !== saved) return false
+  const sameConnection = (id, entry) => {
+    if (entry === undefined) return false
     const current = entryFor(id)
-    return current?.custom === entry.custom && current?.remote?.url === entry.remote?.url
+    return current?.id === entry.id && current.custom === entry.custom && current.remote?.url === entry.remote?.url
   }
+  const attemptCurrent = (id, attempt) => attempt.active === true
+    && epochOf(id) === attempt.epoch
+    && pendings.get(id)?.attempt === attempt
+    && sameConnection(id, attempt.entry)
   const reason = (error) => rt.redactSecrets([error, error?.cause].filter(Boolean).map(part => String(part?.message ?? part)).join(': ') || 'error').slice(0, 300)
 
   // --- credentials ------------------------------------------------------
@@ -344,34 +348,48 @@ export function install(rt) {
   }
   const dropSecrets = async (id) => {
     await rt.loadSecrets()
+    let failed = false
     for (const name of [tokenSecretOf(id), refreshSecretOf(id), clientSecretOf(id), keySecretOf(id)]) {
       if (id !== 'github' || name === GITHUB_SECRET || name !== tokenSecretOf(id)) {
-        if (rt.secretValue(name) !== undefined) await rt.secretEndpoint('secret-delete', { name }).catch(() => {})
+        if (rt.secretValue(name) !== undefined) await rt.secretEndpoint('secret-delete', { name }).catch(() => { failed = true })
       }
     }
+    if (failed) throw new Error('Some connector credentials could not be removed. Try again.')
   }
   const saveState = async (id, patch) => {
     state.connectors = { ...(state.connectors ?? {}), [id]: { ...state.connectors?.[id], ...patch } }
     await rt.save()
+  }
+  const commitCredentials = (id, entry, expectedEpoch, task) => {
+    if (epochOf(id) !== expectedEpoch || !sameConnection(id, entry)) return false
+    const ownEpoch = bumpEpoch(id)
+    return mutateConnector(id, async () => {
+      try {
+        if (epochOf(id) !== ownEpoch || !sameConnection(id, entry)) return false
+        await task()
+        return epochOf(id) === ownEpoch && sameConnection(id, entry)
+      } finally {
+        if (epochOf(id) === ownEpoch) bumpEpoch(id)
+      }
+    })
   }
 
   // --- OAuth sign-in ----------------------------------------------------
 
   const finishTokens = (id, entry, tokens, expected) => {
     const epoch = epochOf(id)
-    const saved = state.connectors?.[id]
-    if (expected !== undefined && (expected.epoch !== epoch || expected.saved !== saved)) return false
+    if (expected !== undefined && expected.epoch !== epoch) return false
     const ownEpoch = bumpEpoch(id)
     return mutateConnector(id, async () => {
       try {
-        if (!sameConnection(id, entry, saved)) return false
+        if (!sameConnection(id, entry)) return false
         await writeSecret(tokenSecretOf(id), tokens.access_token, `${entry.name} connector`)
-        if (epochOf(id) !== ownEpoch || !sameConnection(id, entry, saved)) return false
+        if (epochOf(id) !== ownEpoch || !sameConnection(id, entry)) return false
         if (typeof tokens.refresh_token === 'string' && tokens.refresh_token !== '') {
           await writeSecret(refreshSecretOf(id), tokens.refresh_token, `${entry.name} connector`).catch(() => {})
         }
         const account = await readAccount(id, entry, tokens.access_token).catch(() => undefined)
-        if (epochOf(id) !== ownEpoch || !sameConnection(id, entry, saved)) return false
+        if (epochOf(id) !== ownEpoch || !sameConnection(id, entry)) return false
         await saveState(id, { account, connectedAt: Date.now(), tokenExpiresAt: Number.isFinite(tokens.expires_in) ? Date.now() + tokens.expires_in * 1000 : undefined })
         return true
       } finally {
@@ -400,9 +418,11 @@ export function install(rt) {
     try { listener.close(() => resolve()) } catch { resolve() }
   })
 
-  async function endPending(id, status) {
+  async function endPending(id, status, attempt) {
     const pending = pendings.get(id)
+    if (attempt !== undefined && pending?.attempt !== attempt) return
     pendings.delete(id)
+    if (pending?.attempt !== undefined) pending.attempt.active = false
     if (pending?.timer !== undefined) clearTimeout(pending.timer)
     await closeListener(pending?.listener)
     if (status !== undefined) statuses.set(id, status)
@@ -448,6 +468,7 @@ export function install(rt) {
   }
 
   async function startBrowserFlow(id, entry, pending) {
+    const attempt = pending.attempt
     const bound = pending.listener === undefined
       ? await loopback(({ code, state, iss, error, errorDescription }) => completeBrowser(id, { code, state, iss, error, errorDescription }))
       : pending
@@ -456,43 +477,46 @@ export function install(rt) {
     // otherwise end this one when it fires.
     const { timer: previousTimer, ...rest } = pending
     if (previousTimer !== undefined) clearTimeout(previousTimer)
-    if (stopped) {
+    if (stopped || (attempt !== undefined && !attemptCurrent(id, attempt))) {
       await closeListener(listener)
       return
     }
     pendings.set(id, { ...rest, listener, fixed, redirectUri })
     try {
       const saved = state.connectors?.[id]
-      const persist = async (client) => {
-        const { clientSecret, ...rest } = client
+      const persist = client => mutateConnector(id, async () => {
+        if (attempt !== undefined && !attemptCurrent(id, attempt)) return
+        const { clientSecret, ...clientState } = client
         if (clientSecret !== undefined) await writeSecret(clientSecretOf(id), clientSecret, `${entry.name} connector`)
-        await saveState(id, { client: rest })
-      }
+        if (attempt !== undefined && !attemptCurrent(id, attempt)) return
+        await saveState(id, { client: clientState })
+      })
       const resolved = await oauth.resolveClient(entry, pending.discovery, redirectUri, fixed, saved?.client ? { ...saved.client, clientSecret: rt.secretValue(clientSecretOf(id)) } : undefined, { persist })
-      if (stopped) {
-        await endPending(id)
+      if (stopped || (attempt !== undefined && !attemptCurrent(id, attempt))) {
+        await endPending(id, undefined, attempt)
         return
       }
       if (resolved === null) {
-        const timer = setTimeout(() => void expire(id), SIGN_IN_TIMEOUT_MS)
+        const timer = setTimeout(() => void expire(id, attempt), SIGN_IN_TIMEOUT_MS)
         timer.unref?.()
         pendings.set(id, { ...rest, listener, fixed, redirectUri, timer })
         statuses.set(id, { state: 'needs-client' })
         return
       }
       // Refresh needs to know which client signed in; DCR already persisted its result.
-      if (resolved.via !== 'dcr') await saveState(id, { client: { via: resolved.via, clientId: resolved.clientInformation.client_id } })
+      if (resolved.via !== 'dcr') await persist({ via: resolved.via, clientId: resolved.clientInformation.client_id })
+      if (attempt !== undefined && !attemptCurrent(id, attempt)) return
       const stateParam = randomBytes(16).toString('base64url')
       // `offline` asks the authorization server for offline access; without it
       // Google issues no refresh token at all. The SDK adds `prompt=consent` on
       // its own once `offline_access` is among the scopes.
       const extraParams = entry.auth.offline === true ? { access_type: 'offline' } : undefined
       const { url, codeVerifier } = await oauth.beginBrowser(pending.discovery, resolved.clientInformation, redirectUri, { state: stateParam, scope: Array.isArray(entry.auth.scopes) ? entry.auth.scopes.join(' ') : undefined, extraParams })
-      if (stopped) {
-        await endPending(id)
+      if (stopped || (attempt !== undefined && !attemptCurrent(id, attempt))) {
+        await endPending(id, undefined, attempt)
         return
       }
-      const timer = setTimeout(() => void expire(id), SIGN_IN_TIMEOUT_MS)
+      const timer = setTimeout(() => void expire(id, attempt), SIGN_IN_TIMEOUT_MS)
       timer.unref?.()
       pendings.set(id, {
         ...rest, kind: 'browser', listener, fixed, redirectUri, codeVerifier, expectedState: stateParam,
@@ -502,55 +526,59 @@ export function install(rt) {
       })
       statuses.set(id, { state: 'connecting' })
     } catch (error) {
-      await endPending(id, { state: 'error', error: reason(error) })
+      await endPending(id, { state: 'error', error: reason(error) }, attempt)
       throw error
     }
   }
 
-  async function expire(id) {
-    await endPending(id, { state: 'off', error: 'Sign-in timed out' })
+  async function expire(id, attempt) {
+    await endPending(id, { state: 'off', error: 'Sign-in timed out' }, attempt)
   }
 
   async function completeBrowser(id, result) {
     const pending = pendings.get(id)
     if (pending === undefined || pending.kind !== 'browser') return
+    const attempt = pending.attempt
     try {
+      if (attempt !== undefined && !attemptCurrent(id, attempt)) return
       if (result.error !== null && result.error !== undefined) throw new Error(result.errorDescription ?? result.error)
       if (result.state !== pending.expectedState) throw new Error('The sign-in answer did not match this attempt (state mismatch). Try again.')
-      const entry = entryFor(id)
-      const expected = { epoch: epochOf(id), saved: state.connectors?.[id] }
+      const entry = attempt?.entry ?? entryFor(id)
+      const expected = { epoch: attempt?.epoch ?? epochOf(id) }
       const tokens = await oauth.exchange(pending.discovery, pending.clientInformation, { code: result.code, codeVerifier: pending.codeVerifier, redirectUri: pending.redirectUri, iss: result.iss ?? undefined })
-      if (pendings.get(id) !== pending || expected.epoch !== epochOf(id) || expected.saved !== state.connectors?.[id]) return
-      await endPending(id)
+      if (pendings.get(id) !== pending || expected.epoch !== epochOf(id) || (attempt !== undefined && !attemptCurrent(id, attempt))) return
+      await endPending(id, undefined, attempt)
       if (await finishTokens(id, entry, tokens, expected)) await sync(true)
     } catch (error) {
-      await endPending(id, { state: 'error', error: reason(error) })
+      await endPending(id, { state: 'error', error: reason(error) }, attempt)
     }
   }
 
   async function startDeviceFlow(id, entry, pending) {
+    const attempt = pending.attempt
     const clientId = entry.auth.client.id
     const device = await oauth.deviceBegin(clientId, (entry.auth.scopes ?? []).join(' '), { endpoints: rt.config.github?.endpoints })
-    if (stopped) return
+    if (stopped || (attempt !== undefined && !attemptCurrent(id, attempt))) return
     const poll = async () => {
       const current = pendings.get(id)
       if (current === undefined || current.kind !== 'device' || stopped) return
-      if (Date.now() >= current.device.expiresAt) { await expire(id); return }
+      if (Date.now() >= current.device.expiresAt) { await expire(id, current.attempt); return }
       try {
-        const expected = { epoch: epochOf(id), saved: state.connectors?.[id] }
+        const expected = { epoch: current.attempt?.epoch ?? epochOf(id) }
         const step = await oauth.devicePoll(clientId, current.device, { endpoints: rt.config.github?.endpoints })
         if (step.state === 'done') {
-          if (pendings.get(id) !== current || expected.epoch !== epochOf(id) || expected.saved !== state.connectors?.[id]) return
-          await endPending(id)
+          if (pendings.get(id) !== current || expected.epoch !== epochOf(id) || (current.attempt !== undefined && !attemptCurrent(id, current.attempt))) return
+          await endPending(id, undefined, current.attempt)
           if (await finishTokens(id, entry, { access_token: step.token }, expected)) await sync(true)
           return
         }
-        if (step.state === 'error') { await endPending(id, { state: 'error', error: reason(step.error) }); return }
+        if (step.state === 'error') { await endPending(id, { state: 'error', error: reason(step.error) }, current.attempt); return }
         if (step.state === 'slow_down') current.interval += 5
       } catch (error) {
-        await endPending(id, { state: 'error', error: reason(error) })
+        await endPending(id, { state: 'error', error: reason(error) }, current.attempt)
         return
       }
+      if (pendings.get(id) !== current) return
       current.timer = setTimeout(() => void poll(), current.interval * 1000)
       current.timer.unref?.()
     }
@@ -567,32 +595,40 @@ export function install(rt) {
     const entry = known(id)
     if (entry.auth.kind !== 'oauth') throw new Error('This connector does not sign in')
     if (rt.readOnly() !== undefined) throw new Error(rt.readOnly())
+    const attempt = { epoch: epochOf(id), entry, active: true }
     await rt.loadSecrets()
+    if (attempt.epoch !== epochOf(id) || !sameConnection(id, entry)) return
     if (pendings.has(id)) await endPending(id)
+    if (attempt.epoch !== epochOf(id) || !sameConnection(id, entry)) return
+    pendings.set(id, { kind: 'opening', attempt })
     statuses.set(id, { state: 'connecting' })
     try {
       // GitHub's own flow: device code through github.com, no discovery.
       if (entry.auth.client?.deviceFlow === true) {
-        await startDeviceFlow(id, entry, {})
+        await startDeviceFlow(id, entry, { attempt })
         return
       }
       const remote = entry.remote?.url
       if (remote === undefined) throw new Error('This connector has no server address')
       if (insecure(remote)) throw new Error('Connector addresses must start with https://')
       const discovery = await oauth.discover(remote, { authorizationServer: entry.auth.authorizationServer })
-      if (stopped) return
+      if (stopped || !attemptCurrent(id, attempt)) return
       if (discovery.metadata === undefined) throw new Error('This service does not publish OAuth sign-in metadata')
       // The catalog's scope list wins over whatever the challenge or resource
       // metadata advertises: Google's OIDC metadata publishes only openid/email/
       // profile, none of the service scopes the consent screen needs.
       const scope = Array.isArray(entry.auth.scopes) ? entry.auth.scopes.join(' ') : discovery.scope
-      state.connectors = { ...(state.connectors ?? {}), [id]: { ...state.connectors?.[id], oauth: { authorizationServerUrl: discovery.authorizationServerUrl, resource: discovery.resource, scope } } }
-      await rt.save()
-      if (stopped) return
-      await startBrowserFlow(id, entry, { discovery })
+      await mutateConnector(id, async () => {
+        if (!attemptCurrent(id, attempt)) return
+        state.connectors = { ...(state.connectors ?? {}), [id]: { ...state.connectors?.[id], oauth: { authorizationServerUrl: discovery.authorizationServerUrl, resource: discovery.resource, scope } } }
+        await rt.save()
+      })
+      if (stopped || !attemptCurrent(id, attempt)) return
+      await startBrowserFlow(id, entry, { discovery, attempt })
     } catch (error) {
-      await endPending(id)
-      statuses.set(id, { state: 'error', error: reason(error) })
+      const ownsPending = pendings.get(id)?.attempt === attempt
+      await endPending(id, undefined, attempt)
+      if (ownsPending) statuses.set(id, { state: 'error', error: reason(error) })
     }
   }
 
@@ -628,17 +664,17 @@ export function install(rt) {
         const clientVia = via ?? (saved.client?.clientId ? 'manual' : 'cimd')
         if (via === undefined && clientId !== undefined) path = `inferred/${clientVia}`
         if (clientId === undefined) {
-          statuses.set(id, { state: 'needs-sign-in' })
+          if (epochOf(id) === epoch && sameConnection(id, entry)) statuses.set(id, { state: 'needs-sign-in' })
           rt.warn('ds-bot: connector %s token refresh failed (client: %s; no OAuth client)', id, path)
           return false
         }
         const secret = rt.secretValue(clientSecretOf(id))
         const client = { client_id: clientId, ...(secret !== undefined ? { client_secret: secret } : {}) }
         const tokens = await oauth.refreshTokens(discovery, client, refresh, { scope: saved.oauth.scope })
-        if (epochOf(id) !== epoch || !sameConnection(id, entry, saved)) return false
+        if (epochOf(id) !== epoch || !sameConnection(id, entry)) return false
         const purpose = `${entry?.name ?? id} connector`
-        return mutateConnector(id, async () => {
-          const stale = () => epochOf(id) !== epoch || !sameConnection(id, entry, saved)
+        return await mutateConnector(id, async () => {
+          const stale = () => epochOf(id) !== epoch || !sameConnection(id, entry)
           if (stale()) return false
           await writeSecret(tokenSecretOf(id), tokens.access_token, purpose)
           if (stale()) return false
@@ -657,6 +693,7 @@ export function install(rt) {
           return true
         })
       } catch (error) {
+        if (epochOf(id) !== epoch || !sameConnection(id, entry)) return false
         if (oauth.invalidGrant(error)) statuses.set(id, { state: 'needs-sign-in', error: 'Sign in again' })
         else statuses.set(id, { state: 'error', error: reason(error) })
         rt.warn('ds-bot: connector %s token refresh failed (client: %s; %s)', id, path, oauth.invalidGrant(error) ? 'invalid_grant' : 'refresh error')
@@ -961,8 +998,11 @@ export function install(rt) {
         const rawKey = typeof body.key === 'string' ? body.key.trim() : ''
         if (refInput !== '' || matchSecretRefs(rawKey).length > 0) throw new Error(HTTP_SECRET_REF_ERROR)
         if (rawKey === '') throw new Error('Paste a key first')
-        await writeSecret(keySecretOf(entry.id), rawKey, `${entry.name} connector`)
-        await saveState(entry.id, { connectedAt: Date.now() })
+        const committed = await commitCredentials(entry.id, entry, epochOf(entry.id), async () => {
+          await writeSecret(keySecretOf(entry.id), rawKey, `${entry.name} connector`)
+          await saveState(entry.id, { connectedAt: Date.now() })
+        })
+        if (!committed) throw new Error('Connector changed while connecting. Try again.')
         await sync()
         return connectorsView()
       }
@@ -975,11 +1015,15 @@ export function install(rt) {
         if (entry.id === 'github' && options?.api !== undefined && insecure(options.api)) throw new Error('GitHub addresses must start with https://')
         if (rt.readOnly() !== undefined) throw new Error(rt.readOnly())
         await rt.loadSecrets()
+        const epoch = epochOf(entry.id)
         let account
         if (entry.id === 'github') account = (await signIn(rawToken, { api: options.api })).login
         else if (entry.whoami !== undefined) account = await readAccount(entry.id, entry, rawToken)
-        await writeSecret(tokenSecretOf(entry.id), rawToken, `${entry.name} connector`)
-        await saveState(entry.id, { account, ...(entry.id === 'github' ? { login: account } : {}), connectedAt: Date.now() })
+        const committed = await commitCredentials(entry.id, entry, epoch, async () => {
+          await writeSecret(tokenSecretOf(entry.id), rawToken, `${entry.name} connector`)
+          await saveState(entry.id, { account, ...(entry.id === 'github' ? { login: account } : {}), connectedAt: Date.now() })
+        })
+        if (!committed) throw new Error('Connector changed while connecting. Try again.')
         await sync()
         return connectorsView()
       }
@@ -1046,10 +1090,19 @@ export function install(rt) {
       const secretRefInput = typeof body.secretRef === 'string' ? body.secretRef.trim() : typeof body.clientSecretRef === 'string' ? body.clientSecretRef.trim() : ''
       const rawClientSecret = typeof body.clientSecret === 'string' && body.clientSecret.trim() !== '' ? body.clientSecret.trim() : undefined
       if (secretRefInput !== '' || (rawClientSecret !== undefined && matchSecretRefs(rawClientSecret).length > 0)) throw new Error(HTTP_SECRET_REF_ERROR)
-      if (rawClientSecret !== undefined) await writeSecret(clientSecretOf(entry.id), rawClientSecret, `${entry.name} connector`)
-      await saveState(entry.id, { client: { via: 'manual', clientId } })
+      const epoch = epochOf(entry.id)
       const pending = pendings.get(entry.id)
-      if (pending !== undefined && pending.discovery !== undefined) {
+      const committed = await mutateConnector(entry.id, async () => {
+        const current = () => epochOf(entry.id) === epoch && sameConnection(entry.id, entry)
+          && (pending?.attempt === undefined || (pendings.get(entry.id) === pending && attemptCurrent(entry.id, pending.attempt)))
+        if (!current()) return false
+        if (rawClientSecret !== undefined) await writeSecret(clientSecretOf(entry.id), rawClientSecret, `${entry.name} connector`)
+        if (!current()) return false
+        await saveState(entry.id, { client: { via: 'manual', clientId } })
+        return true
+      })
+      if (!committed) throw new Error('Connector changed while saving the client. Try again.')
+      if (pending !== undefined && pendings.get(entry.id) === pending && pending.discovery !== undefined) {
         await startBrowserFlow(entry.id, entry, pending)
       }
       return connectorsView()
