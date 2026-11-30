@@ -44,7 +44,7 @@ const readAll = stream => new Promise((resolve, reject) => {
   stream.on('error', reject)
 })
 
-export function createGateway({ credential, readOnly, onUnauthorized, sessionRecovery, log = () => {} }) {
+export function createGateway({ credential, readOnly, connectionEpoch, onUnauthorized, sessionRecovery, log = () => {} }) {
   const nonce = randomBytes(24).toString('base64url')
   let server = null
   let port = 0
@@ -102,6 +102,7 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
   // slip out after the user turns the filter on. The refusal is thrown so both
   // the first forward and the post-refresh retry share one guard.
   const REFUSED = Symbol('read-only refusal')
+  const STALE = Symbol('stale connection')
   const writeGuard = (id, rpc) => {
     if (readOnly(id) !== true) return null
     if (Array.isArray(rpc)) return { jsonrpc: '2.0', id: null, error: { code: -32600, message: `The ${id} connector is read-only: batched calls are refused.` } }
@@ -110,8 +111,13 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
   }
 
   // here. `signal` ends the call when the client leaves.
-  async function sendUpstream(id, entry, method, path, headers, body, signal, rpc) {
+  async function sendUpstream(id, entry, method, path, headers, body, signal, rpc, expectedEpoch) {
     const { request } = await loadUndici()
+    if (expectedEpoch !== undefined && connectionEpoch?.(id) !== expectedEpoch) {
+      const error = new Error('connector connection changed')
+      error[STALE] = true
+      throw error
+    }
     const refusal = rpc !== undefined ? writeGuard(id, rpc) : null
     if (refusal !== null) {
       const error = new Error('read-only')
@@ -154,6 +160,7 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
       res.end(JSON.stringify({ error: 'connector not connected' }))
       return
     }
+    const expectedEpoch = connectionEpoch?.(id)
     if (!/^https:\/\//i.test(entry.url) && !loopbackHttp(entry.url)) {
       res.writeHead(502, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: 'connector address must be https' }))
@@ -192,9 +199,10 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
     const send = async (target) => {
       let upstream
       try {
-        upstream = await sendUpstream(id, target, req.method, path, req.headers, body, abort.signal, rpc)
+        upstream = await sendUpstream(id, target, req.method, path, req.headers, body, abort.signal, rpc, expectedEpoch)
       } catch (error) {
         if (error?.[REFUSED] !== undefined) return { statusCode: -1, refusal: error[REFUSED], headers: {}, destroy() {}, resume() {}, on: () => {}, pipe: () => {} }
+        if (error?.[STALE] === true) return { statusCode: -2, headers: {}, destroy() {}, resume() {}, on: () => {}, pipe: () => {} }
         throw error
       }
       if (upstream.statusCode === 404 && recover !== undefined) {
@@ -203,10 +211,15 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
       }
       return upstream
     }
+    const answerStale = () => {
+      res.writeHead(409, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: 'connector reconnected; retry the request' }))
+    }
     // Read-only: a write tools/call never reaches the server.
     if (limited && req.method === 'POST' && body !== undefined) {
       if (rpc?.method === 'tools/list') {
         let upstream = await send(entry)
+        if (upstream.statusCode === -2) { answerStale(); return }
         if (upstream.statusCode === 401) {
           let retried = false
           try {
@@ -218,6 +231,7 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
           if (retried) {
             upstream.resume()
             upstream = await send(credential(id) ?? entry)
+            if (upstream.statusCode === -2) { answerStale(); return }
           } else if (abort.signal.aborted) {
             upstream.destroy()
             return
@@ -252,6 +266,7 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
     let upstream
     try {
       upstream = await send(entry)
+      if (upstream.statusCode === -2) { answerStale(); return }
       if (upstream.statusCode === -1) {
         // Refused at the wire: the switch flipped while this call waited.
         res.writeHead(200, { 'content-type': 'application/json' })
@@ -270,6 +285,7 @@ export function createGateway({ credential, readOnly, onUnauthorized, sessionRec
         if (retried) {
           upstream.resume()
           upstream = await send(credential(id) ?? entry)
+          if (upstream.statusCode === -2) { answerStale(); return }
           if (upstream.statusCode === -1) {
             // The refresh finished, but the write itself must not leave now.
             res.writeHead(200, { 'content-type': 'application/json' })

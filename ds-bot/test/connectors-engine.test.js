@@ -373,6 +373,49 @@ test('gateway retries once on a 401 after the credential hook refreshes', async 
   assert.equal(refreshes, 1)
 })
 
+test('gateway never retries an old connection after its id changes hands', async (t) => {
+  let epoch = 0
+  let current = { url: '', headers: { Authorization: 'Bearer custom-token' } }
+  let officialHits = 0
+  const custom = createServer((req, res) => {
+    assert.equal(req.headers.authorization, 'Bearer custom-token')
+    res.writeHead(401).end()
+  })
+  const official = createServer((req, res) => {
+    officialHits += 1
+    res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}')
+  })
+  const customPort = await listen(custom)
+  const officialPort = await listen(official)
+  current.url = `http://127.0.0.1:${customPort}/mcp`
+  t.after(() => { custom.close(); official.close() })
+  let refreshStarted
+  let finishRefresh
+  const started = new Promise(resolve => { refreshStarted = resolve })
+  const gate = new Promise(resolve => { finishRefresh = resolve })
+  const gw = createGateway({
+    credential: () => current,
+    readOnly: () => false,
+    connectionEpoch: () => epoch,
+    onUnauthorized: async () => { refreshStarted(); await gate; return true },
+  })
+  await gw.listen()
+  t.after(() => gw.close())
+  const requesting = fetch(gw.urlFor('svc'), {
+    method: 'POST',
+    headers: { ...gw.headers(), 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+  })
+  await started
+  current = { url: `http://127.0.0.1:${officialPort}/mcp`, headers: { Authorization: 'Bearer custom-token' } }
+  epoch += 1
+  finishRefresh()
+  const response = await requesting
+  assert.equal(response.status, 409)
+  await response.text()
+  assert.equal(officialHits, 0, 'the old bearer never reaches the replacement endpoint')
+})
+
 test('a write parked on its request body never leaves when the filter turns on mid-read', async (t) => {
   // The call arrives while writes are allowed, but the user flips the switch
   // before the body finishes uploading: nothing may reach the server.
@@ -704,6 +747,136 @@ test('a custom connector from before the catalog grew keeps its id, route and cr
   assert.equal(rt.secretValue('CONNECTOR_GMAIL_TOKEN'), undefined)
   const after = await rt.connectorsView()
   assert.equal(after.connectors.find(row => row.id === 'gmail')?.custom, undefined)
+})
+
+test('removing a shadowed custom connector discards a late OAuth refresh', async (t) => {
+  const home = teamHome({ connectors: { gitlab: {
+    custom: { name: 'GitLab Selfhosted', url: 'https://gitlab.example.com/api/v4/mcp', oauth: true },
+    oauth: { authorizationServerUrl: 'https://as.test', resource: 'https://gitlab.example.com/api/v4/mcp', scope: 'mcp' },
+    client: { via: 'manual', clientId: 'selfhosted-client' },
+  } } })
+  writeFileSync(join(home, 'secrets.json'), JSON.stringify({ version: 1, secrets: [
+    { name: 'CONNECTOR_GITLAB_TOKEN', value: 'custom-token', purpose: 'Selfhosted', scope: [], createdAt: 1 },
+    { name: 'CONNECTOR_GITLAB_REFRESH', value: 'custom-refresh', purpose: 'Selfhosted', scope: [], createdAt: 1 },
+  ] }))
+  const ctx = fakeContext()
+  const plugin = { name: 'mcp', apply() {} }
+  ctx.get = name => name === 'loader' ? { import: async () => ({ default: plugin }), unwrapExports: e => e.default } : undefined
+  const rt = createRuntime(ctx, { home, github: false })
+  t.after(async () => { await ctx.dispose(); rmSync(home, { recursive: true, force: true }) })
+  await rt.load(); await rt.loadSecrets()
+  let tokenRequested
+  let answerToken
+  const requested = new Promise(resolve => { tokenRequested = resolve })
+  const answer = new Promise(resolve => { answerToken = resolve })
+  const real = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    url = String(url?.url ?? url)
+    if (url.includes('oauth-authorization-server')) return json(AS)
+    if (url === 'https://as.test/token') { tokenRequested(); return answer }
+    throw new Error(`unfaked ${url}`)
+  }
+  t.after(() => { globalThis.fetch = real })
+  const refreshing = rt.connectorsInternals.refreshConnector('gitlab')
+  await requested
+  await rt.connectorEndpoint('connector-disconnect', { id: 'gitlab' })
+  answerToken(json({ access_token: 'stale-token', refresh_token: 'stale-refresh', token_type: 'Bearer' }))
+  assert.equal(await refreshing, false)
+  assert.equal(rt.secretValue('CONNECTOR_GITLAB_TOKEN'), undefined)
+  assert.equal(rt.secretValue('CONNECTOR_GITLAB_REFRESH'), undefined)
+  assert.equal(rt.state.connectors.gitlab, undefined)
+  assert.equal(rt.connectorsInternals.upstreamOf('gitlab'), undefined, 'the exposed official row has no old custom credential')
+})
+
+test('disconnect during a refresh credential write wins the mutation gap', async (t) => {
+  const home = teamHome({ connectors: { gitlab: {
+    custom: { name: 'GitLab Selfhosted', url: 'https://gitlab.example.com/api/v4/mcp', oauth: true },
+    oauth: { authorizationServerUrl: 'https://as.test', resource: 'https://gitlab.example.com/api/v4/mcp', scope: 'mcp' },
+    client: { via: 'manual', clientId: 'selfhosted-client' },
+  } } })
+  writeFileSync(join(home, 'secrets.json'), JSON.stringify({ version: 1, secrets: [
+    { name: 'CONNECTOR_GITLAB_TOKEN', value: 'custom-token', purpose: 'Selfhosted', scope: [], createdAt: 1 },
+    { name: 'CONNECTOR_GITLAB_REFRESH', value: 'custom-refresh', purpose: 'Selfhosted', scope: [], createdAt: 1 },
+  ] }))
+  const ctx = fakeContext()
+  const plugin = { name: 'mcp', apply() {} }
+  ctx.get = name => name === 'loader' ? { import: async () => ({ default: plugin }), unwrapExports: e => e.default } : undefined
+  mounts(ctx)
+  const rt = createRuntime(ctx, { home, github: false })
+  t.after(async () => { await ctx.dispose(); rmSync(home, { recursive: true, force: true }) })
+  await rt.load(); await rt.loadSecrets()
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    url = String(url?.url ?? url)
+    if (url.includes('oauth-authorization-server')) return json(AS)
+    if (url === 'https://as.test/token') return json({ access_token: 'stale-token', refresh_token: 'stale-refresh', token_type: 'Bearer' })
+    throw new Error(`unfaked ${url}`)
+  }
+  t.after(() => { globalThis.fetch = realFetch })
+  const realEndpoint = rt.secretEndpoint
+  let writeReached
+  let finishWrite
+  const atWrite = new Promise(resolve => { writeReached = resolve })
+  const writeGate = new Promise(resolve => { finishWrite = resolve })
+  rt.secretEndpoint = async (action, body) => {
+    if (action === 'secret-set' && body?.name === 'CONNECTOR_GITLAB_TOKEN' && body?.value === 'stale-token') {
+      writeReached()
+      await writeGate
+    }
+    return realEndpoint(action, body)
+  }
+  t.after(() => { rt.secretEndpoint = realEndpoint })
+  const refreshing = rt.connectorsInternals.refreshConnector('gitlab')
+  await atWrite
+  const before = rt.connectorsInternals.epochOf('gitlab')
+  const disconnecting = rt.connectorEndpoint('connector-disconnect', { id: 'gitlab' })
+  assert.ok(await within(() => rt.connectorsInternals.epochOf('gitlab') > before), 'disconnect invalidates eagerly while the write is gated')
+  finishWrite()
+  assert.equal(await refreshing, false)
+  await disconnecting
+  assert.equal(rt.secretValue('CONNECTOR_GITLAB_TOKEN'), undefined)
+  assert.equal(rt.secretValue('CONNECTOR_GITLAB_REFRESH'), undefined)
+  assert.equal(rt.state.connectors.gitlab, undefined)
+})
+
+test('removing a shadowed custom connector discards a late OAuth code exchange', async (t) => {
+  const home = teamHome({ connectors: { gitlab: {
+    custom: { name: 'GitLab Selfhosted', url: 'https://gitlab.example.com/api/v4/mcp', oauth: true },
+    client: { via: 'manual', clientId: 'selfhosted-client' },
+  } } })
+  const ctx = fakeContext()
+  const plugin = { name: 'mcp', apply() {} }
+  ctx.get = name => name === 'loader' ? { import: async () => ({ default: plugin }), unwrapExports: e => e.default } : undefined
+  const rt = createRuntime(ctx, { home, github: false })
+  t.after(async () => { await ctx.dispose(); rmSync(home, { recursive: true, force: true }) })
+  await rt.load(); await rt.loadSecrets()
+  const pending = {
+    kind: 'browser',
+    discovery: { authorizationServerUrl: 'https://as.test', metadata: AS, resource: 'https://gitlab.example.com/api/v4/mcp' },
+    clientInformation: { client_id: 'selfhosted-client' },
+    codeVerifier: 'verifier', redirectUri: 'http://127.0.0.1:9/callback', expectedState: 'STATE',
+  }
+  rt.connectorsInternals.pendings.set('gitlab', pending)
+  let tokenRequested
+  let answerToken
+  const requested = new Promise(resolve => { tokenRequested = resolve })
+  const answer = new Promise(resolve => { answerToken = resolve })
+  const real = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    url = String(url?.url ?? url)
+    if (url === 'https://as.test/token') { tokenRequested(); return answer }
+    throw new Error(`unfaked ${url}`)
+  }
+  t.after(() => { globalThis.fetch = real })
+  const completing = rt.connectorsInternals.completeBrowser('gitlab', { code: 'CODE', state: 'STATE' })
+  await requested
+  await rt.connectorEndpoint('connector-disconnect', { id: 'gitlab' })
+  answerToken(json({ access_token: 'stale-token', refresh_token: 'stale-refresh', token_type: 'Bearer' }))
+  await completing
+  assert.equal(rt.secretValue('CONNECTOR_GITLAB_TOKEN'), undefined)
+  assert.equal(rt.secretValue('CONNECTOR_GITLAB_REFRESH'), undefined)
+  assert.equal(rt.state.connectors.gitlab, undefined)
+  assert.equal(rt.connectorsInternals.upstreamOf('gitlab'), undefined, 'the late exchange never signs in the official row')
 })
 
 test('an expired remote MCP session remounts only its connector without replaying calls', async (t) => {

@@ -58,6 +58,8 @@ export function install(rt) {
   const statuses = new Map()
   const pendings = new Map()
   const refreshes = new Map()
+  const connectionEpochs = new Map()
+  const connectorMutations = new Map()
   const gateways = { gw: null }
   const pluginP = { p: null }
 
@@ -99,6 +101,28 @@ export function install(rt) {
     const entry = entryFor(String(id ?? ''))
     if (entry === undefined || entry.id === 'github' && options === null) throw new Error('No such connector')
     return entry
+  }
+  const epochOf = id => connectionEpochs.get(id) ?? 0
+  const bumpEpoch = (id) => {
+    const next = epochOf(id) + 1
+    connectionEpochs.set(id, next)
+    return next
+  }
+  // Credential writes and teardown share one per-connector queue. The eager
+  // epoch advance invalidates an in-flight exchange/refresh even while its
+  // write-back waits behind a disconnect.
+  const mutateConnector = (id, task) => {
+    const previous = connectorMutations.get(id) ?? Promise.resolve()
+    const current = previous.catch(() => {}).then(task)
+    connectorMutations.set(id, current)
+    const cleanup = () => { if (connectorMutations.get(id) === current) connectorMutations.delete(id) }
+    current.then(cleanup, cleanup)
+    return current
+  }
+  const sameConnection = (id, entry, saved) => {
+    if (state.connectors?.[id] !== saved) return false
+    const current = entryFor(id)
+    return current?.custom === entry.custom && current?.remote?.url === entry.remote?.url
   }
   const reason = (error) => rt.redactSecrets([error, error?.cause].filter(Boolean).map(part => String(part?.message ?? part)).join(': ') || 'error').slice(0, 300)
 
@@ -175,6 +199,7 @@ export function install(rt) {
     gateways.gw ??= createGateway({
       credential: upstreamOf,
       readOnly: readOnlyOf,
+      connectionEpoch: epochOf,
       onUnauthorized: id => refreshConnector(id),
       sessionRecovery: id => {
         const mount = mounts.get(id)
@@ -332,13 +357,29 @@ export function install(rt) {
 
   // --- OAuth sign-in ----------------------------------------------------
 
-  const finishTokens = async (id, entry, tokens) => {
-    await writeSecret(tokenSecretOf(id), tokens.access_token, `${entry.name} connector`)
-    if (typeof tokens.refresh_token === 'string' && tokens.refresh_token !== '') {
-      await writeSecret(refreshSecretOf(id), tokens.refresh_token, `${entry.name} connector`).catch(() => {})
-    }
-    const account = await readAccount(id, entry, tokens.access_token).catch(() => undefined)
-    await saveState(id, { account, connectedAt: Date.now(), tokenExpiresAt: Number.isFinite(tokens.expires_in) ? Date.now() + tokens.expires_in * 1000 : undefined })
+  const finishTokens = (id, entry, tokens, expected) => {
+    const epoch = epochOf(id)
+    const saved = state.connectors?.[id]
+    if (expected !== undefined && (expected.epoch !== epoch || expected.saved !== saved)) return false
+    const ownEpoch = bumpEpoch(id)
+    return mutateConnector(id, async () => {
+      try {
+        if (!sameConnection(id, entry, saved)) return false
+        await writeSecret(tokenSecretOf(id), tokens.access_token, `${entry.name} connector`)
+        if (epochOf(id) !== ownEpoch || !sameConnection(id, entry, saved)) return false
+        if (typeof tokens.refresh_token === 'string' && tokens.refresh_token !== '') {
+          await writeSecret(refreshSecretOf(id), tokens.refresh_token, `${entry.name} connector`).catch(() => {})
+        }
+        const account = await readAccount(id, entry, tokens.access_token).catch(() => undefined)
+        if (epochOf(id) !== ownEpoch || !sameConnection(id, entry, saved)) return false
+        await saveState(id, { account, connectedAt: Date.now(), tokenExpiresAt: Number.isFinite(tokens.expires_in) ? Date.now() + tokens.expires_in * 1000 : undefined })
+        return true
+      } finally {
+        // A write started between the eager advance and this mutation must not
+        // pair the new epoch with credentials from the previous connection.
+        if (epochOf(id) === ownEpoch) bumpEpoch(id)
+      }
+    })
   }
 
   async function readAccount(id, entry, token) {
@@ -477,10 +518,11 @@ export function install(rt) {
       if (result.error !== null && result.error !== undefined) throw new Error(result.errorDescription ?? result.error)
       if (result.state !== pending.expectedState) throw new Error('The sign-in answer did not match this attempt (state mismatch). Try again.')
       const entry = entryFor(id)
+      const expected = { epoch: epochOf(id), saved: state.connectors?.[id] }
       const tokens = await oauth.exchange(pending.discovery, pending.clientInformation, { code: result.code, codeVerifier: pending.codeVerifier, redirectUri: pending.redirectUri, iss: result.iss ?? undefined })
+      if (pendings.get(id) !== pending || expected.epoch !== epochOf(id) || expected.saved !== state.connectors?.[id]) return
       await endPending(id)
-      await finishTokens(id, entry, tokens)
-      await sync(true)
+      if (await finishTokens(id, entry, tokens, expected)) await sync(true)
     } catch (error) {
       await endPending(id, { state: 'error', error: reason(error) })
     }
@@ -495,13 +537,12 @@ export function install(rt) {
       if (current === undefined || current.kind !== 'device' || stopped) return
       if (Date.now() >= current.device.expiresAt) { await expire(id); return }
       try {
+        const expected = { epoch: epochOf(id), saved: state.connectors?.[id] }
         const step = await oauth.devicePoll(clientId, current.device, { endpoints: rt.config.github?.endpoints })
         if (step.state === 'done') {
+          if (pendings.get(id) !== current || expected.epoch !== epochOf(id) || expected.saved !== state.connectors?.[id]) return
           await endPending(id)
-          await writeSecret(GITHUB_SECRET, step.token, 'GitHub connector')
-          const account = await readAccount(id, entry, step.token).catch(() => undefined)
-          await saveState(id, { account, connectedAt: Date.now() })
-          await sync(true)
+          if (await finishTokens(id, entry, { access_token: step.token }, expected)) await sync(true)
           return
         }
         if (step.state === 'error') { await endPending(id, { state: 'error', error: reason(step.error) }); return }
@@ -560,6 +601,8 @@ export function install(rt) {
     if (refreshes.has(id)) return refreshes.get(id)
     const job = (async () => {
       const saved = state.connectors?.[id]
+      const entry = entryFor(id)
+      const epoch = epochOf(id)
       const readOnly = rt.readOnly()
       if (readOnly !== undefined) {
         await rt.loadSecrets()
@@ -579,7 +622,7 @@ export function install(rt) {
         // Rows signed in before clients were persisted have no `client`: fall back to
         // CIMD when the AS supports it, otherwise ask the user to sign in again.
         const via = saved.client?.via
-        const clientId = via === 'catalog' ? entryFor(id)?.auth?.client?.id
+        const clientId = via === 'catalog' ? entry?.auth?.client?.id
           : via === 'cimd' ? oauth.CIMD_CLIENT_ID
           : saved.client?.clientId ?? (discovery.metadata?.client_id_metadata_document_supported === true ? oauth.CIMD_CLIENT_ID : undefined)
         const clientVia = via ?? (saved.client?.clientId ? 'manual' : 'cimd')
@@ -592,19 +635,27 @@ export function install(rt) {
         const secret = rt.secretValue(clientSecretOf(id))
         const client = { client_id: clientId, ...(secret !== undefined ? { client_secret: secret } : {}) }
         const tokens = await oauth.refreshTokens(discovery, client, refresh, { scope: saved.oauth.scope })
-        const purpose = `${entryFor(id)?.name ?? id} connector`
-        await writeSecret(tokenSecretOf(id), tokens.access_token, purpose)
-        if (typeof tokens.refresh_token === 'string' && tokens.refresh_token !== '' && tokens.refresh_token !== refresh) {
-          // Rotation: the old refresh token stays if this write fails.
-          await writeSecret(refreshSecretOf(id), tokens.refresh_token, purpose).catch(() => {})
-        }
-        await saveState(id, {
-          client: { ...saved.client, via: clientVia, clientId },
-          tokenExpiresAt: Number.isFinite(tokens.expires_in) ? Date.now() + tokens.expires_in * 1000 : undefined,
+        if (epochOf(id) !== epoch || !sameConnection(id, entry, saved)) return false
+        const purpose = `${entry?.name ?? id} connector`
+        return mutateConnector(id, async () => {
+          const stale = () => epochOf(id) !== epoch || !sameConnection(id, entry, saved)
+          if (stale()) return false
+          await writeSecret(tokenSecretOf(id), tokens.access_token, purpose)
+          if (stale()) return false
+          if (typeof tokens.refresh_token === 'string' && tokens.refresh_token !== '' && tokens.refresh_token !== refresh) {
+            // Rotation: the old refresh token stays if this write fails.
+            await writeSecret(refreshSecretOf(id), tokens.refresh_token, purpose).catch(() => {})
+          }
+          if (stale()) return false
+          await saveState(id, {
+            client: { ...saved.client, via: clientVia, clientId },
+            tokenExpiresAt: Number.isFinite(tokens.expires_in) ? Date.now() + tokens.expires_in * 1000 : undefined,
+          })
+          if (epochOf(id) !== epoch) return false
+          statuses.delete(id)
+          rt.warn('ds-bot: connector %s token refresh succeeded (client: %s)', id, path)
+          return true
         })
-        statuses.delete(id)
-        rt.warn('ds-bot: connector %s token refresh succeeded (client: %s)', id, path)
-        return true
       } catch (error) {
         if (oauth.invalidGrant(error)) statuses.set(id, { state: 'needs-sign-in', error: 'Sign in again' })
         else statuses.set(id, { state: 'error', error: reason(error) })
@@ -938,13 +989,22 @@ export function install(rt) {
     },
     async 'connector-disconnect'(body) {
       const entry = known(body.id)
-      await endPending(entry.id)
-      await dropSecrets(entry.id)
-      if (state.connectors?.[entry.id] !== undefined) {
-        delete state.connectors[entry.id]
-        await rt.save()
-      }
-      gateways.gw?.forget(entry.id)
+      bumpEpoch(entry.id)
+      await mutateConnector(entry.id, async () => {
+        try {
+          await endPending(entry.id)
+          await dropSecrets(entry.id)
+          if (state.connectors?.[entry.id] !== undefined) {
+            delete state.connectors[entry.id]
+            await rt.save()
+          }
+          gateways.gw?.forget(entry.id)
+        } finally {
+          // A refresh that read old credentials during teardown must lose even
+          // when deletion itself fails halfway through.
+          bumpEpoch(entry.id)
+        }
+      })
       await sync()
       return connectorsView()
     },
@@ -1146,6 +1206,6 @@ export function install(rt) {
     },
     connectorSettleRequests: settleRequests,
     secretsChanged: () => { void sync() },
-    connectorsInternals: { mounts, statuses, pendings, gateways, refreshConnector, upstreamOf },
+    connectorsInternals: { mounts, statuses, pendings, gateways, refreshConnector, completeBrowser, upstreamOf, epochOf },
   })
 }

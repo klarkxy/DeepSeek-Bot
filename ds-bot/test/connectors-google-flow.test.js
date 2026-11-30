@@ -287,7 +287,7 @@ test('a hand-typed Google client gets offline access, the catalog scopes, and re
   assert.equal(saved().readOnly, true, 'the explicit setting is what the state keeps')
 })
 
-test('after a restart a 401 refreshes with the stored client and scope, and invalid_grant asks to sign in again', async (t) => {
+test('after a restart the refresh hook reuses the stored client and scope, and invalid_grant asks to sign in again', async (t) => {
   // A fresh runtime on the state a finished sign-in left behind: nothing about
   // the first session is reused, only what state.json and the secrets carry.
   const server = googleServer()
@@ -332,6 +332,7 @@ test('after a restart a 401 refreshes with the stored client and scope, and inva
   assert.equal(refreshed.grant, 'refresh_token')
   assert.equal(refreshed.clientId, CLIENT_ID)
   assert.equal(refreshed.secret, CLIENT_SECRET)
+  assert.equal(refreshed.scope, 'openid offline_access https://www.googleapis.com/auth/gmail.readonly')
   assert.equal(rt.secretValue('CONNECTOR_GMAIL_TOKEN'), 'ya29.REFRESHED')
   assert.equal(server.tokens.filter(tk => tk.grant === 'refresh_token').length, 1)
   assert.ok((await rt.diagnostics.entries()).every(row => !row.text.includes('RT-1')), 'no refresh token in diagnostics')
