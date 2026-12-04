@@ -382,6 +382,70 @@ test('cmdkeyHasTarget matches exact Windows Credential Manager targets across lo
   assert.equal(cmdkeyHasTarget('    Target: LegacyGeneric:target=gemini:antigravity\n', ''), false)
 })
 
+test('Grok CLI shows a cached browser login and clears it after logout (#2648)', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'dsb-grok-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const engine = ENGINES['local-grok-cli']
+  const probe = () => probeSignIn(engine.command, engine.signedIn, { home, env: {}, platform: 'win32' })
+  const dir = join(home, '.grok')
+  const file = join(dir, 'auth.json')
+  mkdirSync(dir)
+  assert.equal(await probe(), null)
+  for (const data of ['invalid json', '[]']) {
+    writeFileSync(file, data)
+    assert.equal(await probe(), null)
+  }
+  const old = '2020-01-01T00:00:00Z'
+  const session = { auth_mode: 'oidc', key: 'fixture', user_id: 'fixture', create_time: old }
+  const legacy = { ...session, auth_mode: 'web_login' }
+  const setSession = entry => writeFileSync(file, JSON.stringify({ first: legacy, second: entry }))
+  const refresh = { refresh_token: 'fixture', oidc_issuer: 'https://issuer.example', oidc_client_id: 'fixture' }
+  for (const entry of [
+    legacy, session, { ...session, ...refresh, key: ' ' }, { ...session, refresh_token: 'fixture' },
+    { ...session, expires_at: old }, { ...session, expires_at: 'invalid' },
+  ]) {
+    setSession(entry)
+    assert.equal(await probe(), null)
+  }
+  setSession({ ...session, create_time: new Date().toISOString() })
+  assert.equal(await probe(), true)
+  setSession({ ...session, expires_at: new Date(Date.now() + 86400000).toISOString() })
+  assert.equal(await probe(), true)
+  setSession({ ...session, ...refresh, expires_at: old })
+  const signedIn = await probe()
+  assert.equal(signedIn, true)
+  props = { agent: { ...engine, signedIn }, Row }
+  render()
+  assert.equal(text(collect(n => n.props?.className === 'bt-la-state')[0]), 'Signed in')
+  assert.equal(collect(n => n.type === 'button' && flatten(n).join('') === 'Sign in').length, 0)
+  writeFileSync(file, '{}')
+  assert.equal(await probe(), null)
+})
+
+test('Grok CLI uses the selected auth file before GROK_HOME or the default home (#2648)', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'dsb-grok-path-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const engine = ENGINES['local-grok-cli']
+  const probe = (env, options = {}) => probeSignIn(engine.command, engine.signedIn, { home, env, platform: 'win32', ...options })
+  const cache = JSON.stringify({ account: { auth_mode: 'oidc', key: 'fixture', user_id: 'fixture', create_time: new Date().toISOString() } })
+  mkdirSync(join(home, '.grok'))
+  writeFileSync(join(home, '.grok', 'auth.json'), cache)
+  const alternate = join(home, 'alternate')
+  mkdirSync(alternate)
+  assert.equal(await probe({ GROK_HOME: alternate }), null)
+  writeFileSync(join(alternate, 'auth.json'), cache)
+  assert.equal(await probe({ grok_home: alternate }), true)
+  const selected = join(home, 'selected.json')
+  const env = { GROK_HOME: alternate, GROK_AUTH_PATH: selected }
+  assert.equal(await probe(env), null)
+  writeFileSync(selected, cache)
+  assert.equal(await probe(env), true)
+  assert.equal(await probe({ GROK_AUTH_PATH: 'relative.json' }), null)
+  assert.equal(await probe({ GROK_AUTH_PATH: ' ' }), null)
+  assert.equal(await probe(env, { isolated: true }), null)
+  assert.equal(await probe({}, { isolated: true, extraEnv: { GROK_AUTH_PATH: selected } }), true)
+})
+
 test('CodeBuddy Code is signed in while its session file holds a login and it has not logged out (#1835)', async (t) => {
   const { signedIn, signIn } = ENGINES['local-codebuddy']
   assert.equal(signIn, 'codebuddy', 'codebuddy has no login subcommand; it signs in on first start')
@@ -699,7 +763,7 @@ test('probeSignIns retries inconclusive null after 20s, skips probe-less CLIs, d
     now: () => clock,
     probeSignIn: async () => {
       calls++
-      if (gates.length > 0) return gates.shift()
+      if (gates.length > 0) return gates.shift()()
       return nextResult
     },
   })
@@ -733,44 +797,47 @@ test('probeSignIns retries inconclusive null after 20s, skips probe-less CLIs, d
 
   // Concurrent local-agents calls share one in-flight probe; refresh superseding it never causes earlier callers to return null.
   clock += 35_000
-  let releaseFirst
-  let releaseRefresh
-  gates.push(new Promise((resolve) => { releaseFirst = resolve }))
-  gates.push(new Promise((resolve) => { releaseRefresh = resolve }))
+  const holdProbe = () => {
+    const started = Promise.withResolvers()
+    const result = Promise.withResolvers()
+    gates.push(() => { started.resolve(); return result.promise })
+    return { started: started.promise, release: result.resolve }
+  }
+  const first = holdProbe()
+  const refresh = holdProbe()
   const p1 = rt.localAgentsEndpoint('local-agents', {})
   const p2 = rt.localAgentsEndpoint('local-agents', {})
-  await new Promise(resolve => setTimeout(resolve, 20))
+  await first.started
   assert.equal(calls, 3, 'concurrent callers reuse the single in-flight probe')
 
   const refreshPromise = rt.localAgentsEndpoint('local-agent-refresh', {})
-  await new Promise(resolve => setTimeout(resolve, 20))
+  await refresh.started
   assert.equal(calls, 4, 'refresh starts a superseding probe')
 
   // First probe settles BEFORE refresh completes: p1/p2 must wait for the superseding refresh rather than returning null.
-  releaseFirst(false)
+  first.release(false)
   await new Promise(resolve => setTimeout(resolve, 20))
-  releaseRefresh(true)
+  refresh.release(true)
   const [r1, r2, refreshed] = await Promise.all([p1, p2, refreshPromise])
   assert.equal(devinOf(refreshed), true)
   assert.equal(devinOf(r1), true, 'superseded caller waits for refresh result instead of returning null')
   assert.equal(devinOf(r2), true)
 
   // Stale pre-refresh probe resolving AFTER refresh still cannot clobber refreshed state.
-  let releaseSlow
-  gates.push(new Promise((resolve) => { releaseSlow = resolve }))
+  const slow = holdProbe()
   clock += 65_000
   const staleCall = rt.localAgentsEndpoint('local-agents', {})
-  await new Promise(resolve => setTimeout(resolve, 20))
+  await slow.started
   nextResult = true
   const fastRefresh = await rt.localAgentsEndpoint('local-agent-refresh', {})
   assert.equal(devinOf(fastRefresh), true)
-  releaseSlow(false)
+  slow.release(false)
   await staleCall
   const after = await rt.localAgentsEndpoint('local-agents', {})
   assert.equal(devinOf(after), true, 'late pre-refresh probe cannot overwrite refreshed state')
 
   // A probe rejection degrades that entry to null instead of failing the endpoint.
-  gates.push(Promise.reject(new Error('probe crashed')))
+  gates.push(() => { throw new Error('probe crashed') })
   const degraded = await rt.localAgentsEndpoint('local-agent-refresh', {})
   assert.equal(devinOf(degraded), null)
 })

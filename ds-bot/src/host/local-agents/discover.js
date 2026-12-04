@@ -3,9 +3,11 @@
 // keeps their own sign-in but leaks nothing of ours.
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, isAbsolute, join, posix, win32 } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
+import { compareSemver, parseSemver } from '../../shared/semver.js'
 import { isInjectedGitConfigEnvKey } from '../git-config-env.js'
 
 // The CLI signs in by itself; an API key or another agent's backend variable in
@@ -303,23 +305,78 @@ const outputOf = async (file, args, options) => {
   return result.ok ? result.stdout : undefined
 }
 
+const PACKAGES_KEY = 'HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages'
+
+async function bundledCodex(env, query, fileExists) {
+  const systemRoot = envValue(env, 'SystemRoot', 'win32')
+  if (!win32.isAbsolute(systemRoot)) return undefined
+  const output = await query(win32.join(systemRoot, 'System32', 'reg.exe'), ['query', PACKAGES_KEY, '/s', '/f', 'OpenAI.Codex_', '/d'])
+  const roots = [...(output ?? '').matchAll(/^\s*PackageRootFolder\s+REG_SZ\s+([^\r\n]+)$/gimu)]
+    .map(match => match[1].trim())
+    .filter(root => win32.isAbsolute(root) && /^OpenAI\.Codex_/iu.test(win32.basename(root)))
+  roots.sort((a, b) => win32.basename(b).localeCompare(win32.basename(a), 'en', { numeric: true }))
+  return roots.map(root => win32.join(root, 'app', 'resources', 'codex.exe')).find(fileExists)
+}
+
+async function bundledClaude(env, readDirs, fileExists) {
+  const localAppData = envValue(env, 'LOCALAPPDATA', 'win32')
+  if (!win32.isAbsolute(localAppData)) return undefined
+  const base = win32.join(localAppData, 'Claude-Data')
+  let newest
+  let executable
+  for (const pkg of await readDirs(base)) {
+    const versions = win32.join(base, pkg, 'claude-code')
+    for (const version of await readDirs(versions)) {
+      if (!parseSemver(version) || (newest && compareSemver(version, newest) <= 0)) continue
+      const dir = win32.join(versions, version)
+      for (const build of await readDirs(dir)) {
+        const root = win32.join(dir, build)
+        const cli = win32.join(root, 'claude.exe')
+        if (!fileExists(win32.join(root, '.verified')) || !fileExists(cli)) continue
+        newest = version
+        executable = cli
+        break
+      }
+    }
+  }
+  return executable
+}
+
+export async function windowsBundledClis({ env = process.env, query = outputOf, readDirs = path => readdir(path).catch(() => []), fileExists = isFile } = {}) {
+  const [codex, claude] = await Promise.all([bundledCodex(env, query, fileExists), bundledClaude(env, readDirs, fileExists)])
+  return { codex, claude }
+}
+
 // macOS/Linux apps launched from a dock icon inherit a sparse PATH; the login
 // shell knows where the user actually installed things, and so does npm's global
 // prefix. Both are looked up in the background and kept for a minute.
-let found = { at: 0, dirs: [] }
+let found = { at: 0, dirs: [], bundled: {} }
 let looking
-export function refreshSearchDirs() {
-  if (Date.now() - found.at < 60_000) return Promise.resolve()
-  const windows = process.platform === 'win32'
-  looking ??= Promise.all([
+let lookingForced
+
+export function isBundledExecutable(command, path) {
+  return typeof path === 'string' && Object.hasOwn(found.bundled, command) && found.bundled[command] === path
+}
+
+export function refreshSearchDirs({ force = false, platform = process.platform, scanBundled = windowsBundledClis } = {}) {
+  const windows = platform === 'win32'
+  if (!(windows && force) && Date.now() - found.at < 60_000) return Promise.resolve()
+  if (looking) {
+    // A normal scan may already have read the old package location before an update.
+    if (windows && force && !lookingForced) return looking.then(() => refreshSearchDirs({ force, platform, scanBundled }))
+    return looking
+  }
+  lookingForced = windows && force
+  looking = Promise.all([
     windows ? undefined : outputOf(process.env.SHELL ?? '/bin/sh', ['-l', '-c', 'printf %s "$PATH"']),
     // `npm bin -g` is gone since npm 9; the prefix holds the bin folder. Node starts
     // no `.cmd` without a shell, and npm's Windows prefix is fixed, so it is not asked.
     windows ? undefined : outputOf('npm', ['prefix', '-g']),
-  ]).then(([loginPath, prefix]) => {
+    windows ? scanBundled() : {},
+  ]).then(([loginPath, prefix, bundled]) => {
     const npmBin = windows ? (process.env.APPDATA ? join(process.env.APPDATA, 'npm') : undefined)
       : prefix?.trim() ? join(prefix.trim(), 'bin') : undefined
-    found = { at: Date.now(), dirs: [...(loginPath ?? '').split(delimiter).filter(Boolean), ...(npmBin ? [npmBin] : [])] }
+    found = { at: Date.now(), dirs: [...(loginPath ?? '').split(delimiter).filter(Boolean), ...(npmBin ? [npmBin] : [])], bundled }
   }).finally(() => { looking = undefined })
   return looking
 }
@@ -378,6 +435,11 @@ export function findExecutable(name, { platform = process.platform, env = proces
       if (fileExists(path)) return path
     }
   }
+  // A desktop application's private tools must not join the general command PATH.
+  if (windows && extensions.includes('.exe') && Object.hasOwn(found.bundled, name)) {
+    const executable = found.bundled[name]
+    if (executable && fileExists(executable)) return executable
+  }
   return undefined
 }
 
@@ -387,6 +449,14 @@ export function findEngineExecutable(spec, find = findExecutable) {
     if (path !== undefined) return path
   }
   return undefined
+}
+
+// Keep a normal launch synchronous up to spawn; only a missing Windows bundle needs I/O.
+export function findEngineExecutableForLaunch(spec, find, { platform = process.platform, refresh = refreshSearchDirs } = {}) {
+  const path = findEngineExecutable(spec, find)
+  if (path !== undefined || platform !== 'win32' || !['codex', 'claude'].includes(spec.command)) return path
+  // A desktop update can remove the cached version directory between listing and launch.
+  return refresh({ force: true }).then(() => findEngineExecutable(spec, find))
 }
 
 // npm's shims name their runner in _prog: "%dp0%\node.exe" when one lies beside them, else "node".
@@ -682,12 +752,36 @@ function probeFile(file, { loggedOut, has = [], stringGroups = [], tomlStrings =
 
 const isAbsoluteFor = (value, platform) => (platform === 'win32' ? win32.isAbsolute(value) : (posix.isAbsolute(value) || isAbsolute(value)))
 
-function envValue(env, name, platform) {
+function rawEnvValue(env, name, platform) {
   if (env === undefined || env === null || name === undefined) return ''
-  if (platform !== 'win32') return String(env[name] ?? '').trim()
-  const upper = name.toUpperCase()
-  const key = Object.keys(env).find(candidate => candidate.toUpperCase() === upper)
-  return key === undefined ? '' : String(env[key] ?? '').trim()
+  const key = platform === 'win32' ? findEnvKey(env, name.toUpperCase()) : name
+  return key === undefined ? '' : String(env[key] ?? '')
+}
+
+const envValue = (env, name, platform) => rawEnvValue(env, name, platform).trim()
+
+function probeGrokAuth(home, platform, env, isolated) {
+  let file = rawEnvValue(env, 'GROK_AUTH_PATH', platform)
+  if (!file) {
+    const root = rawEnvValue(env, 'GROK_HOME', platform) || (isolated ? '' : join(home, '.grok'))
+    if (!root) return null
+    file = join(root, 'auth.json')
+  }
+  // Relative overrides depend on the CLI's working directory, which the inventory does not know.
+  if (!isAbsoluteFor(file, platform) || !isFile(file)) return null
+  const store = readJsonFile(file)
+  if (!store || typeof store !== 'object' || Array.isArray(store)) return null
+  // Grok stores browser logins by scope. Logout can leave an empty map on disk.
+  const signedIn = Object.values(store).some(session => {
+    if (session?.auth_mode !== 'oidc' || !isNonEmptyString(session.key)) return false
+    if ([session.refresh_token, session.oidc_issuer, session.oidc_client_id].every(isNonEmptyString)) return true
+    // Grok falls back to a 30-day lifetime when the issuer did not supply an expiry.
+    const expiresAt = session.expires_at == null
+      ? Date.parse(session.create_time) + 30 * 24 * 60 * 60 * 1000
+      : Date.parse(session.expires_at)
+    return expiresAt > Date.now()
+  })
+  return signedIn ? true : null
 }
 
 function resolvePlatformFile(spec, home, platform, env, { isolated = false } = {}) {
@@ -749,6 +843,7 @@ function probeOne(executable, check, { home, platform, env, extraEnv, isolated, 
       ? probeWinCred(check.winCred, { env, spawnWinCred, timeoutMs, forceKillAfterMs, maxOutputBytes, signal, deadline })
       : Promise.resolve(null)
   }
+  if (check.grokAuth === true) return Promise.resolve(probeGrokAuth(home, platform, fileEnv, isIsolated))
   if (check.file !== undefined) {
     const file = resolveSimpleFile(check, home, platform, fileEnv, { isolated: isIsolated })
     return Promise.resolve(file === undefined ? null : probeFile(file))
