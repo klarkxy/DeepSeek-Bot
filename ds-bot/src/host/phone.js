@@ -54,7 +54,33 @@ import {
 import { computerOnlyError, unclassifiedRemoteError } from '../shared/remote-endpoints.js'
 
 const FILE = 'phone.json'
-const PHONE_MODES = new Set(['official', 'custom-relay', 'tailscale', 'ssh'])
+const PHONE_MODES = new Set(['official', 'custom-relay', 'tailscale', 'ssh', 'direct'])
+
+export function parseLinkListenAddress(raw, fallbackPort = DEFAULT_DIRECT_PORT) {
+  if (typeof raw !== 'string' || raw.trim() === '') return null
+  const text = raw.trim()
+  if (text.startsWith('[')) {
+    const close = text.indexOf(']')
+    if (close <= 1) throw new Error('Invalid IPv6 link listen address')
+    const host = text.slice(1, close)
+    const rest = text.slice(close + 1)
+    if (rest === '') return { host, port: fallbackPort }
+    if (!rest.startsWith(':')) throw new Error('Invalid link listen port')
+    const port = normalizePort(rest.slice(1), fallbackPort, { min: 0, max: 65535, allowZero: true })
+    return { host, port }
+  }
+  const lastColon = text.lastIndexOf(':')
+  const firstColon = text.indexOf(':')
+  if (lastColon > 0 && lastColon === firstColon) {
+    const host = text.slice(0, lastColon).trim() || '127.0.0.1'
+    const port = normalizePort(text.slice(lastColon + 1), fallbackPort, { min: 0, max: 65535, allowZero: true })
+    return { host, port }
+  }
+  if (/^\d+$/.test(text)) {
+    return { host: '127.0.0.1', port: normalizePort(text, fallbackPort, { min: 0, max: 65535, allowZero: true }) }
+  }
+  return { host: text, port: fallbackPort }
+}
 const AUTH_INFO_CACHE_MS = 30_000
 const AUTH_INFO_TIMEOUT_MS = 5_000
 const STREAM_COALESCE_MS = 50
@@ -249,6 +275,7 @@ export function remoteState(state, { browser = false } = {}) {
     delete phone.pairing
     delete phone.customServer
     delete phone.ssh
+    delete phone.direct
     delete phone.probe
     delete phone.tailscale
     delete phone.listening
@@ -557,9 +584,29 @@ export function install(rt, {
     writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 })
     renameSync(temp, path)
   }
+  const defaultDirectOn = () => rt.hostCapabilities?.directLinkDefault === true
+  const isLinkEnabled = () => (typeof data.on === 'boolean' ? data.on : defaultDirectOn())
+  const directConfig = () => {
+    const rawListen = rt.config?.linkListen ?? process.env.DS_BOT_LINK_LISTEN
+    let envParsed = null
+    if (typeof rawListen === 'string' && rawListen.trim() !== '') {
+      try { envParsed = parseLinkListenAddress(rawListen, DEFAULT_DIRECT_PORT) } catch { envParsed = null }
+    }
+    const cfg = data.direct && typeof data.direct === 'object' ? data.direct : {}
+    const host = typeof cfg.host === 'string' && cfg.host.trim() !== ''
+      ? cfg.host.trim()
+      : (envParsed?.host ?? '127.0.0.1')
+    const port = Number.isInteger(cfg.port) && cfg.port >= 0 && cfg.port <= 65535
+      ? cfg.port
+      : (envParsed?.port ?? 0)
+    const publicUrl = typeof cfg.publicUrl === 'string' ? cfg.publicUrl : ''
+    return { host, port, publicUrl }
+  }
   const effectiveMode = () => {
     if (PHONE_MODES.has(data.mode)) return data.mode
-    return data.server && data.server !== DEFAULT_SERVER ? 'custom-relay' : 'official'
+    if (data.server && data.server !== DEFAULT_SERVER) return 'custom-relay'
+    if (defaultDirectOn() && data.server === undefined) return 'direct'
+    return 'official'
   }
   const tailscaleConfig = () => {
     const ts = data.tailscale && typeof data.tailscale === 'object' ? data.tailscale : {}
@@ -602,6 +649,15 @@ export function install(rt, {
       }
       return ''
     }
+    if (mode === 'direct') {
+      const direct = directConfig()
+      if (direct.publicUrl) return direct.publicUrl
+      const boundHost = link?.listeningHost ?? direct.host
+      const boundPort = link?.listeningPort ?? direct.port
+      if (!boundPort) return ''
+      const shown = boundHost.includes(':') ? `[${boundHost}]` : boundHost
+      return `ws://${shown}:${boundPort}${LINK_PATH}`
+    }
     if (mode === 'ssh') {
       const ssh = sshConfig()
       if (ssh.publicUrl) return ssh.publicUrl
@@ -640,6 +696,10 @@ export function install(rt, {
     if (mode === 'tailscale') {
       const ts = tailscaleConfig()
       return `tailscale:${ts.useServe ? 'serve' : 'ip'}:${ts.servePort}:${ts.localPort}:${ts.publicUrl}`
+    }
+    if (mode === 'direct') {
+      const direct = directConfig()
+      return `direct:${direct.host}:${direct.port}:${direct.publicUrl}`
     }
     if (mode === 'ssh') {
       const ssh = sshConfig()
@@ -752,7 +812,7 @@ export function install(rt, {
     directRetryDelayMs = Math.min(directRetryDelayMs * 2, 30_000)
     directRetryTimer = setTimeout(() => {
       directRetryTimer = null
-      if (myGen !== runGen || !data?.on) return
+      if (myGen !== runGen || !isLinkEnabled()) return
       activeKey = null
       reconcile()
     }, wait)
@@ -1076,15 +1136,54 @@ export function install(rt, {
     stopTail = job.then(() => undefined, () => undefined)
   }
 
+  const startDirectLink = (myGen) => {
+    const directCfg = directConfig()
+    transportStatus = 'connecting'
+    transportError = undefined
+    const job = stopTail.then(async () => {
+      let direct = null
+      try {
+        if (myGen !== runGen) return
+        direct = new DirectHostLink({
+          ...commonHandlers(myGen),
+          host: directCfg.host,
+          port: directCfg.port,
+        })
+        link = direct
+        direct.start()
+        reconcileFeed()
+        await direct.waitOnline(10_000)
+        if (myGen !== runGen) {
+          await direct.stop()
+          return
+        }
+        directRetryDelayMs = 5_000
+        transportStatus = 'online'
+        transportError = undefined
+        rt.notifyLive?.()
+      } catch (error) {
+        await direct?.stop().catch(() => {})
+        if (myGen !== runGen) return
+        if (link === direct) link = null
+        transportStatus = 'offline'
+        transportError = error?.message ?? String(error)
+        scheduleDirectRetry(myGen)
+        rt.notifyLive?.()
+      }
+    })
+    stopTail = job.then(() => undefined, () => undefined)
+  }
+
   const reconcile = () => {
     read()
+    const on = isLinkEnabled()
     const mode = effectiveMode()
     const needsWebSocket = mode === 'official' || mode === 'custom-relay'
-    blocked = !data.on ? undefined
+    blocked = !on ? undefined
       : rt.readOnly() !== undefined ? 'Another dsh has this Bot team open, so phones connect to that one'
         : needsWebSocket && typeof WebSocket !== 'function' ? 'This dsh runs on a Node without WebSocket'
           : undefined
-    const want = data.on === true && serve !== null && blocked === undefined
+    const want = on && serve !== null && blocked === undefined
     const nextKey = configKey()
     if ((link !== null || activeKey !== null) && (!want || activeKey !== nextKey)) void stop()
     if (!want || activeKey === nextKey) return
@@ -1096,6 +1195,8 @@ export function install(rt, {
       startTailscaleLink(myGen)
     } else if (mode === 'ssh') {
       startSshLink(myGen)
+    } else if (mode === 'direct') {
+      startDirectLink(myGen)
     }
   }
 
@@ -1109,7 +1210,7 @@ export function install(rt, {
   }
 
   const combinedStatus = () => {
-    if (!data.on || blocked !== undefined) return 'off'
+    if (!isLinkEnabled() || blocked !== undefined) return 'off'
     const mode = effectiveMode()
     if (mode === 'official' || mode === 'custom-relay') {
       return transportStatus ?? link?.status ?? 'off'
@@ -1133,7 +1234,7 @@ export function install(rt, {
       mode,
       server: serverUrl(),
       customServer: data.server || '',
-      on: data.on === true,
+      on: isLinkEnabled(),
       status: combinedStatus(),
       webSupported: mode === 'official' || mode === 'custom-relay',
       ...(link?.listeningHost !== undefined && link?.listeningPort !== undefined
