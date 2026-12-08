@@ -1920,9 +1920,9 @@ export function install(rt) {
     return { root: realRoot, target, dir, isDirectory }
   }
 
-  // Private Electron main <-> Host parent-child Node IPC channel (`DS_BOT_APP=1`).
+  // Private Electron main <-> Host parent-child Node IPC channel (`hostCapabilities.desktopIpc`).
   // Unreachable from renderer pages, `/api/bot`, phone links, remote relays, or API tokens.
-  const hostIpc = rt.hostIpc ?? (process.env.DS_BOT_APP === '1' && typeof process.send === 'function' ? process : null)
+  const hostIpc = rt.hostIpc ?? (rt.hostCapabilities?.desktopIpc === true && typeof process.send === 'function' ? process : null)
   const onHostIpc = (message) => {
     if (message?.type !== 'ds-bot:workspace-resolve-target' || typeof message.id !== 'string' || message.id === '') return
     const reply = (payload) => {
