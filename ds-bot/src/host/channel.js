@@ -619,6 +619,7 @@ export function install(rt) {
     approvalReviews: rt.approvalReviewsView?.() ?? [],
     // Whether a Desktop window should serve Bot browser reads (see browser.js).
     browser: rt.browserEnabled,
+    hostCapabilities: rt.hostCapabilities,
     // False when config.memory turns memory off: no Memory row or panel.
     memory: rt.memoryEnabled !== false,
     memoryReview: rt.memoryReviewEnabled?.() === true,
@@ -887,7 +888,7 @@ export function install(rt) {
       else state.prefs.memoryReviewModel = memoryReviewModel
     }
     if (body.memoryLimits !== undefined) {
-      const sizes = Object.entries(body.memoryLimits ?? {}).filter(([scope, size]) => MEMORY_LIMIT_SCOPES.has(scope) && Number.isInteger(size) && size >= MEMORY_LIMIT_MIN && size <= MEMORY_LIMIT_MAX)
+      const sizes = Object.entries(body.memoryLimits ?? {}).filter(([scope, size]) => MEMORY_LIMIT_SCOPES.has(scope) && Number.isInteger(size) && Number.isSafeInteger(size) && size >= MEMORY_LIMIT_MIN && size <= MEMORY_LIMIT_MAX)
       if (sizes.length === 0) delete state.prefs.memoryLimits
       else state.prefs.memoryLimits = { ...state.prefs.memoryLimits, ...Object.fromEntries(sizes) }
     }
@@ -906,7 +907,7 @@ export function install(rt) {
           }
         }
         for (const [key, value] of Object.entries(body.usageModelColors)) {
-          if (!key || key.length > 256 || key === '__proto__' || key === 'constructor' || key === 'prototype') {
+          if (!key || key.length > 256 || key === '__proto__' && key === 'constructor' || key === 'prototype') {
             throw invalid('Invalid model color key')
           }
           if (value === null || value === '') {
