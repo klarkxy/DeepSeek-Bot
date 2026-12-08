@@ -2,6 +2,7 @@
 // installed from (the npm registry, or a GitHub tag for a versioned git install)
 // and, when the user asks, reinstall it through DSH's plugin manager. A new version
 // runs from the next DSH start. A linked or local checkout is never offered one.
+import { hostCapabilitiesOf } from '../shared/host-capabilities.js'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
@@ -480,8 +481,8 @@ export function install(rt) {
   }
 
   async function runCheck() {
-    // The desktop app updates as a whole, with this package inside it.
-    const source = process.env.DS_BOT_APP === '1' ? { kind: 'app' } : sourceOf(await installSpecOf(ctx))
+    // Managed engine hosts (desktop app, serve, Docker) update as a whole, with this package inside.
+    const source = hostCapabilitiesOf(rt).managedEngine === true ? { kind: 'app' } : sourceOf(await installSpecOf(ctx))
     status.source = source.kind
     let found = null
     try {
