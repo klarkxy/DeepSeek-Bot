@@ -730,6 +730,8 @@ export interface HostRuntime {
   holdWork: any
   /** @owner index.js */
   home: any
+  /** @owner index.js */
+  hostCapabilities: any
   /** @owner src/host/models.js */
   hostClosing: any
   /** @owner src/host/images.js */
