@@ -365,7 +365,7 @@ function normalizeQuestionItem(item) {
     id,
     question,
     ...(typeof item.header === 'string' && item.header !== '' ? { header: item.header } : {}),
-    ...(typeof item.detail === 'string' && item.detail !== '' ? { detail: item.detail } : {}),
+    ...(typeof item.detail === 'string' ? { detail: item.detail } : {}),
     ...(options !== undefined && options.length > 0 ? { options } : {}),
     ...(item.multiSelect === true ? { multiSelect: true } : {}),
     ...(intent !== undefined ? { intent } : {}),
