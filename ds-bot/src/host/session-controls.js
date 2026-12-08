@@ -1,10 +1,11 @@
 // Per-session controls, queue management, slash/skill/file discovery, and DSH
 // user-questions/plan-review bridging for DS Bot's own desktop window over `/api/bot`.
 // The `user-questions/request` bridge prepends like `approvals.js`, but claims a request
-// ONLY when running under DS Bot's own desktop app (`DS_BOT_APP=1` / `config.ownWindow`)
+// ONLY when running under DS Bot's own frontend (`hostCapabilities.ownFrontend` / `config.ownWindow`)
 // with a local window connected (`rt.hasLocalFeedClient()`). In DSH Web/Desktop plugin
 // mode, headless hosts, or when no window is connected, it passes requests through
 // untouched so DSH's own providers and `NO_PROVIDER` semantics remain unchanged.
+import { hostCapabilitiesOf } from '../shared/host-capabilities.js'
 import { randomUUID } from 'node:crypto'
 import { readdir, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -364,7 +365,7 @@ function normalizeQuestionItem(item) {
     id,
     question,
     ...(typeof item.header === 'string' && item.header !== '' ? { header: item.header } : {}),
-    ...(typeof item.detail === 'string' ? { detail: item.detail } : {}),
+    ...(typeof item.detail === 'string' && item.detail !== '' ? { detail: item.detail } : {}),
     ...(options !== undefined && options.length > 0 ? { options } : {}),
     ...(item.multiSelect === true ? { multiSelect: true } : {}),
     ...(intent !== undefined ? { intent } : {}),
@@ -427,7 +428,7 @@ export function install(rt) {
     || rt.roomOf?.(sessionId) !== undefined
     || rt.botOf?.(sessionId) !== undefined
 
-  const isDesktopApp = () => rt.config?.ownWindow === true || process.env.DS_BOT_APP === '1'
+  const isDesktopApp = () => rt.config?.ownWindow === true || hostCapabilitiesOf(rt).ownFrontend === true
   const ownWindowActive = () => isDesktopApp() && rt.hasLocalFeedClient?.() === true
 
   const writeCheck = () => {

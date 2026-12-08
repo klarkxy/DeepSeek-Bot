@@ -587,12 +587,12 @@ test('session-commands stays lazy on cold sessions unless wake: true, forwards a
 })
 
 test('user-questions/request passes through untouched outside desktop app or when no desktop window is connected', async (t) => {
-  // 1. Plugin / non-desktop host (ownWindow unset, DS_BOT_APP unset): must preserve NO_PROVIDER even if feed connected.
-  const prevEnv = process.env.DS_BOT_APP
-  delete process.env.DS_BOT_APP
+  // 1. Plugin host without ownFrontend (ownWindow unset, DS_BOT_CAPABILITIES unset): must preserve NO_PROVIDER even if feed connected.
+  const prevEnv = process.env.DS_BOT_CAPABILITIES
+  delete process.env.DS_BOT_CAPABILITIES
   t.after(() => {
-    if (prevEnv === undefined) delete process.env.DS_BOT_APP
-    else process.env.DS_BOT_APP = prevEnv
+    if (prevEnv === undefined) delete process.env.DS_BOT_CAPABILITIES
+    else process.env.DS_BOT_CAPABILITIES = prevEnv
   })
 
   const pluginHost = makeHarness({ ownWindow: false })
