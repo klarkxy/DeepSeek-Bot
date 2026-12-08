@@ -2,9 +2,10 @@
 // Built-in backends (`readonly`, `refs`, `script`, `task`) and third-party providers
 // all mount through DS Bot's unified plugin runtime, with per-Bot isolated profiles,
 // desktop CDP pane integration, write-action pre-grants, and handoff cards.
+import { spawn } from 'node:child_process'
 import { isAbsolute, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { rm } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { mountBrowserPlugin } from './browser/mount.js'
 import { sessionComplete } from './browser/session-model.js'
@@ -34,6 +35,105 @@ export function appBrowserEndpoint(botId, downloadRoots) {
       if (error) receive({ type: 'ds-bot:browser-endpoint-response', id, error: error.message })
     })
   })
+}
+
+export function createHeadlessCdpConnector({
+  profileRoot,
+  executablePath,
+  cdpUrl,
+  spawnImpl = spawn,
+  timeoutMs = 15_000,
+} = {}) {
+  const staticUrl = typeof cdpUrl === 'string' && cdpUrl.trim() !== '' ? cdpUrl.trim() : ''
+  const children = new Map()
+  const inFlight = new Map()
+
+  async function launchForBot(botId) {
+    if (staticUrl !== '') return staticUrl
+    if (typeof executablePath !== 'string' || executablePath.trim() === '') {
+      throw new Error('No headless Chromium binary or DS_BOT_CDP_URL is configured on this host.')
+    }
+    const existing = children.get(botId)
+    if (existing && existing.child.exitCode === null && !existing.child.killed) {
+      return existing.wsUrl
+    }
+    const pending = inFlight.get(botId)
+    if (pending) return pending
+
+    const starting = (async () => {
+      const userDataDir = join(profileRoot, String(botId))
+      await mkdir(userDataDir, { recursive: true })
+      const child = spawnImpl(executablePath, [
+        '--headless=new',
+        '--remote-debugging-port=0',
+        `--user-data-dir=${userDataDir}`,
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-dev-shm-usage',
+        'about:blank',
+      ], { stdio: ['ignore', 'ignore', 'pipe'] })
+
+      const wsUrl = await new Promise((resolve, reject) => {
+        let stderr = ''
+        const timer = setTimeout(() => {
+          cleanup()
+          try { child.kill('SIGKILL') } catch {}
+          reject(new Error('Headless Chromium did not report a CDP endpoint in time.'))
+        }, timeoutMs)
+        timer.unref?.()
+        const onData = (chunk) => {
+          stderr += String(chunk)
+          const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderr)
+          if (match) {
+            cleanup()
+            resolve(match[1])
+          }
+        }
+        const onError = (err) => {
+          cleanup()
+          reject(err)
+        }
+        const onExit = (code, signal) => {
+          cleanup()
+          reject(new Error(`Headless Chromium exited before opening CDP (code=${String(code)}, signal=${String(signal)})`))
+        }
+        const cleanup = () => {
+          clearTimeout(timer)
+          child.stderr?.off?.('data', onData)
+          child.off?.('error', onError)
+          child.off?.('exit', onExit)
+        }
+        child.stderr?.on?.('data', onData)
+        child.once('error', onError)
+        child.once('exit', onExit)
+      })
+
+      const entry = { child, wsUrl }
+      children.set(botId, entry)
+      child.once('exit', () => {
+        if (children.get(botId) === entry) children.delete(botId)
+      })
+      return wsUrl
+    })().finally(() => {
+      inFlight.delete(botId)
+    })
+
+    inFlight.set(botId, starting)
+    return starting
+  }
+
+  function drop(botId) {
+    const entry = children.get(botId)
+    if (!entry) return
+    children.delete(botId)
+    try { entry.child.kill('SIGTERM') } catch {}
+  }
+
+  function dispose() {
+    for (const botId of Array.from(children.keys())) drop(botId)
+  }
+
+  return { connectCdp: launchForBot, drop, dispose }
 }
 
 const NAMES = Object.keys(browserPlugins)
@@ -163,14 +263,35 @@ export function install(rt) {
   if (hasConfigName && !injected && !browserPlugins[rawName]) {
     throw new Error(`Unknown browser plugin "${rawName}". Choose ${NAMES.join(', ')}.`)
   }
+  const caps = rt.hostCapabilities
   const playwrightUrl = optionalString(rt.config, 'playwrightUrl')
-  const executablePath = optionalString(rt.config, 'browserExecutablePath')
+  const configuredExecutable = optionalString(rt.config, 'browserExecutablePath')
+  const envExecutable = typeof process.env.DS_BOT_BROWSER_EXECUTABLE === 'string' && process.env.DS_BOT_BROWSER_EXECUTABLE.trim() !== ''
+    ? process.env.DS_BOT_BROWSER_EXECUTABLE.trim()
+    : undefined
+  const executablePath = configuredExecutable ?? envExecutable
+  const cdpUrl = optionalString(rt.config, 'browserCdpUrl')
+    ?? (typeof process.env.DS_BOT_CDP_URL === 'string' && process.env.DS_BOT_CDP_URL.trim() !== '' ? process.env.DS_BOT_CDP_URL.trim() : undefined)
   const downloadGraceMs = optionalNumber(rt.config, 'browserDownloadGraceMs')
   const headless = typeof rt.config.browserHeadless === 'boolean'
     ? rt.config.browserHeadless
-    : defaultBrowserHeadless(process.platform)
+    : (caps?.kind === 'serve' ? true : defaultBrowserHeadless(process.platform))
   const profileRoot = join(rt.home, 'browser-profiles')
   const downloadRoot = join(rt.home, 'browser-downloads')
+  const headlessCdp = caps?.browser === 'cdp'
+    ? createHeadlessCdpConnector({ profileRoot, executablePath, cdpUrl, spawnImpl: rt.config.browserSpawn })
+    : null
+  if (headlessCdp !== null) {
+    rt.ctx.effect(() => () => headlessCdp.dispose(), 'ds-bot: headless cdp connector')
+    rt.onBotDelete?.(botId => headlessCdp.drop(botId))
+  }
+  const useElectronEndpoint = caps?.browser === 'electron' && caps.desktopIpc === true && typeof process.send === 'function'
+  const connectEndpoint = useElectronEndpoint
+    ? appBrowserEndpoint
+    : (cdpUrl ? () => Promise.resolve(cdpUrl) : undefined)
+  const slotConnectCdp = useElectronEndpoint
+    ? appBrowserEndpoint
+    : (headlessCdp ? botId => headlessCdp.connectCdp(botId) : undefined)
 
   async function downloadRoots(botId) {
     await rt.load()
@@ -208,7 +329,7 @@ export function install(rt) {
       playwrightUrl,
       executablePath,
       downloadGraceMs,
-      connect: process.env.DS_BOT_APP === '1' && typeof process.send === 'function' ? appBrowserEndpoint : undefined,
+      connect: connectEndpoint,
       getHold: botId => rt.browserChannel?.holdOf(botId) ?? null,
       onHold: (botId, hold) => rt.browserChannel?.setHold(botId, hold && handoffHold(rt, botId, hold)),
       subscribeHolds: listener => rt.browserChannel?.subscribeHolds?.(listener),
@@ -247,7 +368,7 @@ export function install(rt) {
     executablePath,
     downloadGraceMs,
     resolveBotId: keyOf,
-    connectCdp: process.env.DS_BOT_APP === '1' && typeof process.send === 'function' ? appBrowserEndpoint : undefined,
+    connectCdp: slotConnectCdp,
     getHold: botId => rt.browserChannel?.holdOf(botId) ?? null,
     onHold: (botId, hold) => rt.browserChannel?.setHold(botId, hold && handoffHold(rt, botId, hold)),
     subscribeHolds: listener => rt.browserChannel?.subscribeHolds?.(listener),

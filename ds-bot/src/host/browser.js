@@ -250,16 +250,18 @@ export const NO_PAGE = 'Your browser panel has no page open yet. Ask the user to
 const OPEN_MAX = 64
 
 /**
- * Bot browsers are on where the window can show them: DSH Desktop's profile and the desktop
- * app (`DS_BOT_APP=1`); `config.browser` forces them on or off. The choice is fixed for the
- * life of the process, so the tool list, and with it the cached prompt prefix, never changes
- * under a running Session.
+ * Bot browser panel reads (`read_browser`) run where a desktop window shows the panel
+ * (`hostCapabilities.browser === 'electron'`); headless CDP hosts (`browser === 'cdp'`)
+ * still keep `browserChannel` so browser handoffs and holds work through `browser-plugins`.
+ * `config.browser` forces the desktop panel tool on or off; the choice is fixed for the
+ * life of the process so the cached prompt prefix never shifts mid-Session.
  */
 export function install(rt) {
-  const { ctx, config } = rt
-  const enabled = typeof config.browser === 'boolean' ? config.browser
-    : ctx.get?.('profileContext')?.name === 'desktop' || process.env.DS_BOT_APP === '1'
-  if (!enabled) {
+  const { ctx, config, hostCapabilities } = rt
+  const browserMode = hostCapabilities?.browser ?? (ctx.get?.('profileContext')?.name === 'desktop' ? 'electron' : 'none')
+  const panelEnabled = typeof config.browser === 'boolean' ? config.browser : browserMode === 'electron'
+  const holdsEnabled = panelEnabled || (config.browser !== false && browserMode === 'cdp')
+  if (!holdsEnabled) {
     Object.assign(rt, { browserEnabled: false, browserChannel: undefined, browserOpen: () => ({}) })
     return
   }
@@ -268,6 +270,11 @@ export function install(rt) {
   rt.onBotDelete?.((botId) => {
     if (channel.holdOf(botId) !== null) channel.setHold(botId, null)
   })
+
+  if (!panelEnabled) {
+    Object.assign(rt, { browserEnabled: false, browserChannel: channel, browserOpen: () => ({}) })
+    return
+  }
 
   rt.teamTools.push(defineTool({
     name: 'read_browser',
