@@ -353,10 +353,7 @@ test('the phone hears of a new inbox item, a group card under its group', async 
 })
 
 test('browser handoff carries a real timestamp preserved across takeover and signals inbox changes', async (t) => {
-  const previous = process.env.DS_BOT_APP
-  process.env.DS_BOT_APP = '1'
-  t.after(() => { if (previous === undefined) delete process.env.DS_BOT_APP; else process.env.DS_BOT_APP = previous })
-  const { rt, call } = openHost(t, team(), { services: { profileContext: { name: 'ds-bot' } } })
+  const { rt, call } = openHost(t, team(), { config: { hostCapabilities: { kind: 'desktop' } }, services: { profileContext: { name: 'ds-bot' } } })
   await rt.load()
   let changes = 0
   const off = rt.onInboxChanged(() => { changes += 1 })
