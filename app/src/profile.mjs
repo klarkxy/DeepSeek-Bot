@@ -1,6 +1,9 @@
 // The app's own DSH profile: its name, its bundles and its installation.
 import { fileURLToPath } from 'node:url'
+import { serializeHostCapabilities } from '../../ds-bot/src/shared/host-capabilities.js'
 import { LEGACY_ENGINE } from './legacy.mjs'
+
+export { serializeHostCapabilities }
 import { initProfile, loadProfileDirectory, readProfileManifest, resolveProfileDir, writeProfileBundles } from '@deepseek-ai/dsh-app-boot'
 
 export const PROFILE = 'ds-bot'

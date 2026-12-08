@@ -117,9 +117,9 @@ test('a bundled package manager means the app owns the runtime: report only, nev
   assert.throws(() => rt.dshUpdateStart(), /updates with its app/)
 })
 
-test('the desktop app pins its DSH: it reports the running version, asks no network and offers nothing', async (t) => {
-  process.env.DS_BOT_APP = '1'
-  t.after(() => { delete process.env.DS_BOT_APP })
+test('managed engine hosts (desktop and serve) pin their DSH: report running version, ask no network and offer nothing', async (t) => {
+  process.env.DS_BOT_CAPABILITIES = JSON.stringify({ kind: 'desktop' })
+  t.after(() => { delete process.env.DS_BOT_CAPABILITIES })
   const { rt, fetched } = start({ app: true, source: `${PKG.name}@^${PKG.version}`, answers: registryLatest({ verifiedDsh: '9.9.9' }) })
   const view = await rt.dshUpdateCheck({ fresh: true })
   assert.equal(view.current, '0.1.0')

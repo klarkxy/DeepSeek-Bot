@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { resolveHostCapabilities } from '../shared/host-capabilities.js'
 import { serviceOf } from './services.js'
 import { isIssuedCacheKey, stableCacheKey } from './cache-key.js'
 import { isPrefixReusableCompaction } from './cache-prefix.js'
@@ -26,8 +27,9 @@ export function appChatGPTRequest(method, body, ipc = process) {
   })
 }
 
-export function install(rt, { env = process.env, request = appChatGPTRequest, ipc = process } = {}) {
-  const enabled = env.DS_BOT_APP === '1'
+export function install(rt, { env = process.env, hostCapabilities, request = appChatGPTRequest, ipc = process } = {}) {
+  const caps = hostCapabilities ?? rt.hostCapabilities ?? resolveHostCapabilities({ config: rt.config, ctx: rt.ctx, env })
+  const enabled = caps.chatgptSignIn === true
   const call = (method, body) => enabled ? request(method, body) : Promise.resolve(unsupported())
   let pending = Promise.resolve()
   const section = settings => settings.describe({ redactSecrets: true }).find(item => item.ns === 'llm-pi-ai')

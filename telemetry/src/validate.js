@@ -3,7 +3,7 @@
 
 export const MAX_BODY_BYTES = 8 * 1024
 
-export const SURFACES = new Set(['desktop', 'dsh-desktop', 'dsh-web', 'docker', 'mobile', 'unknown'])
+export const SURFACES = new Set(['desktop', 'serve', 'dsh-desktop', 'dsh-web', 'docker', 'mobile', 'unknown'])
 export const ARCHS = new Set(['arm64', 'x64', 'ia32', 'arm', 'unknown'])
 export const BOT_BUCKETS = new Set(['0', '1', '2-3', '4-7', '8+'])
 export const GROUP_BUCKETS = new Set(['0', '1-2', '3+'])
