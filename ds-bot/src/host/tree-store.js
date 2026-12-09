@@ -431,8 +431,18 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
     }
   }
 
+  function setHostName(nextName) {
+    const s = ensureLoaded()
+    if (typeof nextName === 'string' && nextName.trim() !== '') {
+      s.hostName = nextName.trim()
+      save()
+    }
+    return publicStatus()
+  }
+
   return {
     publicStatus,
+    setHostName,
     initRoot,
     createInvite,
     joinWithInvite,
