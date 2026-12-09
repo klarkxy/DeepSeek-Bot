@@ -4,7 +4,7 @@
 import { useRef, useSyncExternalStore } from 'react'
 import { agentSessionToReuse, singleFlight } from '../../../ds-bot/src/client/agent-new.js'
 import { watchAgentTerminals } from '../../../ds-bot/src/client/agent-terminals.js'
-import { call } from '../../../ds-bot/src/client/api.js'
+import { call as rawCall } from '../../../ds-bot/src/client/api.js'
 import { noticeApprovals } from '../../../ds-bot/src/client/approval-notices.js'
 import { watchBotCompletions } from '../../../ds-bot/src/client/bot-completions.js'
 import { workPhrase } from '../../../ds-bot/src/client/cells.js'
@@ -34,7 +34,8 @@ import { currentPart } from '../../../ds-bot/src/client/text.js'
 import { deepEqual } from '../../../ds-bot/src/client/sources.js'
 import { registry } from '../../../ds-bot/src/client/themes.js'
 import { activityTime, mergeActivityTime } from '../../../ds-bot/src/shared/conversation-order.js'
-import { openFeed } from './api.js'
+import { createHttpHostTransport, openFeed } from './api.js'
+import { createHostRegistry } from './host-registry.js'
 import { consumeInitialStatePrefetch } from './boot-prefetch.js'
 import { uploadAttachment as uploadAttachmentHttp } from './upload.js'
 import { createDesktopAccountBridge, publishDesktopAccountState, subscribeDesktopAccountState } from './deepseek-account.js'
@@ -67,6 +68,8 @@ function useSelect(source, selector) {
 const setChanged = (source, value) => { if (!deepEqual(source.getSnapshot(), value)) source.set(value) }
 
 export function createTeam() {
+  const hostRegistry = createHostRegistry({ localTransport: createHttpHostTransport({ callFn: rawCall }) })
+  const call = hostRegistry.call
   const store = createTeamStore({ extraUi: { rightPanel: null }, initialViewport: 1280 })
   const {
     roster,
@@ -240,7 +243,12 @@ export function createTeam() {
   const pullCall = (endpoint, payload, signal) => {
     if (endpoint === 'state' && payload?.since === -1 && signal === undefined) {
       const prefetched = consumeInitialStatePrefetch(payload?.locale)
-      if (prefetched !== null) return prefetched
+      if (prefetched !== null) {
+        return Promise.resolve(prefetched).then(async (state) => {
+          const topo = await hostRegistry.refreshTopology()
+          return hostRegistry.mergeTeamState(state, topo)
+        })
+      }
     }
     return call(endpoint, payload, signal)
   }
