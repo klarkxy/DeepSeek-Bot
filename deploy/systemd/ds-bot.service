@@ -1,0 +1,28 @@
+[Unit]
+Description=DS Bot Headless Host (ds-bot serve)
+Documentation=https://github.com/Fei-Craft/DS-Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dsbot
+Group=dsbot
+UMask=0077
+WorkingDirectory=/var/lib/ds-bot
+Environment=DS_BOT_HOME=/var/lib/ds-bot
+Environment=DSH_TELEMETRY_DISABLED=0
+# Optional unattended unlock for an encrypted secrets.json store:
+# Environment=DS_BOT_SECRETS_PASSPHRASE_FILE=/etc/ds-bot/secrets.passphrase
+ExecStart=/usr/bin/env ds-bot serve --home /var/lib/ds-bot --host 127.0.0.1 --port 3080 --ui web
+ExecStop=/usr/bin/env ds-bot serve stop --home /var/lib/ds-bot
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
