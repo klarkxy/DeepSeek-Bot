@@ -6,6 +6,7 @@
 // runtime lives inside its bundle and only its own updater moves it, to the
 // newest release it finds, so the client offers it only when that release is
 // the verified one.
+import { hostCapabilitiesOf } from '../shared/host-capabilities.js'
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -101,8 +102,8 @@ export function install(rt) {
     try {
       status.current = await currentDsh()
       status.kind = installKind()
-      // The desktop app pins its DSH and updates it as a whole, so it has nothing to offer.
-      const inApp = process.env.DS_BOT_APP === '1'
+      // Managed engine hosts (desktop app, serve, Docker) pin their DSH and update as a whole.
+      const inApp = hostCapabilitiesOf(rt).managedEngine === true
       // The release the running package itself verified stays the floor: a bot
       // older than its own declaration has nothing newer to offer.
       const declared = inApp ? [] : [{ verifiedDsh: PKG.dsBot?.verifiedDsh }]

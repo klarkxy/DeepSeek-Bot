@@ -4,18 +4,19 @@
 // of Session ids, it boots the first-run check's profile instead and reports which of them it cannot read.
 // Follows DeepSeek Harness apps/desktop-host/src/index.ts (MIT); see NOTICE.
 import './install-socket-tos-guard.mjs'
-import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { realpathSync, statSync } from 'node:fs'
 import { join, resolve, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inspect } from 'node:util'
-import { loadLayeredEnv, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
-import { runProfile } from '@deepseek-ai/dsh/profile-boot'
-import { writeAppPatch } from './app-patch.mjs'
-import { CHECK_PROFILE, INSTALL_ANCHOR, loadAppProfile, loadCheckProfile, PROFILE } from './profile.mjs'
-import { reconcileGoal } from './goal-patch.mjs'
-import { reconcileOfficeRuntime } from './office-patch.mjs'
-import { reconcileSearchSelector } from './search-patch.mjs'
-import { unreadableSessions } from './session-check.mjs'
+import {
+  bootEngine,
+  detectHeadlessChromium,
+  normalizeTrustedHosts,
+  resolveBootOptions,
+  resolveListenHost,
+} from './engine-boot.mjs'
+
+export { bootEngine, detectHeadlessChromium, normalizeTrustedHosts, resolveBootOptions, resolveListenHost }
 
 const MAX_FATAL_DIAGNOSTIC_CHARS = 64 * 1024
 
@@ -46,57 +47,8 @@ const send = (message) => new Promise((resolve, reject) => {
 // Kept apart from the lifecycle in serve() so both halves run under the test's own seam.
 // finish() reports through the same sendMessage seam serve() uses, so a test's broken channel
 // reaches the ready/checked report exactly the way it reaches fatal and shutdown-complete.
-async function bootHost(sendMessage = send) {
-  const pnpm = process.argv[2]
-  const check = process.env.DS_BOT_CHECK || undefined
-  const profile = check === undefined ? loadAppProfile() : loadCheckProfile()
-  reportSkippedBundles('dsh', profile)
-  // The Office payload is the app's own, for the team profile; the first-run check reads
-  // chats without it.
-  const office = check === undefined ? reconcileOfficeRuntime(profile) : { patchFiles: [] }
-  // ds-bot reads the payload's Node for the Office commands it runs itself.
-  if (office.node !== undefined) process.env.DS_BOT_OFFICE_NODE = office.node
-  // ds-bot's plugin runtime reuses the bundled pnpm for npm-packaged MCP presets
-  // when neither npx nor pnpm is installed on the user's PATH.
-  if (pnpm !== undefined) {
-    process.env.DS_BOT_PACKAGE_MANAGER = JSON.stringify({
-      command: process.execPath,
-      args: ['--expose-internals', pnpm],
-      env: { ELECTRON_RUN_AS_NODE: '1' },
-    })
-  }
-  const application = runProfile({
-    environment: loadLayeredEnv('dsh'),
-    profile: check === undefined ? PROFILE : CHECK_PROFILE,
-    resolvedProfile: { profile, installAnchor: INSTALL_ANCHOR },
-    patchFiles: check === undefined ? [...writeAppPatch(profile), ...reconcileSearchSelector(profile), ...reconcileGoal(profile), ...office.patchFiles] : [],
-    args: ['--no-open', '--port', process.env.DS_BOT_PORT || '0'],
-    ...(pnpm === undefined ? {} : {
-      packageManager: { command: process.execPath, args: ['--expose-internals', pnpm], env: { ELECTRON_RUN_AS_NODE: '1' } },
-    }),
-  })
-  const finish = async () => {
-    const { ctx } = await application
-    if (check !== undefined) {
-      const persistence = ctx.get('sessionPersistence')
-      if (persistence === undefined) throw new Error(`The profile in ${profile.dir} does not store Sessions.`)
-      await sendMessage({ type: 'checked', unreadable: await unreadableSessions(persistence, JSON.parse(readFileSync(check, 'utf8'))) })
-      return
-    }
-    const [webServer, connection] = [ctx.get('webServer'), ctx.get('connection')]
-    // A profile patch can turn these rows off; then the window has nothing to talk to.
-    if (webServer === undefined || connection === undefined) throw new Error(`The profile in ${profile.dir} does not start the engine's web server and connection`)
-    // ds-bot waits on these before it registers its API. A Session-store failure
-    // must reach the shell's error box here, not read as an endless
-    // "Setting up your Main Bot…" in a window that looks ready (#516). The Host
-    // process attaches the engine log tail — the real cause — to this message.
-    const missing = ['sessionController', 'workspaceRegistry'].filter(name => ctx.get(name) === undefined)
-    if (missing.length > 0) throw new Error(`The profile in ${profile.dir} did not start ${missing.join(', ')}; the engine log has the cause`)
-    const url = connection.authenticatedUrl(`http://127.0.0.1:${String(webServer.port)}`)
-    // The window is the owner's page; DSH 0.2.2 builds the injections for the Peer they serve.
-    await sendMessage({ type: 'ready', url, injections: webServer.collectIndexInjections(connection.browserPeer) })
-  }
-  return { application, finish }
+export async function bootHost(sendMessage = send, options = {}) {
+  return bootEngine(sendMessage, { manageSignals: true, ...options })
 }
 
 // process.send on a concurrently closed channel reports these, in the write callback or as
@@ -181,7 +133,7 @@ const isIpcCloseError = (error) => {
  * @returns {{ stop: (code?: number, options?: { notify?: boolean }) => Promise<void>, fatal: (error: unknown) => Promise<void> }}
  *   the lifecycle handles: stop never rejects, fatal never throws
  */
-export function serve(boot, { proc = process, sendMessage = send, reportTimeoutMs = 1_000 } = {}) {
+export function serve(boot, { proc = process, sendMessage = send, reportTimeoutMs = 1_000, handleSignals, onReady, onFatal } = {}) {
   // The boot reports through the lifecycle's own channel, wrapped so a rejection of the
   // ready/checked report lands in the ipcTransportErrors set: only an error thrown by
   // that write itself can then read as the channel closing. An EPIPE the engine's own
@@ -198,6 +150,9 @@ export function serve(boot, { proc = process, sendMessage = send, reportTimeoutM
       // close-coded failure is told apart from engine logic that merely shares the code.
       if (sendMessage !== send && IPC_CLOSE_CODES.has(error?.code) && (typeof error === 'object' && error !== null)) ipcTransportErrors.add(error)
       throw error
+    }
+    if (message?.type === 'ready' && typeof onReady === 'function') {
+      await onReady(message)
     }
   }
   // A report write is never allowed to block a shutdown: a channel whose parent is alive
@@ -256,10 +211,24 @@ export function serve(boot, { proc = process, sendMessage = send, reportTimeoutM
     // report write is bounded: a backpressured channel must not keep the stop — and with
     // it the disconnect and the process's exit — waiting on a write callback that never
     // fires.
+    detachSignals()
     if (notify && !failed) await sendBounded({ type: 'shutdown-complete' })
     if (fatalReportWrite !== undefined) await fatalReportWrite
     if (proc.connected) proc.disconnect()
   })()
+  const useSignals = typeof handleSignals === 'boolean'
+    ? handleSignals
+    : true
+  const onSignal = () => { void stop(0) }
+  const detachSignals = () => {
+    if (!useSignals) return
+    ;(proc.off ?? proc.removeListener)?.call(proc, 'SIGINT', onSignal)
+    ;(proc.off ?? proc.removeListener)?.call(proc, 'SIGTERM', onSignal)
+  }
+  if (useSignals) {
+    proc.on('SIGINT', onSignal)
+    proc.on('SIGTERM', onSignal)
+  }
   proc.on('message', (message) => { if (message?.type === 'shutdown') void stop() })
   proc.once('disconnect', () => { void stop() })
   // process.send on a channel the shell has just closed can emit 'error' on the process in
@@ -319,6 +288,9 @@ export function serve(boot, { proc = process, sendMessage = send, reportTimeoutM
       // would keep the engine's controller — and its force-exit timeout — from ever
       // starting. The bounded wait cuts the report loose; stop() awaits the same bounded
       // gate before disconnecting so fast disposal never truncates a deliverable report.
+      if (typeof onFatal === 'function') {
+        try { await onFatal(error, { message, diagnostic }) } catch {}
+      }
       const reportWrite = sendBounded({ type: 'fatal', message, diagnostic })
       reportWrite.then(releaseFatalReport, releaseFatalReport)
       await stop(1, { notify: false })

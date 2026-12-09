@@ -2,6 +2,7 @@
 // Every Bot is one root Session; the roster, rooms, and the bot-to-bot exchange log live
 // in one JSON file under DSH_HOME so they survive restarts without new Session event types.
 import { join } from 'node:path'
+import { resolveHostCapabilities } from './src/shared/host-capabilities.js'
 import { installSocketTosGuard } from './src/host/socket-tos-guard.js'
 import * as diagnostics from './src/host/diagnostics.js'
 import * as branding from './src/host/branding.js'
@@ -109,9 +110,11 @@ export function apply(ctx, config = {}) {
 export function createRuntime(ctx, config = {}, codeMode) {
   const dshHome = folders.dshHomeOf(process.env.DSH_HOME)
   const home = config.home ?? join(dshHome, 'bot')
+  const hostCapabilities = resolveHostCapabilities({ config, ctx })
   const rt = {
     ctx,
     config,
+    hostCapabilities,
     dshHome,
     home,
     statePath: join(home, 'state.json'),

@@ -265,7 +265,8 @@ export function install(rt) {
   let ensuring
   let stopped = false
 
-  const enabled = () => state.computer?.enabled === true
+  const available = () => rt.hostCapabilities?.computerUse !== false
+  const enabled = () => available() && state.computer?.enabled === true
   const levelOf = bot => (LEVELS.includes(bot?.computer?.level) ? bot.computer.level : 'background')
   const grantsOf = (bot) => {
     const raw = bot?.computer?.apps
@@ -2548,6 +2549,9 @@ export function install(rt) {
   }
   const setEnabled = (value) => {
     const next = value === true
+    if (next && !available()) {
+      return Promise.reject(Object.assign(new Error('Computer use is not available on this host'), { code: 'bot/refused' }))
+    }
     let countedDisable = false
     if (!next && rt.readOnly() === undefined) {
       countedDisable = true
@@ -3010,8 +3014,9 @@ export function install(rt) {
 
   rt.computerStatus = () => providerStatus
   rt.computerView = () => ({
+    available: available(),
     enabled: enabled(),
-    provider: providerStatus,
+    provider: available() ? providerStatus : { state: 'unavailable' },
     macos: process.platform === 'darwin',
     bots: Object.fromEntries(Object.values(state.bots).map(bot => [bot.id, { level: levelOf(bot), apps: grantsOf(bot) }])),
   })

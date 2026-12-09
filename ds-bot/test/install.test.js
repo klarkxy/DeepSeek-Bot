@@ -373,10 +373,7 @@ test('in the Desktop profile read_browser is the last tool and reads through the
 })
 
 test('browser takeover and give-back are user-only and publish hold state', async t => {
-  const previous = process.env.DS_BOT_APP
-  process.env.DS_BOT_APP = '1'
-  t.after(() => { if (previous === undefined) delete process.env.DS_BOT_APP; else process.env.DS_BOT_APP = previous })
-  const { call, stop } = start(TEAM, { services: { profileContext: { name: 'ds-bot' } } })
+  const { call, stop } = start(TEAM, { config: { hostCapabilities: { kind: 'desktop' } }, services: { profileContext: { name: 'ds-bot' } } })
   t.after(stop)
   await call('state')
   assert.equal((await call('browser-takeover', { botId: 'b2' })).value, true)
@@ -386,13 +383,14 @@ test('browser takeover and give-back are user-only and publish hold state', asyn
   assert.deepEqual((await call('browser-wait', { clientId: 'hold-window', open: {} })).value.holds, {})
 })
 
-test('the desktop app has read_browser too; DSH Web does not', (t) => {
-  process.env.DS_BOT_APP = '1'
-  t.after(() => { delete process.env.DS_BOT_APP })
-  const app = start(TEAM, { services: { profileContext: { name: 'ds-bot' } } })
+test('the desktop app has read_browser too; serve and DSH Web do not', (t) => {
+  const app = start(TEAM, { config: { hostCapabilities: { kind: 'desktop' } }, services: { profileContext: { name: 'ds-bot' } } })
   t.after(app.stop)
   assert.ok(app.rt.teamTools.some(d => d.name === 'read_browser'))
-  delete process.env.DS_BOT_APP
+  const headless = start(TEAM, { config: { hostCapabilities: { kind: 'serve', browser: 'cdp', directLinkDefault: false } }, services: { profileContext: { name: 'ds-bot' } } })
+  t.after(headless.stop)
+  assert.ok(!headless.rt.teamTools.some(d => d.name === 'read_browser'))
+  assert.ok(headless.rt.browserChannel, 'serve with cdp keeps browserChannel holds without desktop read_browser')
   const web = start(TEAM, { services: { profileContext: { name: 'web' } } })
   t.after(web.stop)
   assert.ok(!web.rt.teamTools.some(d => d.name === 'read_browser'))

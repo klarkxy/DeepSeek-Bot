@@ -224,7 +224,7 @@ test('resolveLoginShellPath uses per-probe unique markers, allow-listed env, and
       HOME: '/tmp/probe-home',
       PATH: '/usr/bin',
       HTTP_PROXY: 'http://user:secret@127.0.0.1:9000',
-      DS_BOT_APP: '1',
+      DS_BOT_CAPABILITIES: '{"kind":"desktop"}',
       DSH_HOME: '/tmp/dsh',
       GIT_CONFIG_COUNT: '1',
       ELECTRON_RUN_AS_NODE: '1',

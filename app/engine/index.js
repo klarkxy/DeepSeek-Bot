@@ -74,11 +74,28 @@ function canExecute(file) {
 }
 
 /** True when the local desktop host can open a native OS folder chooser without DSH Web UI. */
+function declaredNativeFolderPicker(env) {
+  const raw = env?.DS_BOT_CAPABILITIES
+  if (typeof raw !== 'string' || raw.trim() === '') return undefined
+  try {
+    const parsed = JSON.parse(raw)
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+    if (typeof parsed.nativeFolderPicker === 'boolean') return parsed.nativeFolderPicker
+    if (parsed.kind === 'serve' || parsed.kind === 'plugin') return false
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function shouldUseNativeDirectoryPicker({
   platform = process.platform,
   env = process.env,
   executable = canExecute,
+  nativeFolderPicker,
 } = {}) {
+  const allowed = typeof nativeFolderPicker === 'boolean' ? nativeFolderPicker : declaredNativeFolderPicker(env)
+  if (allowed === false) return false
   if (platform === 'darwin' || platform === 'win32') return true
   if (platform !== 'linux') return false
   if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return false
@@ -291,7 +308,9 @@ export function createUiResource({ distDir, authorizeIndex, uiPluginsResource = 
 export function apply(ctx, config) {
   // Host-only directory picker: provides `ctx.directoryPicker` for DS Bot's folder chooser
   // without dynamically mounting DSH Web's `dsh-client-ui-directory-picker-*` front-end rows.
-  ctx.plugin(shouldUseNativeDirectoryPicker() ? NativeDirectoryPicker : BrowseDirectoryPicker)
+  ctx.plugin(shouldUseNativeDirectoryPicker({ nativeFolderPicker: config?.nativeFolderPicker }) ? NativeDirectoryPicker : BrowseDirectoryPicker)
+
+  if (config?.serveUi === false || process.env.DS_BOT_UI === 'none') return
 
   const distDir = resolveDistDir(config)
   const authorizeIndex = (request) => {

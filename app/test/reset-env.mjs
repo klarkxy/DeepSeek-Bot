@@ -4,8 +4,14 @@
 // A test that needs one sets it itself; DS_BOT_PORT alone used to break the first-run check, and
 // DS_BOT_RUNTIME_DIR alone broke the Office overlay tests.
 const APP_RUNTIME_ENVIRONMENT = [
-  'DS_BOT_APP',
+  'DS_BOT_BROWSER_EXECUTABLE',
+  'DS_BOT_CAPABILITIES',
+  'DS_BOT_CDP_URL',
   'DS_BOT_COMPUTER_HELPER_HOME',
+  'DS_BOT_HOST',
+  'DS_BOT_LINK_LISTEN',
+  'DS_BOT_TRUSTED_HOSTS',
+  'DS_BOT_UI',
   'DS_BOT_OFFICE_NODE',
   'DS_BOT_PORT',
   'DS_BOT_RUNTIME_DIR',

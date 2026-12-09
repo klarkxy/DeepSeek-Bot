@@ -67,7 +67,7 @@ async function fixture(t, { app = true, previous, status = { state: 'connected',
     if (method === 'chatgpt:models') { if (modelError) throw new Error('Models unavailable'); return models }
     throw new Error('Unexpected request')
   }
-  installChatGPT(rt, { env: app ? { DS_BOT_APP: '1' } : {}, ipc, request })
+  installChatGPT(rt, { hostCapabilities: app ? { kind: 'desktop', chatgptSignIn: true } : { kind: 'plugin', chatgptSignIn: false }, ipc, request })
   const start = async () => {
     for (const effect of effects.splice(0)) { const dispose = effect(); if (dispose) disposers.push(dispose) }
     await new Promise(resolve => setImmediate(resolve))
@@ -270,7 +270,7 @@ test('ChatGPT models expose selectable reasoning efforts through real DSH pi-ai 
     if (method === 'chatgpt:models') return servedModels
     throw new Error('Unexpected request')
   }
-  installChatGPT(rt, { env: { DS_BOT_APP: '1' }, ipc, request })
+  installChatGPT(rt, { hostCapabilities: { kind: 'desktop', chatgptSignIn: true }, ipc, request })
   await new Promise(resolve => setImmediate(resolve))
   await new Promise(resolve => setImmediate(resolve))
 

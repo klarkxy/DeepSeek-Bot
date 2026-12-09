@@ -5,6 +5,7 @@ import { Suspense, createElement as h } from 'react'
 import { t } from '../../../ds-bot/src/client/i18n.js'
 import { installStyles } from '../../../ds-bot/src/client/style-install.js'
 import { createChunkLoader, createRetryableLazy } from './retryable-lazy.js'
+import { wrapPhonePageWithDirectMode } from './direct-phone-page.js'
 import { SlotErrorBoundary } from './slots.js'
 
 const installedStyles = new Set()
@@ -145,10 +146,16 @@ export const LocalAgentsPage = lazyPage(
   'LocalAgentsPage',
   { chunkPattern: /\/local-agents-page(?:-[^/?#]+)?\.js(?:$|[?#])/i },
 )
-export const PhonePage = lazyPage(
+const loadPhoneChunk = createChunkLoader(
   () => import('../../../ds-bot/src/client/phone-page.js'),
+  /\/phone-page(?:-[^/?#]+)?\.js(?:$|[?#])/i,
+)
+export const PhonePage = lazyPage(
+  async (attempt) => {
+    const mod = await loadPhoneChunk(attempt)
+    return { ...mod, PhonePage: wrapPhonePageWithDirectMode(mod.PhonePage) }
+  },
   'PhonePage',
-  { chunkPattern: /\/phone-page(?:-[^/?#]+)?\.js(?:$|[?#])/i },
 )
 export const CloudAccountPage = lazyPage(
   () => import('../../../ds-bot/src/client/cloud-account.js'),

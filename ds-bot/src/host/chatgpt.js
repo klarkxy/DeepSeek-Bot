@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { createHostCapabilities, resolveHostCapabilities } from '../shared/host-capabilities.js'
 import { serviceOf } from './services.js'
 import { isIssuedCacheKey, stableCacheKey } from './cache-key.js'
 import { isPrefixReusableCompaction } from './cache-prefix.js'
@@ -9,25 +10,49 @@ const unsupported = () => ({ state: 'unsupported' })
 const unavailable = () => Object.assign(new Error('The desktop ChatGPT connection did not respond.'), { code: 'bot/refused' })
 
 export function appChatGPTRequest(method, body, ipc = process) {
-  if (typeof ipc.send !== 'function') return Promise.reject(unavailable())
+  if (typeof ipc?.send !== 'function') return Promise.reject(unavailable())
   const id = randomUUID()
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => { ipc.off('message', receive); reject(unavailable()) }, method === 'chatgpt:sign-in' ? 310_000 : 120_000)
-    const receive = message => {
-      if (message?.type !== 'ds-bot:chatgpt-response' || message.id !== id) return
+    let settled = false
+    const cleanup = () => {
       clearTimeout(timeout)
-      ipc.off('message', receive)
+      ipc.off?.('message', receive)
+      ipc.off?.('disconnect', onDisconnect)
+    }
+    const timeout = setTimeout(() => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(unavailable())
+    }, method === 'chatgpt:sign-in' ? 310_000 : 120_000)
+    timeout.unref?.()
+    const onDisconnect = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(unavailable())
+    }
+    const receive = message => {
+      if (settled || message?.type !== 'ds-bot:chatgpt-response' || message.id !== id) return
+      settled = true
+      cleanup()
       if (message.error) reject(Object.assign(new Error('ChatGPT request could not complete. Check the connection status.'), { code: 'bot/refused', state: message.error.state }))
       else resolve(message.result)
     }
     ipc.on('message', receive)
+    ipc.once?.('disconnect', onDisconnect)
     try { ipc.send({ type: 'ds-bot:chatgpt', id, method, body }, error => { if (error) receive({ type: 'ds-bot:chatgpt-response', id, error: true }) }) }
     catch { receive({ type: 'ds-bot:chatgpt-response', id, error: true }) }
   })
 }
 
-export function install(rt, { env = process.env, request = appChatGPTRequest, ipc = process } = {}) {
-  const enabled = env.DS_BOT_APP === '1'
+export function install(rt, { env = process.env, hostCapabilities, request = appChatGPTRequest, ipc = process } = {}) {
+  const rawCaps = hostCapabilities ?? rt.hostCapabilities ?? resolveHostCapabilities({ config: rt.config, ctx: rt.ctx, env })
+  const caps = Object.isFrozen(rawCaps) && typeof rawCaps?.desktopIpc === 'boolean'
+    ? rawCaps
+    : createHostCapabilities(rawCaps)
+  const hasTransport = request !== appChatGPTRequest || (caps.desktopIpc === true && typeof ipc?.send === 'function')
+  const enabled = caps.chatgptSignIn === true && hasTransport
   const call = (method, body) => enabled ? request(method, body) : Promise.resolve(unsupported())
   let pending = Promise.resolve()
   const section = settings => settings.describe({ redactSecrets: true }).find(item => item.ns === 'llm-pi-ai')

@@ -27,7 +27,7 @@
     - id: webserver
       name: '@deepseek-ai/dsh-host-webserver'
       config:
-        host: 127.0.0.1
+        host: !!js "process.env.DS_BOT_HOST || '127.0.0.1'"
         port: !!js "Number(process.env.DS_BOT_PORT) || 0"
         compression: gzip
         compressionLevel: 1
@@ -36,7 +36,7 @@
     - id: connection
       name: '@deepseek-ai/dsh-client-connection'
       config:
-        trustedHosts: []
+        trustedHosts: !!js "(v => !v ? [] : v.trim().startsWith('[') ? JSON.parse(v) : v.split(',').map(s => s.trim()).filter(Boolean))(process.env.DS_BOT_TRUSTED_HOSTS)"
 
     # This package's own plugin (index.js): launch-token exchange and static
     # asset server for DS Bot's built frontend (app/ui/dist).

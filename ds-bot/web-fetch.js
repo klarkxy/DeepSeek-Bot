@@ -6,7 +6,7 @@
 // anti-bot/WAF block (403/406/429/503/52x), a JS-rendered empty SPA shell, or a direct
 // transport failure (e.g. an OS system proxy not in env), Tier 2 falls back to an isolated,
 // ephemeral browser fetch: the Electron main-process bridge in the desktop app
-// (`DS_BOT_APP=1`), or a sandboxed local headless Chromium via `playwright-core` elsewhere.
+// (when `hostCapabilities.browser === 'electron'` with desktop IPC), or a sandboxed local headless Chromium via `playwright-core` elsewhere.
 // Never touches user or Bot cookies/profiles, and never attempts to solve or bypass CAPTCHAs.
 // Independent of the Bot team code in index.js.
 import { randomUUID } from 'node:crypto'
@@ -14,6 +14,7 @@ import { lookup as dnsLookup } from 'node:dns/promises'
 import { existsSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { WebError } from '@deepseek-ai/dsh-web'
+import { resolveHostCapabilities } from './src/shared/host-capabilities.js'
 
 export const name = 'web-fetch-auto'
 export const inject = ['web']
@@ -1460,7 +1461,8 @@ export function createAutoFetchProvider(deps = {}, config = {}) {
 // Host wiring
 
 export function apply(ctx, config = {}) {
-  const browserFetch = process.env.DS_BOT_APP === '1' && typeof process.send === 'function'
+  const caps = resolveHostCapabilities({ config, ctx })
+  const browserFetch = caps.browser === 'electron' && caps.desktopIpc === true && typeof process.send === 'function'
     ? createElectronBrowserFetch()
     : createPlaywrightBrowserFetch()
   ctx.web.registerFetchProvider(createAutoFetchProvider({ browserFetch }, config))

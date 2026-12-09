@@ -1722,6 +1722,8 @@ export function install(rt) {
       if (!isDirectory && !info.isFile()) throw invalid('Path is neither a file nor a folder')
       if (typeof rt.openWorkspacePath === 'function') {
         await rt.openWorkspacePath({ target, root: targetRoot, action, isDirectory })
+      } else if (rt.hostCapabilities?.kind === 'serve') {
+        throw refused('Opening files in a local desktop application is not available on a headless or remote serve host.')
       } else {
         await openOsPath(target, action, isDirectory)
       }
@@ -1920,9 +1922,9 @@ export function install(rt) {
     return { root: realRoot, target, dir, isDirectory }
   }
 
-  // Private Electron main <-> Host parent-child Node IPC channel (`DS_BOT_APP=1`).
+  // Private Electron main <-> Host parent-child Node IPC channel (`hostCapabilities.desktopIpc`).
   // Unreachable from renderer pages, `/api/bot`, phone links, remote relays, or API tokens.
-  const hostIpc = rt.hostIpc ?? (process.env.DS_BOT_APP === '1' && typeof process.send === 'function' ? process : null)
+  const hostIpc = rt.hostIpc ?? (rt.hostCapabilities?.desktopIpc === true && typeof process.send === 'function' ? process : null)
   const onHostIpc = (message) => {
     if (message?.type !== 'ds-bot:workspace-resolve-target' || typeof message.id !== 'string' || message.id === '') return
     const reply = (payload) => {

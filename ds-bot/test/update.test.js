@@ -193,9 +193,9 @@ test('a linked checkout, an unversioned git install, or a disabled check never a
   assert.deepEqual(fetched, [])
 })
 
-test('in the desktop app, which updates as a whole, it never asks the network and offers nothing', async (t) => {
-  process.env.DS_BOT_APP = '1'
-  t.after(() => { delete process.env.DS_BOT_APP })
+test('in managed engine hosts (desktop and serve), it never asks the network and offers nothing', async (t) => {
+  process.env.DS_BOT_CAPABILITIES = JSON.stringify({ kind: 'desktop' })
+  t.after(() => { delete process.env.DS_BOT_CAPABILITIES })
   const { rt, fetched } = start({ source: `${PKG.name}@^${PKG.version}`, answers: { [`https://registry.npmjs.org/${PKG.name}/latest`]: { version: '9.0.0' } } })
   const view = await rt.updateCheck({ fresh: true })
   assert.equal(view.source, 'app')

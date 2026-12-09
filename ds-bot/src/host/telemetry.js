@@ -6,6 +6,7 @@
 // - Monthly rotating random UUID v4 (no hardware fingerprint); user can reset anytime.
 // - Keeps the last 20 sent payloads locally so the user can inspect exact JSON.
 // - Protects against DSH upstream session-log / feedback-telemetry leaks without patching DSH.
+import { hostCapabilitiesOf } from '../shared/host-capabilities.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { chmod, mkdir, unlink, writeFile } from 'node:fs/promises'
@@ -535,8 +536,10 @@ export function install(rt) {
   })
 
   const detectSurface = () => {
-    if (process.env.DS_BOT_APP === '1') return 'desktop'
     if (process.env.DS_BOT_DOCKER === '1' || existsSync('/.dockerenv')) return 'docker'
+    const caps = hostCapabilitiesOf(rt)
+    if (caps.kind === 'desktop') return 'desktop'
+    if (caps.kind === 'serve') return 'serve'
     const profile = ctx.get?.('profileContext')?.name
     if (profile === 'desktop') return 'dsh-desktop'
     if (profile === 'ds-bot') return 'desktop'
