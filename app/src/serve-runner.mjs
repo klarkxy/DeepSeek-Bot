@@ -379,6 +379,7 @@ export async function runServe({
   ui,
   linkListen,
   trustedHosts,
+  patchFiles,
   env = process.env,
   proc = process,
   bootFn = bootHost,
@@ -486,6 +487,7 @@ export async function runServe({
           ...(ui !== undefined ? { ui } : (env?.DS_BOT_UI ? { ui: env.DS_BOT_UI } : {})),
           ...(linkListen !== undefined ? { linkListen } : (env?.DS_BOT_LINK_LISTEN ? { linkListen: env.DS_BOT_LINK_LISTEN } : {})),
           ...(trustedHosts !== undefined ? { trustedHosts } : (env?.DS_BOT_TRUSTED_HOSTS ? { trustedHosts: env.DS_BOT_TRUSTED_HOSTS } : {})),
+          ...(Array.isArray(patchFiles) && patchFiles.length > 0 ? { patchFiles } : {}),
         }),
         {
           proc,

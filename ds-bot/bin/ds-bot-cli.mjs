@@ -49,7 +49,7 @@ export function resolveEngineAppDir(env = process.env) {
 
 const MAX_ATTACH_BYTES = 32 * 1024 * 1024
 const MAX_ATTACH_COUNT = 20
-const MULTI_FLAGS = new Set(['attach'])
+const MULTI_FLAGS = new Set(['attach', 'patch'])
 const BOOLEAN_FLAGS = new Set([
   'json',
   'help',
@@ -528,6 +528,10 @@ export async function main(argv) {
     if (!validateValueFlags(flags, ['home', 'host', 'port', 'ui', 'timeout', 'link-listen', 'trusted-hosts'], 'serve')) {
       return 2
     }
+    if (Array.isArray(flags.patch) && flags.patch.some(item => typeof item !== 'string' || item.trim() === '')) {
+      console.error('ds-bot serve: --patch requires a file path')
+      return 2
+    }
     if (flags.port !== undefined) {
       const portNum = Number(flags.port)
       if (!Number.isInteger(portNum) || portNum < 0 || portNum > 65535) {
@@ -582,6 +586,7 @@ export async function main(argv) {
         ...(ui !== undefined ? { ui } : {}),
         linkListen: typeof flags['link-listen'] === 'string' ? flags['link-listen'] : undefined,
         trustedHosts: typeof flags['trusted-hosts'] === 'string' ? flags['trusted-hosts'] : undefined,
+        patchFiles: Array.isArray(flags.patch) ? flags.patch.filter(p => typeof p === 'string') : undefined,
       })
       return typeof code === 'number' ? code : 0
     } catch (error) {

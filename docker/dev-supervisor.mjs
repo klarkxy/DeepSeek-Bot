@@ -22,7 +22,9 @@ import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 
 const PLUGIN = process.env.DSBOT_PLUGIN_DIR || '/app/ds-bot'
-const PROFILE = process.env.DSH_PROFILE_DIR || '/data/profiles/web'
+const PROFILE = process.env.DSH_PROFILE_DIR || '/data/profiles/ds-bot'
+const APP_INSTALLED_PLUGIN = process.env.DSBOT_APP_PLUGIN_DIR || '/opt/ds-bot/app/node_modules/ds-bot'
+const PACKED_RELEASE_PLUGIN = '/opt/ds-bot/ds-bot'
 const DSH = process.argv.slice(2)
 const RESTART_DELAY_MS = 800
 const POLL_MS = 1500
@@ -65,7 +67,16 @@ const linkProfile = () => {
     writeFileSync(backupPath, readFileSync(manifestPath, 'utf8'))
     log('kept the release profile manifest as package.json.release')
     const installed = join(PROFILE, 'node_modules', 'ds-bot')
-    if (existsSync(installed)) renameSync(installed, join(PROFILE, 'ds-bot.release'))
+    const releaseDir = join(PROFILE, 'ds-bot.release')
+    if (existsSync(installed)) {
+      renameSync(installed, releaseDir)
+    } else if (existsSync(PACKED_RELEASE_PLUGIN) && !existsSync(releaseDir)) {
+      mkdirSync(releaseDir, { recursive: true })
+      for (const entry of readdirSync(PACKED_RELEASE_PLUGIN)) {
+        if (entry === 'node_modules' || entry === 'test') continue
+        symlinkSync(join(PACKED_RELEASE_PLUGIN, entry), join(releaseDir, entry))
+      }
+    }
   }
   const lockPath = join(PROFILE, 'pnpm-lock.yaml')
   const lockBackupPath = join(PROFILE, 'pnpm-lock.yaml.release')
@@ -93,6 +104,14 @@ const installProfile = async () => {
   }
   if (target !== PLUGIN) {
     throw new Error(`the profile resolves the plugin to ${target || 'nothing'}, not ${PLUGIN}`)
+  }
+  if (existsSync(dirname(APP_INSTALLED_PLUGIN))) {
+    try {
+      rmSync(APP_INSTALLED_PLUGIN, { recursive: true, force: true })
+      symlinkSync(PLUGIN, APP_INSTALLED_PLUGIN, 'dir')
+    } catch {
+      // Non-writable outside Docker dev image; profile link remains active.
+    }
   }
   log(`the profile resolves the plugin to ${target}`)
 }

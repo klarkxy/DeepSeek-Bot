@@ -3,6 +3,7 @@
 import './install-socket-tos-guard.mjs'
 import { accessSync, constants, existsSync, readFileSync } from 'node:fs'
 import os from 'node:os'
+import { resolve as resolvePath } from 'node:path'
 import { loadLayeredEnv, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import {
@@ -116,7 +117,7 @@ export function normalizeTrustedHosts(input, env = process.env) {
 
 function parseStandaloneCliArgs(argv) {
   const args = Array.isArray(argv) ? argv.slice(2) : []
-  const out = {}
+  const out = { patchFiles: [] }
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]
     if (typeof arg !== 'string' || !arg.startsWith('--')) continue
@@ -135,6 +136,7 @@ function parseStandaloneCliArgs(argv) {
     else if (flag === '--host') out.host = readValue()
     else if (flag === '--port') out.port = readValue()
     else if (flag === '--link-listen') out.linkListen = readValue()
+    else if (flag === '--patch') out.patchFiles.push(readValue())
   }
   return out
 }
@@ -185,8 +187,15 @@ export function resolveBootOptions(options = {}, { env = process.env, proc = pro
     ? argv[2]
     : undefined
   const pnpm = hasExplicitPnpm ? options.pnpm : positionalPnpm
+  const rawPatchFiles = Array.isArray(options.patchFiles)
+    ? options.patchFiles
+    : (cli.patchFiles.length > 0 ? cli.patchFiles : [])
+  const extraPatchFiles = rawPatchFiles
+    .filter(item => typeof item === 'string' && item.trim() !== '')
+    .map(item => resolvePath(item.trim()))
   const check = options.check !== undefined ? options.check : (env?.DS_BOT_CHECK || undefined)
   return {
+    extraPatchFiles,
     hasIpc,
     kind,
     ui,
@@ -223,7 +232,7 @@ function runProfileWithoutDuplicateSignals(profileOptions, { manageSignals = fal
 
 export async function bootEngine(sendMessage = async () => {}, options = {}) {
   const resolved = resolveBootOptions(options)
-  const { check, pnpm, host, port, ui, trustedHosts, linkListen, chromium, hostCapabilities } = resolved
+  const { check, pnpm, host, port, ui, trustedHosts, linkListen, chromium, hostCapabilities, extraPatchFiles } = resolved
   const profile = check === undefined ? loadAppProfile() : loadCheckProfile()
   reportSkippedBundles('dsh', profile)
   const office = check === undefined ? reconcileOfficeRuntime(profile) : { patchFiles: [] }
@@ -255,7 +264,7 @@ export async function bootEngine(sendMessage = async () => {}, options = {}) {
     profile: check === undefined ? PROFILE : CHECK_PROFILE,
     resolvedProfile: { profile, installAnchor: INSTALL_ANCHOR },
     patchFiles: check === undefined
-      ? [...writeAppPatch(profile), ...reconcileSearchSelector(profile), ...reconcileGoal(profile), ...office.patchFiles]
+      ? [...writeAppPatch(profile), ...reconcileSearchSelector(profile), ...reconcileGoal(profile), ...office.patchFiles, ...extraPatchFiles]
       : [],
     args: ['--no-open', '--port', port],
     ...(pnpm === undefined ? {} : {

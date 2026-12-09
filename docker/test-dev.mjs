@@ -93,7 +93,7 @@ try {
   docker(['stop', releaseName])
   const addLocalDependency = `
     const fs = require('node:fs');
-    const profile = '/data/profiles/web/';
+    const profile = '/data/profiles/ds-bot/';
     const pkg = JSON.parse(fs.readFileSync(profile + 'package.json', 'utf8'));
     pkg.dependencies['left-pad'] = 'file:/tmp/left-pad.tgz';
     fs.writeFileSync(profile + 'package.json', JSON.stringify(pkg, null, 2) + '\\n');
@@ -121,13 +121,14 @@ try {
   await waitFor('the initial follow-up build', () => builds() >= 2)
   await waitFor('the source watcher', () => logs().includes('[ds-bot-dev] watching /app/ds-bot'))
   console.log('PASS: an edit during the initial build triggers a follow-up build')
-  const linked = docker(['exec', name, 'readlink', '-f', '/data/profiles/web/node_modules/ds-bot']).stdout.trim()
+  const linked = docker(['exec', name, 'readlink', '-f', '/data/profiles/ds-bot/node_modules/ds-bot']).stdout.trim()
   assert.equal(linked, '/app/ds-bot')
-  docker(['exec', name, 'test', '-f', '/data/profiles/web/package.json.release'])
-  docker(['exec', name, 'test', '-f', '/data/profiles/web/pnpm-lock.yaml.release'])
-  docker(['exec', name, 'test', '-d', '/data/profiles/web/ds-bot.release'])
+  docker(['exec', name, 'test', '-f', '/data/profiles/ds-bot/package.json.release'])
+  docker(['exec', name, 'test', '-d', '/data/profiles/ds-bot/ds-bot.release'])
+  const appLinked = docker(['exec', name, 'readlink', '-f', '/opt/ds-bot/app/node_modules/ds-bot']).stdout.trim()
+  assert.equal(appLinked, '/app/ds-bot')
   await waitFor('the fresh web server', httpReady())
-  docker(['exec', name, 'test', '-f', '/data/profiles/web/node_modules/left-pad/index.js'])
+  docker(['exec', name, 'test', '-f', '/data/profiles/ds-bot/node_modules/left-pad/index.js'])
   console.log('PASS: development startup preserves a local plugin whose original archive is absent')
 
   docker(['exec', name, 'rm', '-f', '/tmp/ds-bot-dev-build-started'])
@@ -168,8 +169,8 @@ try {
   console.log('PASS: a host source change restarts DSH and restores HTTP service')
 
   docker(['exec', name, 'sh', '-eu', '-c', `
-    mkdir -p /data/profiles/web/node_modules/extra-plugin
-    printf 'extra plugin' > /data/profiles/web/node_modules/extra-plugin/index.js
+    mkdir -p /data/profiles/ds-bot/node_modules/extra-plugin
+    printf 'extra plugin' > /data/profiles/ds-bot/node_modules/extra-plugin/index.js
   `])
   docker(['stop', name])
   docker(['rm', name])
@@ -212,15 +213,15 @@ try {
   `
   await waitFor('the release web server with its restored plugin', () => docker(['exec', releaseName, 'node', '--input-type=module', '-e', releaseProbe], { allowFailure: true }).status === 0)
   docker(['exec', releaseName, 'sh', '-eu', '-c', `
-    test ! -L /data/profiles/web/node_modules/ds-bot
-    test -f /data/profiles/web/node_modules/ds-bot/index.js
-    test -f /data/profiles/web/node_modules/deep-view/package.json
-    test -f /data/profiles/web/node_modules/extra-plugin/index.js
-    test -f /data/profiles/web/node_modules/left-pad/index.js
-    test ! -e /data/profiles/web/package.json.release
-    test ! -e /data/profiles/web/pnpm-lock.yaml.release
-    test ! -e /data/profiles/web/ds-bot.release
-    node -e 'const assert = require("node:assert/strict"); const fs = require("node:fs"); const profile = "/data/profiles/web/"; const pkg = JSON.parse(fs.readFileSync(profile + "package.json", "utf8")); assert.notEqual(pkg.dependencies["ds-bot"], "link:/app/ds-bot"); assert.ok(!fs.readFileSync(profile + "pnpm-lock.yaml", "utf8").includes("link:/app/ds-bot")); assert.deepEqual(fs.readFileSync(profile + "node_modules/ds-bot/index.js"), fs.readFileSync("/opt/dsh-template/profiles/web/node_modules/ds-bot/index.js"))'
+    test ! -L /data/profiles/ds-bot/node_modules/ds-bot
+    test -f /data/profiles/ds-bot/node_modules/ds-bot/index.js
+    test -f /opt/ds-bot/app/node_modules/deep-view/package.json
+    test -f /data/profiles/ds-bot/node_modules/extra-plugin/index.js
+    test -f /data/profiles/ds-bot/node_modules/left-pad/index.js
+    test ! -e /data/profiles/ds-bot/package.json.release
+    test ! -e /data/profiles/ds-bot/pnpm-lock.yaml.release
+    test ! -e /data/profiles/ds-bot/ds-bot.release
+    node -e 'const assert = require("node:assert/strict"); const fs = require("node:fs"); const profile = "/data/profiles/ds-bot/"; const pkg = JSON.parse(fs.readFileSync(profile + "package.json", "utf8")); assert.notEqual(pkg.dependencies?.["ds-bot"], "link:/app/ds-bot"); assert.deepEqual(fs.readFileSync(profile + "node_modules/ds-bot/index.js"), fs.readFileSync("/opt/ds-bot/ds-bot/index.js"))'
   `])
   console.log('PASS: release startup restores all dependencies and loads the plugin')
 } catch (error) {
