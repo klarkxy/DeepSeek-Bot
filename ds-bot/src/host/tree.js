@@ -182,5 +182,43 @@ export function install(rt) {
         return transport.revokeSubtree(body.routeId.trim())
       },
     },
+    'tree-upgrade-direct': {
+      handler: async ({ body }) => {
+        if (!body?.path) throw invalid('tree-upgrade-direct requires target path')
+        return await transport.upgradeToDirect(body.path, { force: body?.force === true })
+      },
+    },
+    'tree-listen-relay': {
+      handler: async ({ body }) => {
+        if (typeof body?.relayUrl !== 'string' || body.relayUrl.trim() === '') {
+          throw invalid('tree-listen-relay requires relayUrl')
+        }
+        const listener = await transport.listenRelayEdge({
+          relayUrl: body.relayUrl.trim(),
+          accessToken: typeof body?.accessToken === 'string' ? body.accessToken : undefined,
+        })
+        return {
+          relayUrl: listener.relayUrl,
+          hostDeviceId: listener.hostDeviceId,
+          hostPublicKey: listener.hostPublicKey,
+          accessToken: listener.accessToken,
+        }
+      },
+    },
+    'tree-connect-relay': {
+      handler: async ({ body }) => {
+        if (typeof body?.relayUrl !== 'string' || !body?.targetMachineId || !body?.targetPublicKey) {
+          throw invalid('tree-connect-relay requires relayUrl, targetMachineId, and targetPublicKey')
+        }
+        const edge = transport.connectRelayEdge({
+          relayUrl: body.relayUrl.trim(),
+          accessToken: typeof body?.accessToken === 'string' ? body.accessToken : undefined,
+          targetMachineId: body.targetMachineId,
+          targetPublicKey: body.targetPublicKey,
+          autoReconnect: body?.autoReconnect !== false,
+        })
+        return await edge.ready
+      },
+    },
   })
 }

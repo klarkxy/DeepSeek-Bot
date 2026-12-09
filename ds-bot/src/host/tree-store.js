@@ -14,10 +14,12 @@ import {
   parseAndVerifyTreeInvite,
   signNodeRevocation,
   signRootCommand,
+  signTreeTunnelOffer,
   unlockRootSigner,
   verifyMemberCertificate,
   verifyNodeRevocation,
   verifyRootCommand,
+  verifyTreeTunnelOffer,
 } from './tree/tree-identity.js'
 const invalid = message => Object.assign(new Error(message), { code: 'bot/invalid' })
 const refused = message => Object.assign(new Error(message), { code: 'bot/refused' })
@@ -73,6 +75,7 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
   let state = null
   let cachedRootSigner = null
   let cachedChallengeSigner = null
+  const seenTunnelOfferIds = new Set()
 
   const ensureLoaded = () => {
     if (state !== null) return state
@@ -313,7 +316,7 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
     return publicStatus()
   }
 
-  function signCommandForTarget({ targetMachineId, endpoint, payload = {}, now = Date.now() }) {
+  function signCommandForTarget({ targetMachineId, endpoint, payload = {}, commandId, now = Date.now() }) {
     const s = ensureLoaded()
     const signer = getRootSigner()
     const seq = s.nextCmdSeq
@@ -324,8 +327,48 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
       seq,
       endpoint,
       payload,
+      commandId,
       timestamp: now,
     })
+  }
+
+  function createTunnelOffer({ targetRouteId, targetMachineId, ttlMs = 15_000, now = Date.now() }) {
+    const s = ensureLoaded()
+    const signer = getRootSigner()
+    return signTreeTunnelOffer(signer, {
+      rootMachineId: s.machineId,
+      targetRouteId,
+      targetMachineId,
+      timestamp: now,
+      expiresAt: now + ttlMs,
+    })
+  }
+
+  function verifyIncomingTunnelOffer(envelope, { now = Date.now() } = {}) {
+    const s = ensureLoaded()
+    if (s.mode !== 'adopted' || !s.adopted || !s.adopted.cert?.routeId) {
+      throw refused('This host is not an adopted tree node')
+    }
+    let verified
+    try {
+      verified = verifyTreeTunnelOffer(envelope, {
+        pinnedRootPublicKey: s.adopted.rootPublicKey,
+        expectedTargetRouteId: s.adopted.cert.routeId,
+        expectedTargetMachineId: s.machineId,
+        now,
+      })
+    } catch (error) {
+      throw refused(error?.message ?? String(error))
+    }
+    if (seenTunnelOfferIds.has(verified.offerId)) {
+      throw refused('Replayed tunnel offer')
+    }
+    seenTunnelOfferIds.add(verified.offerId)
+    if (seenTunnelOfferIds.size > 256) {
+      const oldest = seenTunnelOfferIds.values().next().value
+      if (oldest !== undefined) seenTunnelOfferIds.delete(oldest)
+    }
+    return verified
   }
 
   function createRevocation({ routeId, now = Date.now() }) {
@@ -454,6 +497,8 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
     isRouteRevoked,
     leaveLocal,
     verifyIncomingRootCommand,
+    createTunnelOffer,
+    verifyIncomingTunnelOffer,
     nodeNoiseIdentity,
   }
 }
@@ -502,11 +547,18 @@ export function treeStoreRoutes(rt) {
 export function install(rt) {
   const store = createTreeStore({ home: rt.home })
   rt.treeStore = store
+  const executedCommands = new Map() // commandId -> { at, result }
 
   rt.executeSignedRootCommand = async (envelope, options) => {
     const verified = store.verifyIncomingRootCommand(envelope, options)
+    const cmdId = typeof verified.commandId === 'string' && verified.commandId !== '' ? verified.commandId : null
+    if (cmdId && executedCommands.has(cmdId)) {
+      return executedCommands.get(cmdId).result
+    }
     if (verified.endpoint === 'tree-unbind') {
-      return store.leaveLocal()
+      const out = store.leaveLocal()
+      if (cmdId) executedCommands.set(cmdId, { at: Date.now(), result: out })
+      return out
     }
     const res = await rt.channelCall(verified.endpoint, verified.payload)
     if (!res?.ok) {
@@ -514,7 +566,15 @@ export function install(rt) {
       err.code = res?.error?.code ?? 'bot/refused'
       throw err
     }
-    return scrubSecretPlaintext(verified.endpoint, res.value)
+    const scrubbed = scrubSecretPlaintext(verified.endpoint, res.value)
+    if (cmdId) {
+      executedCommands.set(cmdId, { at: Date.now(), result: scrubbed })
+      if (executedCommands.size > 128) {
+        const oldestKey = executedCommands.keys().next().value
+        if (oldestKey !== undefined) executedCommands.delete(oldestKey)
+      }
+    }
+    return scrubbed
   }
 
   rt.registerChannelRoutes('tree', treeStoreRoutes(rt))

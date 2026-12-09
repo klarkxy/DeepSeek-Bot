@@ -20,6 +20,7 @@ const DOMAIN_CERT = 'DS-BOT-TREE-CERT-V1\n'
 const DOMAIN_CMD = 'DS-BOT-TREE-CMD-V1\n'
 const DOMAIN_REVOKE = 'DS-BOT-TREE-REVOKE-V1\n'
 const DOMAIN_CHALLENGE = 'DS-BOT-TREE-HELLO-V1\n'
+const DOMAIN_TUNNEL = 'DS-BOT-TREE-TUNNEL-V1\n'
 
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
 
@@ -174,6 +175,7 @@ export function unlockRootSigner(vault, wrappingSecret) {
     signCertificate: payload => signDomain(DOMAIN_CERT, payload),
     signCommand: payload => signDomain(DOMAIN_CMD, payload),
     signRevocation: payload => signDomain(DOMAIN_REVOKE, payload),
+    signTunnelOffer: payload => signDomain(DOMAIN_TUNNEL, payload),
   })
 }
 
@@ -331,6 +333,7 @@ export function signRootCommand(signer, {
   seq,
   endpoint,
   payload = {},
+  commandId,
   timestamp = Date.now(),
 }) {
   if (!signer || typeof signer.signCommand !== 'function') {
@@ -353,6 +356,7 @@ export function signRootCommand(signer, {
     timestamp,
     endpoint: endpoint.trim(),
     payload: payload ?? {},
+    ...(typeof commandId === 'string' && commandId.trim() !== '' ? { commandId: commandId.trim() } : {}),
   }
   const signature = signer.signCommand(body)
   return Object.freeze({ ...body, signature })
@@ -440,6 +444,79 @@ export function verifyNodeRevocation(envelope, {
   const ok = edVerify(null, domainMessageBytes(DOMAIN_REVOKE, body), pubKey, Buffer.from(fromBase64Url(signature)))
   if (!ok) {
     throw new Error('Revocation signature verification failed')
+  }
+  return body
+}
+export function signTreeTunnelOffer(signer, {
+  offerId = randomUUID(),
+  rootMachineId,
+  targetRouteId,
+  targetMachineId,
+  timestamp = Date.now(),
+  expiresAt = timestamp + 15_000,
+} = {}) {
+  if (!signer || typeof signer.signTunnelOffer !== 'function') {
+    throw new Error('A live unlocked RootSigner is required to sign tunnel offers')
+  }
+  if (typeof rootMachineId !== 'string' || rootMachineId.trim() === '') {
+    throw new Error('rootMachineId is required for tunnel offer')
+  }
+  if (typeof targetRouteId !== 'string' || targetRouteId.trim() === '') {
+    throw new Error('targetRouteId is required for tunnel offer')
+  }
+  if (typeof targetMachineId !== 'string' || targetMachineId.trim() === '') {
+    throw new Error('targetMachineId is required for tunnel offer')
+  }
+  if (!Number.isFinite(timestamp) || !Number.isFinite(expiresAt) || expiresAt <= timestamp) {
+    throw new Error('Invalid tunnel offer timestamps')
+  }
+  const body = {
+    v: 1,
+    offerId: String(offerId),
+    rootId: signer.rootId,
+    rootMachineId: rootMachineId.trim(),
+    targetRouteId: targetRouteId.trim(),
+    targetMachineId: targetMachineId.trim(),
+    timestamp,
+    expiresAt,
+  }
+  const signature = signer.signTunnelOffer(body)
+  return Object.freeze({ ...body, signature })
+}
+
+export function verifyTreeTunnelOffer(envelope, {
+  pinnedRootPublicKey,
+  expectedTargetRouteId,
+  expectedTargetMachineId,
+  now = Date.now(),
+  maxSkewMs = 5 * 60_000,
+} = {}) {
+  if (!envelope || envelope.v !== 1 || typeof envelope.signature !== 'string' || typeof envelope.offerId !== 'string' || envelope.offerId === '') {
+    throw new Error('Malformed tunnel offer envelope')
+  }
+  if (typeof pinnedRootPublicKey !== 'string' || pinnedRootPublicKey.trim() === '') {
+    throw new Error('Missing pinned root public key for tunnel offer verification')
+  }
+  if (deviceIdFor(pinnedRootPublicKey) !== envelope.rootId) {
+    throw new Error('Tunnel offer rootId does not match pinned root')
+  }
+  if (expectedTargetRouteId && envelope.targetRouteId !== expectedTargetRouteId) {
+    throw new Error('Tunnel offer targetRouteId mismatch')
+  }
+  if (expectedTargetMachineId && envelope.targetMachineId !== expectedTargetMachineId) {
+    throw new Error('Tunnel offer targetMachineId mismatch')
+  }
+  if (!Number.isFinite(envelope.timestamp) || !Number.isFinite(envelope.expiresAt)) {
+    throw new Error('Invalid tunnel offer timestamps')
+  }
+  if (now > envelope.expiresAt || Math.abs(now - envelope.timestamp) > maxSkewMs) {
+    throw new Error('Tunnel offer has expired or is outside clock skew window')
+  }
+  const { signature, ...body } = envelope
+  const pubKey = publicKeyFromRawBase64Url(pinnedRootPublicKey)
+  const ok = edVerify(null, domainMessageBytes(DOMAIN_TUNNEL, body), pubKey, Buffer.from(fromBase64Url(signature)))
+  if (!ok) {
+    throw new Error('Tunnel offer Ed25519 signature verification failed')
   }
   return body
 }

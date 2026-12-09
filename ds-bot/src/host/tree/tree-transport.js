@@ -23,6 +23,18 @@ import {
   utf8ByteLength,
 } from '../../../link.js'
 import {
+  DEFAULT_DIRECT_COOLDOWN_MS,
+  DEFAULT_DIRECT_PROBE_TIMEOUT_MS,
+  DEFAULT_DIRECT_TICKET_TTL_MS,
+  DirectWsInnerTransport,
+  TREE_DIRECT_WS_PATH,
+  attachDirectResponderSocket,
+  createDirectTicketBook,
+  createRelayEdgeListener,
+  dialRelayEdgeSocket,
+  discoverDirectCandidates,
+} from './tree-direct-upgrade.js'
+import {
   verifyMemberCertificate,
   verifyNodeChallengeSignature,
 } from './tree-identity.js'
@@ -330,10 +342,17 @@ export function createTreeNodeTransport({
   onRootRpc, // async (method, params) => result (executed on target node)
   onFrameObserved, // optional hook for tests/diagnostics
   onTopologyChanged,
-  onTunnelSignal, // optional PR 7 hook: (frame, replyFn) => void
+  onTunnelSignal,
   heartbeatIntervalMs = TREE_HEARTBEAT_INTERVAL_MS,
   heartbeatMaxMisses = TREE_HEARTBEAT_MAX_MISSES,
   reconnectDelayMs = 1_000,
+  directUpgrade = true,
+  directProbeTimeoutMs = DEFAULT_DIRECT_PROBE_TIMEOUT_MS,
+  directTicketTtlMs = DEFAULT_DIRECT_TICKET_TTL_MS,
+  directCooldownMs = DEFAULT_DIRECT_COOLDOWN_MS,
+  extraDirectCandidates = [],
+  includeNetworkInterfaces = true,
+  nowFn = Date.now,
 } = {}) {
   let httpServer = null
   let wsServer = null
@@ -349,8 +368,18 @@ export function createTreeNodeTransport({
   const childRegistrations = new Map()
   // Active outbound dialers (so 1008 disables reconnect and stop() cleans timers)
   const dialers = new Set()
-  // Root-only: active E2E SecureTransport + RpcClient tunnels keyed by pathKey (`root/r_mid/r_leaf`)
+  // Root-only: active E2E SecureTransport + RpcClient relay tunnels keyed by pathKey (`root/r_mid/r_leaf`)
   const rootClients = new Map()
+  // Root-only: upgraded direct E2E SecureTransport + RpcClient tunnels keyed by pathKey
+  const directClients = new Map()
+  const directCooldownUntil = new Map()
+  const inFlightUpgrades = new Map()
+  const pendingTunnelOffers = new Map() // offerId -> { resolve, reject, timer }
+  // Target-node: single-use ticket book & active direct responder sessions
+  const ticketBook = createDirectTicketBook({ ttlMs: directTicketTtlMs, nowFn })
+  const directResponders = new Set()
+  const relayListeners = new Set()
+  let configuredDirectCandidates = Array.isArray(extraDirectCandidates) ? [...extraDirectCandidates] : extraDirectCandidates
 
   const identity = () => treeStore.nodeNoiseIdentity()
   const status = () => treeStore.publicStatus()
@@ -607,31 +636,14 @@ export function createTreeNodeTransport({
         void routeFrame(frame)
         return
       }
-      if ((frame.type === 'tunnel/offer' || frame.type === 'tunnel/answer')) {
+      if (frame.type === 'tunnel/offer' || frame.type === 'tunnel/answer') {
         const myId = myRouteId()
         const dest = Array.isArray(frame.path) ? frame.path[frame.path.length - 1] : null
         if (dest && dest !== myId) {
-          void routeFrame({ ...frame, type: 'tunnel/offer' === frame.type ? 'tunnel/offer' : 'tunnel/answer' })
-          // Forward tunnel signaling along path!
-          const myIdx = frame.path.indexOf(myId)
-          if (myIdx >= 0 && myIdx + 1 < frame.path.length) {
-            const nextHop = frame.path[myIdx + 1]
-            const c = childEdges.get(nextHop)
-            if (c) sendJson(c.ws, frame)
-            else if (parentEdge && parentEdge.peerRouteId === nextHop) sendJson(parentEdge.ws, frame)
-          } else if (dest === 'root' && parentEdge) {
-            sendJson(parentEdge.ws, frame)
-          }
+          forwardSignalAlongPath(frame)
           return
         }
-        onTunnelSignal?.(frame, replyFrame => {
-          const revDest = Array.isArray(replyFrame.path) ? replyFrame.path[replyFrame.path.length - 1] : null
-          if (revDest === 'root' && parentEdge) sendJson(parentEdge.ws, replyFrame)
-          else {
-            const hop = findNextChildHop(revDest)
-            if (hop && childEdges.has(hop)) sendJson(childEdges.get(hop).ws, replyFrame)
-          }
-        })
+        handleLocalTunnelSignal(frame)
         return
       }
       if (frame.type === 'node/revoke' && role === 'parent') {
@@ -644,6 +656,132 @@ export function createTreeNodeTransport({
     } else {
       pushRegisterUpstream()
     }
+  }
+
+  function forwardSignalAlongPath(frame) {
+    const myId = myRouteId()
+    if (!myId || !Array.isArray(frame.path) || frame.path.length === 0) return false
+    const dest = frame.path[frame.path.length - 1]
+    const myIdx = frame.path.indexOf(myId)
+    if (myIdx >= 0 && myIdx + 1 < frame.path.length) {
+      const nextHop = frame.path[myIdx + 1]
+      const c = childEdges.get(nextHop)
+      if (c && c.ws.readyState === WebSocket.OPEN) return sendJson(c.ws, frame)
+      if (parentEdge && parentEdge.peerRouteId === nextHop && parentEdge.ws.readyState === WebSocket.OPEN) {
+        return sendJson(parentEdge.ws, frame)
+      }
+    }
+    if (dest === 'root' && parentEdge && parentEdge.ws.readyState === WebSocket.OPEN) {
+      return sendJson(parentEdge.ws, frame)
+    }
+    const hop = findNextChildHop(dest)
+    if (hop && childEdges.has(hop)) {
+      return sendJson(childEdges.get(hop).ws, frame)
+    }
+    return false
+  }
+
+  function resolveLocalDirectCandidates() {
+    const extra = typeof configuredDirectCandidates === 'function'
+      ? configuredDirectCandidates()
+      : configuredDirectCandidates
+    return discoverDirectCandidates({
+      listenHost,
+      listenPort,
+      extraCandidates: Array.isArray(extra) ? extra : [],
+      includeNetworkInterfaces,
+    })
+  }
+
+  function handleLocalTunnelSignal(frame) {
+    onTunnelSignal?.(frame, replyFrame => forwardSignalAlongPath(replyFrame))
+    const st = status()
+    const id = identity()
+
+    if (frame.type === 'tunnel/offer') {
+      if (st.mode !== 'adopted' || !id.rootNoisePublicKey) return
+      let verifiedOffer
+      try {
+        verifiedOffer = treeStore.verifyIncomingTunnelOffer(frame.offer, { now: nowFn() })
+      } catch {
+        return
+      }
+      const candidates = resolveLocalDirectCandidates()
+      let ticket = ''
+      let expiresAt = 0
+      if (candidates.length > 0) {
+        const issued = ticketBook.issue({
+          offerId: verifiedOffer.offerId,
+          rootMachineId: verifiedOffer.rootMachineId,
+        })
+        ticket = issued.ticket
+        expiresAt = issued.expiresAt
+      }
+      const sealedAnswer = encryptSubtreeSummaryForRoot(id.rootNoisePublicKey, {
+        offerId: verifiedOffer.offerId,
+        candidates,
+        ticket,
+        expiresAt,
+      })
+      const myPath = Array.isArray(frame.path) && frame.path.length > 0 ? [...frame.path] : [id.routeId]
+      const reversePath = [...myPath].reverse()
+      forwardSignalAlongPath({
+        type: 'tunnel/answer',
+        path: reversePath,
+        fromPath: myPath,
+        offerId: verifiedOffer.offerId,
+        sealedAnswer,
+      })
+      return
+    }
+
+    if (frame.type === 'tunnel/answer') {
+      if (st.mode !== 'root' || typeof frame.offerId !== 'string') return
+      const waiter = pendingTunnelOffers.get(frame.offerId)
+      if (!waiter) return
+      pendingTunnelOffers.delete(frame.offerId)
+      clearTimeout(waiter.timer)
+      try {
+        const decrypted = decryptSubtreeSummaryOnRoot(id.privateKey, id.publicKey, frame.sealedAnswer)
+        if (!decrypted || decrypted.offerId !== frame.offerId) {
+          waiter.reject(new Error('Mismatched tunnel/answer offerId'))
+          return
+        }
+        waiter.resolve(decrypted)
+      } catch (err) {
+        waiter.reject(err)
+      }
+    }
+  }
+
+  function handleIncomingDirectSocket(ws, rawTicket) {
+    const redeemed = ticketBook.redeem(rawTicket)
+    if (!redeemed) {
+      try { ws.close(TREE_REJECT_CLOSE_CODE, 'Invalid or expired direct ticket') } catch {}
+      return
+    }
+    const id = identity()
+    const st = status()
+    if (st.mode !== 'adopted' || !id.rootNoisePublicKey) {
+      try { ws.close(TREE_REJECT_CLOSE_CODE, 'Node is not adopted by a root') } catch {}
+      return
+    }
+    const session = attachDirectResponderSocket(ws, {
+      localIdentity: {
+        deviceId: id.machineId,
+        publicKey: id.publicKey,
+        privateKey: id.privateKey,
+        hostName: st.hostName,
+      },
+      expectedRootNoisePublicKey: id.rootNoisePublicKey,
+      expectedRootDeviceId: deviceIdForNoise(id.rootNoisePublicKey),
+      onRpc: async (method, params) => {
+        if (typeof onRootRpc === 'function') return await onRootRpc(method, params)
+        throw new Error(`Unsupported tree RPC method "${String(method)}"`)
+      },
+    })
+    directResponders.add(session)
+    ws.on('close', () => directResponders.delete(session))
   }
 
   function handleInboundRevocation(frame) {
@@ -814,14 +952,27 @@ export function createTreeNodeTransport({
     })
     wsServer = new WebSocketServer({ noServer: true, maxPayload: TREE_MAX_FRAME_BYTES })
     httpServer.on('upgrade', (req, socket, head) => {
-      const pathname = new URL(req.url || '/', 'http://127.0.0.1').pathname
-      if (pathname !== TREE_WS_PATH) {
+      let parsedUrl
+      try {
+        parsedUrl = new URL(req.url || '/', 'http://127.0.0.1')
+      } catch {
         socket.destroy()
         return
       }
-      wsServer.handleUpgrade(req, socket, head, (ws) => {
-        handleIncomingSocket(ws)
-      })
+      if (parsedUrl.pathname === TREE_WS_PATH) {
+        wsServer.handleUpgrade(req, socket, head, (ws) => {
+          handleIncomingSocket(ws)
+        })
+        return
+      }
+      if (parsedUrl.pathname === TREE_DIRECT_WS_PATH) {
+        const ticket = parsedUrl.searchParams.get('ticket') ?? ''
+        wsServer.handleUpgrade(req, socket, head, (ws) => {
+          handleIncomingDirectSocket(ws, ticket)
+        })
+        return
+      }
+      socket.destroy()
     })
     await new Promise((resolveListen, rejectListen) => {
       httpServer.once('error', rejectListen)
@@ -1002,12 +1153,15 @@ export function createTreeNodeTransport({
             summary = null
           }
         }
+        const pathKey = currentPath.join('/')
+        const activeDirect = directClients.get(pathKey)
+        const hasLiveDirect = Boolean(activeDirect && activeDirect.inner.isOpen())
         hosts.push({
           routeId: item.routeId,
           path: currentPath,
-          pathKey: currentPath.join('/'),
-          online: Boolean(item.online),
-          transport: 'relay',
+          pathKey,
+          online: Boolean(item.online) || hasLiveDirect,
+          transport: hasLiveDirect ? 'direct' : 'relay',
           ...(summary
             ? {
                 machineId: summary.machineId,
@@ -1091,24 +1245,194 @@ export function createTreeNodeTransport({
     return rpcClient
   }
 
-  async function callRemoteAsRoot(targetPath, endpoint, payload = {}) {
-    const normalizedPath = Array.isArray(targetPath)
-      ? targetPath
+  function normalizeRootPath(targetPath) {
+    const arr = Array.isArray(targetPath)
+      ? [...targetPath]
       : String(targetPath).split('/').filter(Boolean)
-    if (normalizedPath[0] !== 'root') normalizedPath.unshift('root')
+    if (arr[0] !== 'root') arr.unshift('root')
+    return arr
+  }
+
+  function teardownDirectClient(pathKey, { enterCooldown = true } = {}) {
+    const existing = directClients.get(pathKey)
+    if (!existing) return
+    directClients.delete(pathKey)
+    if (enterCooldown) {
+      directCooldownUntil.set(pathKey, nowFn() + directCooldownMs)
+    }
+    void existing.rpcClient.close().catch(() => {})
+    onTopologyChanged?.()
+  }
+
+  async function upgradeToDirect(targetPath, { force = false } = {}) {
+    const st = status()
+    const id = identity()
+    if (st.mode !== 'root') throw new Error('Only the root host can initiate direct tunnel upgrades')
+    const normalizedPath = normalizeRootPath(targetPath)
+    const pathKey = normalizedPath.join('/')
+
+    const existingDirect = directClients.get(pathKey)
+    if (existingDirect && existingDirect.inner.isOpen()) {
+      return { upgraded: true, transport: 'direct', candidateUrl: existingDirect.candidateUrl }
+    }
+    if (inFlightUpgrades.has(pathKey)) {
+      return await inFlightUpgrades.get(pathKey)
+    }
+
+    const now = nowFn()
+    const cooldownUntil = directCooldownUntil.get(pathKey) ?? 0
+    if (!force && now < cooldownUntil) {
+      return { upgraded: false, transport: 'relay', reason: 'cooldown', cooldownUntil }
+    }
+
+    const runUpgrade = (async () => {
+      const topo = decryptRootTopology()
+      const targetInfo = topo.hosts.find(h => h.pathKey === pathKey)
+      if (!targetInfo || !targetInfo.online || !targetInfo.machineId || !targetInfo.machinePublicKey) {
+        return { upgraded: false, transport: 'relay', reason: 'offline' }
+      }
+
+      const offer = treeStore.createTunnelOffer({
+        targetRouteId: targetInfo.routeId,
+        targetMachineId: targetInfo.machineId,
+        ttlMs: directTicketTtlMs,
+        now: nowFn(),
+      })
+
+      let answer
+      try {
+        answer = await new Promise((resolveAnswer, rejectAnswer) => {
+          const timer = setTimeout(() => {
+            pendingTunnelOffers.delete(offer.offerId)
+            rejectAnswer(new Error('Timed out waiting for tunnel/answer'))
+          }, directProbeTimeoutMs)
+          timer.unref?.()
+          pendingTunnelOffers.set(offer.offerId, { resolve: resolveAnswer, reject: rejectAnswer, timer })
+          const sent = forwardSignalAlongPath({
+            type: 'tunnel/offer',
+            path: normalizedPath,
+            fromPath: ['root'],
+            offer,
+          })
+          if (!sent) {
+            clearTimeout(timer)
+            pendingTunnelOffers.delete(offer.offerId)
+            rejectAnswer(new Error('Unable to send tunnel/offer along relay path'))
+          }
+        })
+      } catch (err) {
+        const until = nowFn() + directCooldownMs
+        directCooldownUntil.set(pathKey, until)
+        return { upgraded: false, transport: 'relay', reason: err?.message ?? 'offer_timeout', cooldownUntil: until }
+      }
+
+      const candidates = Array.isArray(answer?.candidates) ? answer.candidates : []
+      const ticket = typeof answer?.ticket === 'string' ? answer.ticket : ''
+      if (candidates.length === 0 || ticket === '') {
+        const until = nowFn() + directCooldownMs
+        directCooldownUntil.set(pathKey, until)
+        return { upgraded: false, transport: 'relay', reason: 'no_candidates', cooldownUntil: until }
+      }
+
+      let lastErr = null
+      for (const candidateUrl of candidates) {
+        const inner = new DirectWsInnerTransport({
+          candidateUrl,
+          ticket,
+          localDeviceId: id.machineId,
+          remoteDeviceId: targetInfo.machineId,
+          connectTimeoutMs: directProbeTimeoutMs,
+        })
+        const secure = new SecureTransport(
+          inner,
+          { deviceId: id.machineId, publicKey: id.publicKey, privateKey: id.privateKey },
+          { deviceId: targetInfo.machineId, identityKey: targetInfo.machinePublicKey },
+          { hello: { name: st.hostName }, handshakeTimeoutMs: directProbeTimeoutMs },
+        )
+        const rpcClient = new RpcClient(secure, 15_000)
+        try {
+          await rpcClient.connect()
+          const directEntry = { inner, secure, rpcClient, candidateUrl, targetInfo }
+          directClients.set(pathKey, directEntry)
+          directCooldownUntil.delete(pathKey)
+          rpcClient.onClose(() => {
+            if (directClients.get(pathKey) === directEntry && !stopped) {
+              teardownDirectClient(pathKey, { enterCooldown: true })
+            }
+          })
+          onTopologyChanged?.()
+          return { upgraded: true, transport: 'direct', candidateUrl }
+        } catch (err) {
+          lastErr = err
+          await rpcClient.close().catch(() => {})
+        }
+      }
+
+      const until = nowFn() + directCooldownMs
+      directCooldownUntil.set(pathKey, until)
+      return {
+        upgraded: false,
+        transport: 'relay',
+        reason: lastErr?.message ?? 'direct_probe_failed',
+        cooldownUntil: until,
+      }
+    })()
+
+    inFlightUpgrades.set(pathKey, runUpgrade)
+    try {
+      return await runUpgrade
+    } finally {
+      if (inFlightUpgrades.get(pathKey) === runUpgrade) inFlightUpgrades.delete(pathKey)
+    }
+  }
+
+  function isTransportDropError(error) {
+    if (!error) return false
+    if (error.name === 'RpcClientError') return true
+    return error.code === 'TRANSPORT_CLOSED'
+      || error.code === 'CLIENT_CLOSED'
+      || error.code === 'RPC_TIMEOUT'
+  }
+
+  async function callRemoteAsRoot(targetPath, endpoint, payload = {}) {
+    const normalizedPath = normalizeRootPath(targetPath)
     const pathKey = normalizedPath.join('/')
     const topo = decryptRootTopology()
     const targetInfo = topo.hosts.find(h => h.pathKey === pathKey)
     if (!targetInfo || !targetInfo.machineId) {
       throw new Error(`Target host "${pathKey}" is not online`)
     }
-    const client = await openRootRpcClient(normalizedPath)
-    const envelope = treeStore.signCommandForTarget({
+
+    const commandId = randomUUID()
+    const activeDirect = directClients.get(pathKey)
+    if (activeDirect && activeDirect.inner.isOpen()) {
+      const directEnvelope = treeStore.signCommandForTarget({
+        targetMachineId: targetInfo.machineId,
+        endpoint,
+        payload,
+        commandId,
+        now: nowFn(),
+      })
+      try {
+        return await activeDirect.rpcClient.rpc('tree.command', { envelope: directEnvelope })
+      } catch (error) {
+        if (!isTransportDropError(error)) throw error
+        teardownDirectClient(pathKey, { enterCooldown: true })
+      }
+    } else if (directUpgrade && nowFn() >= (directCooldownUntil.get(pathKey) ?? 0) && !inFlightUpgrades.has(pathKey)) {
+      // Zero-blocking background upgrade: current RPC proceeds over relay immediately (0 ms delay).
+      void upgradeToDirect(normalizedPath).catch(() => {})
+    }
+
+    const relayClient = await openRootRpcClient(normalizedPath)
+    const relayEnvelope = treeStore.signCommandForTarget({
       targetMachineId: targetInfo.machineId,
       endpoint,
       payload,
+      commandId,
+      now: nowFn(),
     })
-    return await client.rpc('tree.command', { envelope })
+    return await relayClient.rpc('tree.command', { envelope: relayEnvelope })
   }
 
   function revokeSubtree(routeId) {
@@ -1132,17 +1456,216 @@ export function createTreeNodeTransport({
         void entry.rpcClient.close().catch(() => {})
       }
     }
+    for (const [pathKey, entry] of [...directClients.entries()]) {
+      if (pathKey.split('/').includes(routeId)) {
+        directClients.delete(pathKey)
+        directCooldownUntil.delete(pathKey)
+        void entry.rpcClient.close().catch(() => {})
+      }
+    }
     onTopologyChanged?.()
     return revocation
   }
 
   function sendTunnelFrame(frame) {
-    const dest = Array.isArray(frame.path) ? frame.path[frame.path.length - 1] : null
-    if (!dest) return false
-    if (dest === 'root' && parentEdge) return sendJson(parentEdge.ws, frame)
-    const hop = findNextChildHop(dest)
-    if (hop && childEdges.has(hop)) return sendJson(childEdges.get(hop).ws, frame)
-    return false
+    return forwardSignalAlongPath(frame)
+  }
+
+  async function listenRelayEdge({ relayUrl, accessToken, allowedPeerMachineIds, timeoutMs = 10_000 } = {}) {
+    const id = identity()
+    const st = status()
+    const listener = await createRelayEdgeListener({
+      relayUrl,
+      ...(accessToken ? { accessToken } : {}),
+      identity: {
+        deviceId: id.machineId,
+        publicKey: id.publicKey,
+        privateKey: id.privateKey,
+        hostName: st.hostName,
+      },
+      allowedPeerMachineIds,
+      timeoutMs,
+      onIncomingSocket: ws => handleIncomingSocket(ws),
+    })
+    relayListeners.add(listener)
+    return {
+      relayUrl: listener.relayUrl,
+      hostDeviceId: listener.hostDeviceId,
+      hostPublicKey: listener.hostPublicKey,
+      accessToken: listener.accessToken,
+      close: async () => {
+        relayListeners.delete(listener)
+        await listener.close()
+      },
+    }
+  }
+
+  function connectRelayEdge({
+    relayUrl,
+    accessToken,
+    targetMachineId,
+    targetPublicKey,
+    protocolVersion = TREE_PROTOCOL_VERSION,
+    autoReconnect = true,
+  } = {}) {
+    let permanentlyRejected = false
+    let closedByCaller = false
+    let reconnectTimer = null
+    let currentWs = null
+
+    let readyResolve
+    let readyReject
+    let initialSettled = false
+    const readyPromise = new Promise((res, rej) => {
+      readyResolve = res
+      readyReject = rej
+    })
+
+    const dial = async () => {
+      if (stopped || closedByCaller || permanentlyRejected) return
+      const id = identity()
+      const st = status()
+      let ws
+      try {
+        ws = await dialRelayEdgeSocket({
+          relayUrl,
+          ...(accessToken ? { accessToken } : {}),
+          identity: {
+            deviceId: id.machineId,
+            publicKey: id.publicKey,
+            privateKey: id.privateKey,
+            hostName: st.hostName,
+          },
+          targetMachineId,
+          targetPublicKey,
+        })
+      } catch (err) {
+        if (!autoReconnect && !initialSettled) {
+          initialSettled = true
+          readyReject(err)
+          return
+        }
+        if (!stopped && !closedByCaller && !permanentlyRejected && autoReconnect) {
+          reconnectTimer = setTimeout(() => { void dial() }, reconnectDelayMs)
+          reconnectTimer.unref?.()
+        }
+        return
+      }
+      if (stopped || closedByCaller || permanentlyRejected) {
+        ws.close(1000, 'Closed')
+        return
+      }
+      currentWs = ws
+      const dialerNonce = toBase64Url(new Uint8Array(randomBytes(24)))
+      let authenticated = false
+
+      const onMsg = (raw) => {
+        let frame
+        try {
+          frame = decodeTreeFrame(raw)
+        } catch {
+          ws.close(TREE_REJECT_CLOSE_CODE, 'Malformed frame')
+          return
+        }
+        if (frame.type === 'node/challenge') {
+          if (frame.protocolVersion !== TREE_PROTOCOL_VERSION) {
+            permanentlyRejected = true
+            ws.close(TREE_REJECT_CLOSE_CODE, 'Version mismatch')
+            return
+          }
+          const sig = id.challengeSigner.signChallenge({
+            protocolVersion: TREE_PROTOCOL_VERSION,
+            nonce: frame.nonce,
+            machineId: id.machineId,
+            routeId: id.routeId,
+          })
+          sendJson(ws, { type: 'node/auth', signature: sig })
+          return
+        }
+        if (frame.type === 'node/welcome') {
+          try {
+            const { logicalRole, peerRouteId } = verifyPeerDescriptor(
+              frame.listener,
+              dialerNonce,
+              frame.signature,
+            )
+            authenticated = true
+            ws.off('message', onMsg)
+            attachAuthenticatedEdge(ws, logicalRole, peerRouteId)
+            if (!initialSettled) {
+              initialSettled = true
+              readyResolve({ logicalRole, peerRouteId })
+            }
+          } catch (err) {
+            permanentlyRejected = true
+            ws.close(TREE_REJECT_CLOSE_CODE, 'Mutual auth failed')
+            if (!initialSettled) {
+              initialSettled = true
+              readyReject(err)
+            }
+          }
+        }
+      }
+
+      ws.on('message', onMsg)
+      ws.on('close', (code, reasonBuf) => {
+        const reason = reasonBuf ? reasonBuf.toString() : ''
+        if (code === TREE_REJECT_CLOSE_CODE) {
+          permanentlyRejected = true
+          if (!initialSettled) {
+            initialSettled = true
+            readyReject(Object.assign(new Error(`Tree peer rejected connection (1008): ${reason}`), { code: 1008 }))
+          }
+          return
+        }
+        if (!authenticated && !initialSettled && !autoReconnect) {
+          initialSettled = true
+          readyReject(new Error(`Tree relay edge closed (${code}): ${reason}`))
+          return
+        }
+        if (!stopped && !closedByCaller && !permanentlyRejected && autoReconnect) {
+          reconnectTimer = setTimeout(() => { void dial() }, reconnectDelayMs)
+          reconnectTimer.unref?.()
+        }
+      })
+
+      sendJson(ws, {
+        type: 'node/hello',
+        protocolVersion,
+        dialerNonce,
+        dialer: buildAuthDescriptor(),
+      })
+    }
+
+    const handle = {
+      ready: readyPromise,
+      isRejected: () => permanentlyRejected,
+      close() {
+        closedByCaller = true
+        if (reconnectTimer) clearTimeout(reconnectTimer)
+        try { currentWs?.close(1000, 'Closed') } catch {}
+        dialers.delete(handle)
+      },
+    }
+    dialers.add(handle)
+    void dial()
+    return handle
+  }
+
+  function setExtraDirectCandidates(candidates) {
+    configuredDirectCandidates = Array.isArray(candidates) ? [...candidates] : candidates
+  }
+
+  function directConnectionState(targetPath) {
+    const pathKey = normalizeRootPath(targetPath).join('/')
+    const active = directClients.get(pathKey)
+    return {
+      pathKey,
+      transport: active && active.inner.isOpen() ? 'direct' : 'relay',
+      candidateUrl: active?.candidateUrl ?? null,
+      cooldownUntil: directCooldownUntil.get(pathKey) ?? 0,
+      upgrading: inFlightUpgrades.has(pathKey),
+    }
   }
 
   function inspectInternalMemoryForAudit() {
@@ -1155,7 +1678,26 @@ export function createTreeNodeTransport({
 
   async function stop() {
     stopped = true
+    ticketBook.clear()
+    for (const waiter of pendingTunnelOffers.values()) {
+      clearTimeout(waiter.timer)
+      waiter.reject(new Error('Transport stopped'))
+    }
+    pendingTunnelOffers.clear()
     for (const d of [...dialers]) d.close()
+    for (const entry of [...directClients.values()]) {
+      await entry.rpcClient.close().catch(() => {})
+    }
+    directClients.clear()
+    directCooldownUntil.clear()
+    for (const sess of [...directResponders]) {
+      sess.close()
+    }
+    directResponders.clear()
+    for (const rl of [...relayListeners]) {
+      await rl.close().catch(() => {})
+    }
+    relayListeners.clear()
     for (const entry of [...rootClients.values()]) {
       await entry.rpcClient.close().catch(() => {})
     }
@@ -1177,12 +1719,22 @@ export function createTreeNodeTransport({
   return {
     listen,
     connectEdge,
+    listenRelayEdge,
+    connectRelayEdge,
     decryptRootTopology,
     openRootRpcClient,
     callRemoteAsRoot,
+    upgradeToDirect,
+    setExtraDirectCandidates,
+    directConnectionState,
     revokeSubtree,
     pushRegisterUpstream,
-    broadcastEventToRoot: event => responder.broadcastEvent(event),
+    broadcastEventToRoot: async (event) => {
+      await responder.broadcastEvent(event)
+      for (const sess of directResponders) {
+        await sess.broadcastEvent(event).catch(() => {})
+      }
+    },
     sendTunnelFrame,
     inspectInternalMemoryForAudit,
     stop,
