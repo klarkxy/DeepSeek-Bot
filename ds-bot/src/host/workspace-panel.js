@@ -1722,6 +1722,8 @@ export function install(rt) {
       if (!isDirectory && !info.isFile()) throw invalid('Path is neither a file nor a folder')
       if (typeof rt.openWorkspacePath === 'function') {
         await rt.openWorkspacePath({ target, root: targetRoot, action, isDirectory })
+      } else if (rt.hostCapabilities?.kind === 'serve') {
+        throw refused('Opening files in a local desktop application is not available on a headless or remote serve host.')
       } else {
         await openOsPath(target, action, isDirectory)
       }

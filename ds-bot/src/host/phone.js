@@ -56,28 +56,42 @@ import { computerOnlyError, unclassifiedRemoteError } from '../shared/remote-end
 const FILE = 'phone.json'
 const PHONE_MODES = new Set(['official', 'custom-relay', 'tailscale', 'ssh', 'direct'])
 
+function parseStrictPort(portText) {
+  const trimmed = String(portText ?? '').trim()
+  if (!/^\d+$/.test(trimmed)) throw new Error('Invalid link listen port')
+  const port = Number(trimmed)
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error('Invalid link listen port')
+  }
+  return port
+}
+
 export function parseLinkListenAddress(raw, fallbackPort = DEFAULT_DIRECT_PORT) {
   if (typeof raw !== 'string' || raw.trim() === '') return null
   const text = raw.trim()
   if (text.startsWith('[')) {
     const close = text.indexOf(']')
     if (close <= 1) throw new Error('Invalid IPv6 link listen address')
-    const host = text.slice(1, close)
+    const host = text.slice(1, close).trim()
+    if (host === '' || /\s/.test(host)) throw new Error('Invalid IPv6 link listen address')
     const rest = text.slice(close + 1)
     if (rest === '') return { host, port: fallbackPort }
     if (!rest.startsWith(':')) throw new Error('Invalid link listen port')
-    const port = normalizePort(rest.slice(1), fallbackPort, { min: 0, max: 65535, allowZero: true })
-    return { host, port }
+    return { host, port: parseStrictPort(rest.slice(1)) }
   }
   const lastColon = text.lastIndexOf(':')
   const firstColon = text.indexOf(':')
-  if (lastColon > 0 && lastColon === firstColon) {
-    const host = text.slice(0, lastColon).trim() || '127.0.0.1'
-    const port = normalizePort(text.slice(lastColon + 1), fallbackPort, { min: 0, max: 65535, allowZero: true })
-    return { host, port }
+  if (lastColon >= 0 && lastColon === firstColon) {
+    const rawHost = text.slice(0, lastColon).trim()
+    if (/\s/.test(rawHost)) throw new Error('Invalid link listen host')
+    const host = rawHost || '127.0.0.1'
+    return { host, port: parseStrictPort(text.slice(lastColon + 1)) }
   }
   if (/^\d+$/.test(text)) {
-    return { host: '127.0.0.1', port: normalizePort(text, fallbackPort, { min: 0, max: 65535, allowZero: true }) }
+    return { host: '127.0.0.1', port: parseStrictPort(text) }
+  }
+  if (/\s/.test(text) || text.includes('[') || text.includes(']')) {
+    throw new Error('Invalid link listen host')
   }
   return { host: text, port: fallbackPort }
 }
@@ -300,7 +314,7 @@ export function remoteState(state, { browser = false } = {}) {
     if (changed) {
       next = { ...next, work: { ...next.work, approvals } }
     }
-  }
+    }
   return next
 }
 
@@ -584,23 +598,35 @@ export function install(rt, {
     writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 })
     renameSync(temp, path)
   }
+  let disposed = false
   const defaultDirectOn = () => rt.hostCapabilities?.directLinkDefault === true
   const isLinkEnabled = () => (typeof data.on === 'boolean' ? data.on : defaultDirectOn())
   const directConfig = () => {
     const rawListen = rt.config?.linkListen ?? process.env.DS_BOT_LINK_LISTEN
     let envParsed = null
+    let listenError = null
     if (typeof rawListen === 'string' && rawListen.trim() !== '') {
-      try { envParsed = parseLinkListenAddress(rawListen, DEFAULT_DIRECT_PORT) } catch { envParsed = null }
+      try {
+        envParsed = parseLinkListenAddress(rawListen, DEFAULT_DIRECT_PORT)
+      } catch (err) {
+        listenError = err?.message ?? String(err)
+      }
     }
     const cfg = data.direct && typeof data.direct === 'object' ? data.direct : {}
-    const host = typeof cfg.host === 'string' && cfg.host.trim() !== ''
-      ? cfg.host.trim()
-      : (envParsed?.host ?? '127.0.0.1')
-    const port = Number.isInteger(cfg.port) && cfg.port >= 0 && cfg.port <= 65535
-      ? cfg.port
-      : (envParsed?.port ?? 0)
-    const publicUrl = typeof cfg.publicUrl === 'string' ? cfg.publicUrl : ''
-    return { host, port, publicUrl }
+    const hasCfgHost = typeof cfg.host === 'string' && cfg.host.trim() !== ''
+    const hasCfgPort = Number.isInteger(cfg.port) && cfg.port >= 0 && cfg.port <= 65535
+    const host = hasCfgHost ? cfg.host.trim() : (envParsed?.host ?? '127.0.0.1')
+    const port = hasCfgPort ? cfg.port : (envParsed?.port ?? 0)
+    let publicUrl = ''
+    if (typeof cfg.publicUrl === 'string' && cfg.publicUrl.trim() !== '') {
+      try { publicUrl = normalizeWsServerUrl(cfg.publicUrl) } catch { publicUrl = '' }
+    }
+    return {
+      host,
+      port,
+      publicUrl,
+      listenError: !hasCfgHost && !hasCfgPort ? listenError : null,
+    }
   }
   const effectiveMode = () => {
     if (PHONE_MODES.has(data.mode)) return data.mode
@@ -812,7 +838,7 @@ export function install(rt, {
     directRetryDelayMs = Math.min(directRetryDelayMs * 2, 30_000)
     directRetryTimer = setTimeout(() => {
       directRetryTimer = null
-      if (myGen !== runGen || !isLinkEnabled()) return
+      if (disposed || myGen !== runGen || !isLinkEnabled()) return
       activeKey = null
       reconcile()
     }, wait)
@@ -958,7 +984,7 @@ export function install(rt, {
         direct.start()
         reconcileFeed()
         await direct.waitOnline(10_000)
-        if (myGen !== runGen) {
+        if (disposed || myGen !== runGen) {
           await direct.stop()
           return
         }
@@ -1078,7 +1104,7 @@ export function install(rt, {
       let direct = null
       let bridge = null
       try {
-        if (myGen !== runGen) return
+        if (disposed || myGen !== runGen) return
         direct = new DirectHostLink({
           ...commonHandlers(myGen),
           host: '127.0.0.1',
@@ -1088,7 +1114,7 @@ export function install(rt, {
         direct.start()
         reconcileFeed()
         await direct.waitOnline(10_000)
-        if (myGen !== runGen) {
+        if (disposed || myGen !== runGen) {
           await direct.stop()
           return
         }
@@ -1143,7 +1169,8 @@ export function install(rt, {
     const job = stopTail.then(async () => {
       let direct = null
       try {
-        if (myGen !== runGen) return
+        if (disposed || myGen !== runGen) return
+        if (directCfg.listenError) throw new Error(directCfg.listenError)
         direct = new DirectHostLink({
           ...commonHandlers(myGen),
           host: directCfg.host,
@@ -1153,7 +1180,7 @@ export function install(rt, {
         direct.start()
         reconcileFeed()
         await direct.waitOnline(10_000)
-        if (myGen !== runGen) {
+        if (disposed || myGen !== runGen) {
           await direct.stop()
           return
         }
@@ -1183,7 +1210,7 @@ export function install(rt, {
       : rt.readOnly() !== undefined ? 'Another dsh has this Bot team open, so phones connect to that one'
         : needsWebSocket && typeof WebSocket !== 'function' ? 'This dsh runs on a Node without WebSocket'
           : undefined
-    const want = on && serve !== null && blocked === undefined
+    const want = !disposed && on && serve !== null && blocked === undefined
     const nextKey = configKey()
     if ((link !== null || activeKey !== null) && (!want || activeKey !== nextKey)) void stop()
     if (!want || activeKey === nextKey) return
@@ -1406,8 +1433,12 @@ export function install(rt, {
   rt.phoneServe = (handle) => {
     serve = handle
     rt.ctx.effect(() => {
-      void rt.load().then(reconcile, () => {})
-      return () => stop()
+      disposed = false
+      void rt.load().then(() => { if (!disposed) reconcile() }, () => {})
+      return () => {
+        disposed = true
+        return stop()
+      }
     }, 'ds-bot: phone link')
   }
 }

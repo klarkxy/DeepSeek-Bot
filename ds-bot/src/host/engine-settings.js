@@ -825,6 +825,8 @@ export function install(rt) {
         }
         if (typeof rt.openConfigFile === 'function') {
           await rt.openConfigFile(target)
+        } else if (rt.hostCapabilities?.kind === 'serve') {
+          throw refused('Opening configuration files in a local desktop editor is not available on a serve host.')
         } else {
           await openOsPath(target, 'edit', false)
         }
@@ -1056,6 +1058,8 @@ export function install(rt) {
         await mkdir(dir, { recursive: true })
         if (typeof rt.openUiPluginsDir === 'function') {
           await rt.openUiPluginsDir(dir)
+        } else if (rt.hostCapabilities?.kind === 'serve') {
+          throw refused('Opening the UI plugins folder in a local file manager is not available on a serve host.')
         } else {
           await openOsPath(dir, 'open', true)
         }
