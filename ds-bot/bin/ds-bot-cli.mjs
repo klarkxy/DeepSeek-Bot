@@ -8,7 +8,7 @@
 //   ds-bot event ...                submit an external untrusted event to POST /v1/events
 //   ds-bot health                   check local API gateway connectivity
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -100,6 +100,16 @@ export function resolveLocalBotHome({ home, env = process.env } = {}) {
   return candidates[0]
 }
 
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return true
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error?.code !== 'ESRCH'
+  }
+}
+
 export function discoverTreeLocalBridge({ home, env = process.env } = {}) {
   const botHome = resolveLocalBotHome({ home, env })
   const file = join(botHome, 'tree-local.json')
@@ -107,23 +117,49 @@ export function discoverTreeLocalBridge({ home, env = process.env } = {}) {
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8'))
     if (typeof parsed?.baseUrl !== 'string' || typeof parsed?.token !== 'string' || parsed.token === '') return null
+    if (Number.isInteger(parsed.pid) && !isPidAlive(parsed.pid)) {
+      try { rmSync(file, { force: true }) } catch {}
+      return null
+    }
     const u = new URL(parsed.baseUrl)
     if (u.protocol !== 'http:' || !isLoopbackHost(u.host)) return null
-    return { baseUrl: parsed.baseUrl.replace(/\/+$/, ''), token: parsed.token, botHome }
+    return {
+      baseUrl: parsed.baseUrl.replace(/\/+$/, ''),
+      token: parsed.token,
+      pid: parsed.pid,
+      instanceId: parsed.instanceId,
+      infoFile: file,
+      botHome,
+    }
   } catch {
     return null
   }
 }
 
+function isBridgeUnreachableError(error) {
+  if (!error) return false
+  if (error?.cause?.code === 'ECONNREFUSED' || error?.code === 'ECONNREFUSED') return true
+  const msg = String(error?.message ?? '')
+  return msg.includes('fetch failed') || msg.includes('ECONNREFUSED')
+}
+
 async function callTreeLocalBridge(bridge, endpoint, payload = {}) {
-  const res = await fetch(`${bridge.baseUrl}/v1/tree-local`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${bridge.token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ endpoint, payload }),
-  })
+  let res
+  try {
+    res = await fetch(`${bridge.baseUrl}/v1/tree-local`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${bridge.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ endpoint, payload }),
+    })
+  } catch (error) {
+    if (isBridgeUnreachableError(error) && bridge.infoFile && (!Number.isInteger(bridge.pid) || !isPidAlive(bridge.pid))) {
+      try { rmSync(bridge.infoFile, { force: true }) } catch {}
+    }
+    throw error
+  }
   const parsed = await res.json()
   if (!res.ok || !parsed?.ok) {
     const err = new Error(parsed?.error?.message ?? `Tree local bridge HTTP ${res.status}`)
@@ -131,6 +167,25 @@ async function callTreeLocalBridge(bridge, endpoint, payload = {}) {
     throw err
   }
   return parsed.value
+}
+
+async function resolveRemoteHostTarget(bridge, rawTarget) {
+  const clean = String(rawTarget ?? '').trim().replace(/^\/+|\/+$/g, '')
+  if (clean === '' || clean === 'root') return 'root'
+  try {
+    const topo = await callTreeLocalBridge(bridge, 'tree-topology', {})
+    const hosts = Array.isArray(topo?.hosts) ? topo.hosts : []
+    const exactPath = hosts.find(h => h.pathKey === clean || h.pathKey === `root/${clean}`)
+    if (exactPath) return exactPath.pathKey
+    const byRoute = hosts.find(h => h.routeId === clean)
+    if (byRoute) return byRoute.pathKey
+    const lower = clean.toLowerCase()
+    const byName = hosts.find(h => typeof h.hostName === 'string' && h.hostName.toLowerCase() === lower)
+    if (byName) return byName.pathKey
+  } catch {
+    // Fall through to normalized path so backend emits canonical error message.
+  }
+  return clean.startsWith('root/') ? clean : `root/${clean}`
 }
 
 export function discoverEndpoint({ endpoint, home } = {}) {
@@ -711,20 +766,52 @@ export async function main(argv) {
     if (!sub || flags.help === true || sub === 'help') {
       console.log([
         'Usage:',
+        '  ds-bot tree init [--home <dir>] [--json]',
+        '  ds-bot tree status [--home <dir>] [--json]',
         '  ds-bot tree invite [--parent <path>] [--endpoint <wsUrl>] [--ttl <ms>] [--home <dir>] [--json]',
         '  ds-bot tree join <code|uri> [--connect <wsUrl>] [--home <dir>] [--json]',
-        '  ds-bot tree list [--home <dir>] [--json]',
+        '  ds-bot tree complete-join [--cert <json> | --invite-id <id> --public-key <k> --sign-key <k>] [--route <id>] [--label <name>] [--home <dir>] [--json]',
+        '  ds-bot tree listen [--host <addr>] [--port <port>] [--home <dir>] [--json]',
+        '  ds-bot tree connect <wsUrl> [--no-reconnect] [--home <dir>] [--json]',
+        '  ds-bot tree listen-relay --relay <wsUrl> [--token <tok>] [--home <dir>] [--json]',
+        '  ds-bot tree connect-relay --relay <wsUrl> --machine <id> --public-key <k> [--token <tok>] [--home <dir>] [--json]',
+        '  ds-bot tree list|hosts [--home <dir>] [--json]',
         '  ds-bot tree remove <routeId> [--home <dir>] [--json]',
-        '  ds-bot tree leave [--home <dir>] [--json]',
+        '  ds-bot tree leave|unbind [--home <dir>] [--json]',
       ].join('\n'))
       return sub ? 0 : 2
     }
     try {
-      const bridge = discoverTreeLocalBridge({ home })
+      let bridge = discoverTreeLocalBridge({ home })
       const botHome = bridge?.botHome ?? resolveLocalBotHome({ home })
       const getOfflineStore = async () => {
         const { createTreeStore } = await import('../src/host/tree-store.js')
         return createTreeStore({ home: botHome })
+      }
+      const runWithOfflineFallback = async (endpoint, payload, offlineFn) => {
+        if (bridge) {
+          try {
+            return await callTreeLocalBridge(bridge, endpoint, payload)
+          } catch (error) {
+            if (!isBridgeUnreachableError(error)) throw error
+            bridge = null
+          }
+        }
+        return await offlineFn(await getOfflineStore())
+      }
+
+      if (sub === 'init') {
+        const out = await runWithOfflineFallback('tree-init-root', {}, store => store.initRoot())
+        if (asJson) console.log(JSON.stringify(out, null, 2))
+        else console.log(`Initialized tree root ${out.rootId} (machineId=${out.machineId})`)
+        return 0
+      }
+
+      if (sub === 'status') {
+        const out = await runWithOfflineFallback('tree-status', {}, store => store.publicStatus())
+        if (asJson) console.log(JSON.stringify(out, null, 2))
+        else console.log(`${out.mode}	${out.hostName}	${out.machineId}	route=${out.routeId ?? '-'}`)
+        return 0
       }
 
       if (sub === 'invite') {
@@ -734,9 +821,11 @@ export async function main(argv) {
         if (parentPath[0] !== 'root') parentPath.unshift('root')
         const ttlMs = flags.ttl !== undefined ? Number(flags.ttl) : undefined
         const parentEndpoint = typeof flags.endpoint === 'string' ? flags.endpoint : undefined
-        const out = bridge
-          ? await callTreeLocalBridge(bridge, 'tree-invite', { parentPath, parentEndpoint, ttlMs })
-          : (await getOfflineStore()).createInvite({ parentPath, parentEndpoint, ttlMs })
+        const out = await runWithOfflineFallback(
+          'tree-invite',
+          { parentPath, parentEndpoint, ttlMs },
+          store => store.createInvite({ parentPath, parentEndpoint, ttlMs }),
+        )
         if (asJson) console.log(JSON.stringify(out, null, 2))
         else console.log(`${out.uri}\nCode: ${out.code}`)
         return 0
@@ -748,34 +837,162 @@ export async function main(argv) {
           console.error('ds-bot tree join: missing invitation <code|uri>')
           return 2
         }
-        const joined = bridge
-          ? await callTreeLocalBridge(bridge, 'tree-join', { code })
-          : (await getOfflineStore()).joinWithInvite(code)
-        if (typeof flags.connect === 'string' && flags.connect.trim() !== '' && bridge) {
-          await callTreeLocalBridge(bridge, 'tree-connect', { url: flags.connect.trim() })
+        const connectUrl = typeof flags.connect === 'string' ? flags.connect.trim() : ''
+        if (connectUrl !== '' && !bridge) {
+          console.error('ds-bot tree join: --connect requires a running local host (`ds-bot serve`)')
+          return 1
+        }
+        const joined = await runWithOfflineFallback(
+          'tree-join',
+          { code },
+          store => store.joinWithInvite(code),
+        )
+        if (connectUrl !== '') {
+          if (!bridge) {
+            console.error('ds-bot tree join: local host disconnected before --connect could run')
+            return 1
+          }
+          await callTreeLocalBridge(bridge, 'tree-connect', { url: connectUrl })
         }
         if (asJson) console.log(JSON.stringify(joined, null, 2))
         else console.log(`Joined root ${joined.status.rootId} (machineId=${joined.status.machineId})`)
         return 0
       }
 
-      if (sub === 'list') {
-        if (bridge) {
-          const [status, topo] = await Promise.all([
-            callTreeLocalBridge(bridge, 'tree-status', {}),
-            callTreeLocalBridge(bridge, 'tree-topology', {}),
-          ])
-          const combined = { ...status, topology: topo }
-          if (asJson) console.log(JSON.stringify(combined, null, 2))
-          else if (topo.mode === 'root') {
-            console.log(`root	${status.hostName}	online	local`)
-            for (const h of topo.hosts ?? []) {
-              console.log(`${h.pathKey}	${h.hostName || h.routeId}	${h.online ? 'online' : 'offline'}	${h.transport || 'relay'}`)
-            }
-          } else {
-            console.log(`${status.mode}	${status.hostName}	route=${status.routeId || '-'}`)
+      if (sub === 'complete-join') {
+        if (typeof flags.cert === 'string' && flags.cert.trim() !== '') {
+          let cert
+          try {
+            cert = JSON.parse(flags.cert)
+          } catch {
+            console.error('ds-bot tree complete-join: --cert must be valid JSON')
+            return 2
           }
+          const accepted = await runWithOfflineFallback(
+            'tree-complete-join',
+            { cert },
+            store => store.acceptMemberCertificate(cert),
+          )
+          if (asJson) console.log(JSON.stringify(accepted, null, 2))
+          else console.log(`Accepted member certificate route=${accepted.routeId}`)
           return 0
+        }
+        const inviteId = typeof flags['invite-id'] === 'string' ? flags['invite-id'].trim() : ''
+        const machinePublicKey = typeof flags['public-key'] === 'string' ? flags['public-key'].trim() : ''
+        const machineSignPublicKey = typeof flags['sign-key'] === 'string' ? flags['sign-key'].trim() : ''
+        const routeId = typeof flags.route === 'string' ? flags.route.trim() : undefined
+        const label = typeof flags.label === 'string' ? flags.label.trim() : undefined
+        if (!inviteId || !machinePublicKey) {
+          console.error('ds-bot tree complete-join: provide --cert <json> (on node) or --invite-id <id> --public-key <key> [--sign-key <key>] (on root)')
+          return 2
+        }
+        const cert = await runWithOfflineFallback(
+          'tree-complete-join',
+          { inviteId, machinePublicKey, machineSignPublicKey, routeId, label },
+          store => store.issueCertificateForJoin({ inviteId, machinePublicKey, machineSignPublicKey, routeId, label }),
+        )
+        if (asJson) console.log(JSON.stringify(cert, null, 2))
+        else console.log(JSON.stringify(cert))
+        return 0
+      }
+
+      if (sub === 'listen') {
+        if (!bridge) {
+          console.error('ds-bot tree listen: requires a running local host (`ds-bot serve`)')
+          return 1
+        }
+        const listenHost = typeof flags.host === 'string' ? flags.host : '127.0.0.1'
+        const listenPort = flags.port !== undefined ? Number(flags.port) : 0
+        const info = await callTreeLocalBridge(bridge, 'tree-listen', { host: listenHost, port: listenPort })
+        if (asJson) console.log(JSON.stringify(info, null, 2))
+        else console.log(info.url)
+        return 0
+      }
+
+      if (sub === 'connect') {
+        const url = positional[1] || (typeof flags.url === 'string' ? flags.url : '')
+        if (!url) {
+          console.error('ds-bot tree connect: missing <wsUrl>')
+          return 2
+        }
+        if (!bridge) {
+          console.error('ds-bot tree connect: requires a running local host (`ds-bot serve`)')
+          return 1
+        }
+        const out = await callTreeLocalBridge(bridge, 'tree-connect', {
+          url: url.trim(),
+          autoReconnect: flags['no-reconnect'] !== true,
+        })
+        if (asJson) console.log(JSON.stringify(out, null, 2))
+        else console.log(`Connected (${out.logicalRole}: ${out.peerRouteId})`)
+        return 0
+      }
+
+      if (sub === 'listen-relay') {
+        const relayUrl = positional[1] || (typeof flags.relay === 'string' ? flags.relay : '')
+        if (!relayUrl) {
+          console.error('ds-bot tree listen-relay: missing --relay <wsUrl>')
+          return 2
+        }
+        if (!bridge) {
+          console.error('ds-bot tree listen-relay: requires a running local host (`ds-bot serve`)')
+          return 1
+        }
+        const out = await callTreeLocalBridge(bridge, 'tree-listen-relay', {
+          relayUrl,
+          accessToken: typeof flags.token === 'string' ? flags.token : undefined,
+        })
+        if (asJson) console.log(JSON.stringify(out, null, 2))
+        else console.log(`${out.relayUrl}	${out.hostDeviceId}	${out.hostPublicKey}`)
+        return 0
+      }
+
+      if (sub === 'connect-relay') {
+        const relayUrl = typeof flags.relay === 'string' ? flags.relay : ''
+        const targetMachineId = typeof flags.machine === 'string' ? flags.machine : ''
+        const targetPublicKey = typeof flags['public-key'] === 'string' ? flags['public-key'] : ''
+        if (!relayUrl || !targetMachineId || !targetPublicKey) {
+          console.error('ds-bot tree connect-relay: requires --relay <wsUrl> --machine <id> --public-key <key>')
+          return 2
+        }
+        if (!bridge) {
+          console.error('ds-bot tree connect-relay: requires a running local host (`ds-bot serve`)')
+          return 1
+        }
+        const out = await callTreeLocalBridge(bridge, 'tree-connect-relay', {
+          relayUrl,
+          targetMachineId,
+          targetPublicKey,
+          accessToken: typeof flags.token === 'string' ? flags.token : undefined,
+          autoReconnect: flags['no-reconnect'] !== true,
+        })
+        if (asJson) console.log(JSON.stringify(out, null, 2))
+        else console.log(`Connected via relay (${out.logicalRole}: ${out.peerRouteId})`)
+        return 0
+      }
+
+      if (sub === 'list' || sub === 'hosts') {
+        if (bridge) {
+          try {
+            const [status, topo] = await Promise.all([
+              callTreeLocalBridge(bridge, 'tree-status', {}),
+              callTreeLocalBridge(bridge, 'tree-topology', {}),
+            ])
+            const combined = { ...status, topology: topo }
+            if (asJson) console.log(JSON.stringify(combined, null, 2))
+            else if (topo.mode === 'root') {
+              console.log(`root	${status.hostName}	online	local`)
+              for (const h of topo.hosts ?? []) {
+                console.log(`${h.pathKey}	${h.hostName || h.routeId}	${h.online ? 'online' : 'offline'}	${h.transport || 'relay'}`)
+              }
+            } else {
+              console.log(`${status.mode}	${status.hostName}	route=${status.routeId || '-'}`)
+            }
+            return 0
+          } catch (error) {
+            if (!isBridgeUnreachableError(error)) throw error
+            bridge = null
+          }
         }
         const status = (await getOfflineStore()).publicStatus()
         if (asJson) console.log(JSON.stringify(status, null, 2))
@@ -789,18 +1006,22 @@ export async function main(argv) {
           console.error('ds-bot tree remove: missing <routeId>')
           return 2
         }
-        const rev = bridge
-          ? await callTreeLocalBridge(bridge, 'tree-revoke', { routeId })
-          : (await getOfflineStore()).createRevocation({ routeId })
+        const rev = await runWithOfflineFallback(
+          'tree-revoke',
+          { routeId },
+          store => store.createRevocation({ routeId }),
+        )
         if (asJson) console.log(JSON.stringify(rev, null, 2))
         else console.log(`Revoked ${rev.revokedRouteId} (seq=${rev.seq})`)
         return 0
       }
 
-      if (sub === 'leave') {
-        const left = bridge
-          ? await callTreeLocalBridge(bridge, 'tree-leave', {})
-          : (await getOfflineStore()).leaveLocal()
+      if (sub === 'leave' || sub === 'unbind') {
+        const left = await runWithOfflineFallback(
+          sub === 'unbind' ? 'tree-unbind' : 'tree-leave',
+          {},
+          store => store.leaveLocal(),
+        )
         if (asJson) console.log(JSON.stringify(left, null, 2))
         else console.log(`Unbound local host (${left.mode})`)
         return 0
@@ -815,11 +1036,11 @@ export async function main(argv) {
   }
 
   const { flags, positional } = parseFlags(rest)
-  const targetHostPath = typeof flags.host === 'string' && flags.host.trim() !== '' && flags.host.trim() !== 'root'
+  const rawHostFlag = typeof flags.host === 'string' && flags.host.trim() !== '' && flags.host.trim() !== 'root'
     ? flags.host.trim()
     : null
 
-  if (targetHostPath !== null) {
+  if (rawHostFlag !== null) {
     const asJson = flags.json === true
     const home = typeof flags.home === 'string' ? flags.home : undefined
     const bridge = discoverTreeLocalBridge({ home })
@@ -828,24 +1049,39 @@ export async function main(argv) {
       return 1
     }
     try {
+      const targetHostPath = await resolveRemoteHostTarget(bridge, rawHostFlag)
       if (command === 'health') {
         const state = await callTreeLocalBridge(bridge, 'tree-rpc', { path: targetHostPath, endpoint: 'state', payload: {} })
-        const out = { ok: true, host: targetHostPath, bots: (state.bots ?? []).length, rooms: (state.rooms ?? []).length }
+        const out = { ok: true, host: targetHostPath, hostName: state.hostName ?? null, bots: (state.bots ?? []).length, rooms: (state.rooms ?? []).length }
         console.log(asJson ? JSON.stringify(out, null, 2) : `ok · ${targetHostPath} · ${out.bots} bots`)
         return 0
       }
       if (command === 'bots') {
         const state = await callTreeLocalBridge(bridge, 'tree-rpc', { path: targetHostPath, endpoint: 'state', payload: {} })
-        const bots = (state.bots ?? []).map(b => ({ id: b.id, name: b.name, role: b.role ?? '', busy: false }))
+        const activeSessions = new Set(Object.keys(state.activity ?? {}))
+        const bots = (state.bots ?? []).map(b => ({
+          id: b.id,
+          name: b.name,
+          role: b.role ?? '',
+          busy: Boolean(activeSessions.has(b.sessionId ?? b.id) || activeSessions.has(b.id)),
+        }))
         if (asJson) console.log(JSON.stringify({ host: targetHostPath, bots }, null, 2))
-        else for (const b of bots) console.log(`${targetHostPath}:${b.id}\t${b.name}\t${b.role || '-'}`)
+        else for (const b of bots) console.log(`${targetHostPath}:${b.id}	${b.name}	${b.role || '-'}	${b.busy ? 'busy' : 'idle'}`)
         return 0
       }
       if (command === 'groups') {
         const state = await callTreeLocalBridge(bridge, 'tree-rpc', { path: targetHostPath, endpoint: 'state', payload: {} })
-        const groups = (state.rooms ?? []).map(r => ({ id: r.id, name: r.name, members: r.members ?? [] }))
+        const activeSessions = new Set(Object.keys(state.activity ?? {}))
+        const groups = (state.rooms ?? [])
+          .filter(r => r.named !== false)
+          .map(r => ({
+            id: r.id,
+            name: r.name,
+            members: r.members ?? [],
+            busy: Boolean(activeSessions.has(r.sessionId ?? r.id) || activeSessions.has(r.id)),
+          }))
         if (asJson) console.log(JSON.stringify({ host: targetHostPath, groups }, null, 2))
-        else for (const g of groups) console.log(`${targetHostPath}:${g.id}\t${g.name}\t${g.members.length} members`)
+        else for (const g of groups) console.log(`${targetHostPath}:${g.id}	${g.name}	${g.members.length} members	${g.busy ? 'busy' : 'idle'}`)
         return 0
       }
       if (command === 'send') {
@@ -856,19 +1092,67 @@ export async function main(argv) {
           console.error('ds-bot send --host: specify --bot <id> or --group <id>, and --text "..."')
           return 2
         }
-        const targetId = (bot ?? group).includes(':') ? (bot ?? group).slice((bot ?? group).indexOf(':') + 1) : (bot ?? group)
+        const rawTarget = bot ?? group
+        const targetId = rawTarget.includes(':') ? rawTarget.slice(rawTarget.indexOf(':') + 1) : rawTarget
         const sent = await callTreeLocalBridge(bridge, 'tree-rpc', {
           path: targetHostPath,
           endpoint: 'send',
-          payload: bot ? { id: targetId, text } : { roomId: targetId, text },
+          payload: { sessionId: targetId, text },
         })
-        console.log(asJson ? JSON.stringify(sent, null, 2) : `sent -> ${targetHostPath}:${targetId}`)
+        console.log(asJson ? JSON.stringify({ ok: true, host: targetHostPath, sessionId: targetId, result: sent }, null, 2) : `sent -> ${targetHostPath}:${targetId}`)
         return 0
       }
-      console.error(`ds-bot ${command}: --host is supported on health, bots, groups, and send`)
+      if (command === 'run') {
+        const targetRef = positional[0]
+        if (!targetRef) {
+          console.error('ds-bot run --host: missing <sessionId|botId>')
+          return 2
+        }
+        const bareId = targetRef.includes(':') ? targetRef.slice(targetRef.indexOf(':') + 1) : targetRef
+        if (flags.cancel === true) {
+          await callTreeLocalBridge(bridge, 'tree-rpc', {
+            path: targetHostPath,
+            endpoint: 'stop-chat',
+            payload: { sessionId: bareId },
+          })
+          const out = { host: targetHostPath, runId: bareId, status: 'cancelled' }
+          console.log(asJson ? JSON.stringify(out, null, 2) : `${bareId} · cancelled`)
+          return 0
+        }
+        const stats = await callTreeLocalBridge(bridge, 'tree-rpc', {
+          path: targetHostPath,
+          endpoint: 'run-stats',
+          payload: { sessionId: bareId },
+        })
+        const out = { host: targetHostPath, runId: bareId, status: 'ok', stats }
+        console.log(asJson ? JSON.stringify(out, null, 2) : `${bareId} · ok`)
+        return 0
+      }
+      if (command === 'event') {
+        const bot = typeof flags.bot === 'string' ? flags.bot : undefined
+        const group = typeof flags.group === 'string' ? flags.group : undefined
+        const title = typeof flags.title === 'string' ? flags.title : ''
+        const summary = typeof flags.summary === 'string' ? flags.summary : ''
+        const rawTarget = bot ?? group ?? ''
+        if (!rawTarget || (title.trim() === '' && summary.trim() === '')) {
+          console.error('ds-bot event --host: specify --bot <id> or --group <id>, and --title/--summary')
+          return 2
+        }
+        const targetId = rawTarget.includes(':') ? rawTarget.slice(rawTarget.indexOf(':') + 1) : rawTarget
+        const text = [title, summary].filter(Boolean).join('\n')
+        const sent = await callTreeLocalBridge(bridge, 'tree-rpc', {
+          path: targetHostPath,
+          endpoint: 'send',
+          payload: { sessionId: targetId, text },
+        })
+        const out = { host: targetHostPath, targetId, status: 'delivered', result: sent }
+        console.log(asJson ? JSON.stringify(out, null, 2) : `${targetHostPath}:${targetId} · delivered`)
+        return 0
+      }
+      console.error(`ds-bot ${command}: --host is not supported for "${command}"`)
       return 2
     } catch (error) {
-      console.error(`ds-bot ${command} --host ${targetHostPath}: ${error?.message ?? error}`)
+      console.error(`ds-bot ${command} --host ${rawHostFlag}: ${error?.message ?? error}`)
       return 1
     }
   }
