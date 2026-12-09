@@ -106,8 +106,8 @@ test('ROOT_ALLOWED device policy permits full Bot/secret-write management while 
   const allowed = [
     'state', 'send', 'create-bot', 'update-bot', 'delete-bot', 'create-room',
     'approval-answer', 'answer-question', 'secret-set', 'secret-update', 'secret-delete',
-    'secret-store', 'engine-settings-describe', 'engine-settings-mutate',
-    'workspace-read', 'workspace-write', 'tree-status', 'tree-remove-child', 'tree-unbind',
+    'secret-store', 'engine-settings-list', 'engine-settings-mutate',
+    'workspace-read', 'workspace-search', 'tree-status', 'tree-remove-child', 'tree-unbind',
   ]
   for (const ep of allowed) {
     assert.equal(remoteAccessError(rootDevice, ep), undefined, `root must be allowed to call ${ep}`)
