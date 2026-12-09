@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import { apply } from '../index.js'
 import { INLINE_CHANNEL_ROUTES, PREFIX_CHANNEL_ROUTES } from '../src/host/channel.js'
 import { createChannelRegistry } from '../src/host/channel-registry.js'
+import { ROOT_EXTRA_ENDPOINTS } from '../src/shared/remote-endpoints.js'
 import { fakeContext } from './fake-ctx.js'
 
 const PLUGIN_ROOT = resolve(import.meta.dirname, '..')
@@ -461,4 +462,15 @@ test('runtime rt.registerChannelRoutes enforces collisions, read-only policy, an
     ok: false,
     error: { code: 'bot/read-only', message: 'Locked elsewhere', details: {} },
   })
+})
+
+test('every ROOT_EXTRA_ENDPOINTS member maps to a real registered channel route', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'dsb-registry-root-'))
+  const { ctx, rt } = openRuntime(home)
+  t.after(async () => { await ctx.dispose(); rmSync(home, { recursive: true, force: true, maxRetries: 5 }) })
+
+  const registeredNames = new Set(rt.channelRoutes().map(r => r.endpoint))
+  for (const endpoint of ROOT_EXTRA_ENDPOINTS) {
+    assert.equal(registeredNames.has(endpoint), true, `ROOT_EXTRA_ENDPOINTS entry "${endpoint}" must exist in rt.channelRoutes()`)
+  }
 })

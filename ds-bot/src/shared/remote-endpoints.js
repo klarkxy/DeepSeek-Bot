@@ -109,6 +109,7 @@ export const COMPUTER_ONLY_PREFIXES = Object.freeze([
   'speech-',
   'telemetry-',
   'computer-',
+  'tree-',
 ])
 
 export function isTeamEndpoint(endpoint) {
@@ -138,6 +139,7 @@ export function computerOnlyError(endpoint) {
   if (endpoint.startsWith('plugins-')) return { code: 'bot/refused', message: 'Plugins are managed on the computer', details: {} }
   if (endpoint.startsWith('speech-')) return { code: 'bot/refused', message: 'Voice input settings and transcription are available on the computer', details: {} }
   if (endpoint.startsWith('telemetry-')) return { code: 'bot/refused', message: 'Privacy and telemetry settings are managed on the computer', details: {} }
+  if (endpoint.startsWith('tree-')) return { code: 'bot/refused', message: 'Host tree membership is managed by the tree root or local owner', details: {} }
   if (endpoint === 'folder-pick') return { code: 'bot/refused', message: 'Folders are chosen in a window on the computer', details: {} }
   if (endpoint.startsWith('computer-')) return { code: 'bot/refused', message: 'Computer use is controlled on the computer', details: {} }
   if (endpoint === 'connector-import-scan' || endpoint === 'connector-import') return { code: 'bot/refused', message: 'Connector imports read apps on this computer', details: {} }
@@ -147,4 +149,56 @@ export function computerOnlyError(endpoint) {
 export function unclassifiedRemoteError(endpoint) {
   if (isClassifiedEndpoint(endpoint)) return undefined
   return { code: 'bot/refused', message: 'This endpoint has not been approved for paired devices', details: {} }
+}
+
+// Endpoints inside TEAM_ENDPOINTS that a remote tree root still may not invoke:
+// root can write/replace/delete secrets, never downgrade encryption or read plaintext.
+export const ROOT_DENIED_TEAM_ENDPOINTS = new Set([
+  'secret-decrypt',
+])
+
+// Non-OS management endpoints outside TEAM_ENDPOINTS that an authenticated tree root
+// may invoke on an adopted host (never OS window dialogs or local external API tokens).
+export const ROOT_EXTRA_ENDPOINTS = new Set([
+  'engine-settings-list',
+  'engine-settings-mutate',
+  'engine-model-catalog',
+  'engine-presets-list',
+  'engine-presets-read',
+  'workspace-list',
+  'workspace-search',
+  'workspace-read',
+  'workspace-changes',
+  'workspace-watch',
+  'workspace-unwatch',
+  'session-page',
+  'session-mentions',
+  'session-controls',
+  'session-commands',
+  'session-skills',
+  'session-files',
+  'job-list',
+  'job-read',
+  'tree-status',
+  'tree-remove-child',
+  'tree-unbind',
+])
+
+export function isRootAllowedEndpoint(endpoint) {
+  if (typeof endpoint !== 'string' || endpoint === '') return false
+  if (ROOT_DENIED_TEAM_ENDPOINTS.has(endpoint)) return false
+  if (TEAM_ENDPOINTS.has(endpoint)) return true
+  return ROOT_EXTRA_ENDPOINTS.has(endpoint)
+}
+
+export function rootAccessError(endpoint) {
+  if (isRootAllowedEndpoint(endpoint)) return undefined
+  if (endpoint === 'secret-decrypt' || endpoint.startsWith('secret-')) {
+    return { code: 'bot/refused', message: 'Secret plaintext and vault decryption are never exposed over remote links', details: {} }
+  }
+  return (
+    computerOnlyError(endpoint)
+    ?? unclassifiedRemoteError(endpoint)
+    ?? { code: 'bot/refused', message: 'This endpoint is restricted to the local machine owner', details: {} }
+  )
 }

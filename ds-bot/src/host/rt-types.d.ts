@@ -522,6 +522,8 @@ export interface HostRuntime {
   exchangesOf: any
   /** @owner src/host/delivery.js */
   exchangeText: any
+  /** @owner src/host/tree-store.js */
+  executeSignedRootCommand: any
   /** @owner src/host/coordination-db.js */
   existingCoordDb: any
   /** @owner src/host/capabilities.js */
@@ -1720,6 +1722,8 @@ export interface HostRuntime {
   touchRoomWorkGrace: any
   /** @owner src/host/session-pool.js */
   touchSession: any
+  /** @owner src/host/tree-store.js */
+  treeStore: any
   /** @owner src/host/changes.js */
   turnChanges: any
   /** @owner src/host/turns.js */
