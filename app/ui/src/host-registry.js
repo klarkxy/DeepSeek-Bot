@@ -46,47 +46,85 @@ export function parseCompositeHostId(rawId) {
   }
 }
 
-const ID_FIELD_KEYS = ['id', 'botId', 'roomId', 'sessionId', 'target', 'admin']
+const SCALAR_ID_KEYS = [
+  'id',
+  'botId',
+  'roomId',
+  'sessionId',
+  'parentSessionId',
+  'parent',
+  'target',
+  'admin',
+  'a',
+  'b',
+]
+
+const ARRAY_ID_KEYS = ['members', 'add', 'remove']
+
+function invalidPayloadError(message) {
+  return Object.assign(new Error(message), { code: 'bot/invalid' })
+}
 
 export function stripHostPrefixFromPayload(payload) {
   if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
     return { hostPath: 'root', strippedPayload: payload }
   }
-  let detectedHost = typeof payload.hostPath === 'string' ? normalizeHostPath(payload.hostPath) : 'root'
+  let detectedHost = typeof payload.hostPath === 'string' ? normalizeHostPath(payload.hostPath) : null
   const copy = { ...payload }
   delete copy.hostPath
 
-  for (const key of ID_FIELD_KEYS) {
-    if (typeof copy[key] === 'string') {
+  const bindHost = (candidateHost) => {
+    if (detectedHost === null) {
+      detectedHost = candidateHost
+      return
+    }
+    if (detectedHost !== candidateHost) {
+      throw invalidPayloadError(`Cross-host payload targets multiple machines ("${detectedHost}" vs "${candidateHost}")`)
+    }
+  }
+
+  for (const key of SCALAR_ID_KEYS) {
+    if (typeof copy[key] === 'string' && !copy[key].startsWith('tree-host:')) {
       const parsed = parseCompositeHostId(copy[key])
       if (parsed.isRemote) {
-        if (detectedHost === 'root') detectedHost = parsed.hostPath
+        bindHost(parsed.hostPath)
+        copy[key] = parsed.bareId
+      } else if (copy[key].startsWith('root:')) {
+        bindHost('root')
         copy[key] = parsed.bareId
       }
     }
   }
-  if (Array.isArray(copy.members)) {
-    copy.members = copy.members.map((member) => {
-      if (typeof member !== 'string') return member
-      const parsed = parseCompositeHostId(member)
-      if (parsed.isRemote) {
-        if (detectedHost === 'root') detectedHost = parsed.hostPath
-        return parsed.bareId
-      }
-      return member
-    })
+
+  for (const listKey of ARRAY_ID_KEYS) {
+    if (Array.isArray(copy[listKey])) {
+      copy[listKey] = copy[listKey].map((item) => {
+        if (typeof item !== 'string') return item
+        const parsed = parseCompositeHostId(item)
+        if (parsed.isRemote) {
+          bindHost(parsed.hostPath)
+          return parsed.bareId
+        }
+        if (item.startsWith('root:')) {
+          bindHost('root')
+          return parsed.bareId
+        }
+        return item
+      })
+    }
   }
-  return { hostPath: detectedHost, strippedPayload: copy }
+
+  return { hostPath: detectedHost ?? 'root', strippedPayload: copy }
 }
 
 export function hostSectionLabel(host) {
   const title = host.hostName || host.routeId || host.pathKey
   if (!host.online) return `${title} · ○ offline`
-  const modeBadge = host.transport === 'direct' ? '● direct' : '● relay'
+  const modeBadge = host.transport === 'direct' ? '● direct' : '◌ relay'
   return `${title} · ${modeBadge}`
 }
 
-export function namespaceRemoteHostSummary(host) {
+export function namespaceRemoteHostSummary(host, { collapsedOverride } = {}) {
   const hostPath = normalizeHostPath(host.pathKey ?? host.path)
   const sectionId = `tree-host:${hostPath}`
   const bots = (Array.isArray(host.bots) ? host.bots : []).map((bot) => {
@@ -95,31 +133,36 @@ export function namespaceRemoteHostSummary(host) {
       ...bot,
       id: cid,
       sessionId: formatCompositeHostId(hostPath, bot.sessionId ?? bot.id),
+      ...(Array.isArray(bot.parts) ? { parts: bot.parts.map(p => formatCompositeHostId(hostPath, p)) } : {}),
       sectionId,
       hostPath,
       hostOnline: Boolean(host.online),
       hostTransport: host.transport || 'relay',
     }
   })
-  const rooms = (Array.isArray(host.rooms) ? host.rooms : []).map((room) => {
-    const cid = formatCompositeHostId(hostPath, room.id)
-    return {
-      ...room,
-      id: cid,
-      ...(room.admin ? { admin: formatCompositeHostId(hostPath, room.admin) } : {}),
-      members: Array.isArray(room.members)
-        ? room.members.map(m => formatCompositeHostId(hostPath, m))
-        : [],
-      sectionId,
-      hostPath,
-      hostOnline: Boolean(host.online),
-      hostTransport: host.transport || 'relay',
-    }
-  })
+  const rooms = (Array.isArray(host.rooms) ? host.rooms : [])
+    .filter(room => room && room.named !== false)
+    .map((room) => {
+      const cid = formatCompositeHostId(hostPath, room.id)
+      return {
+        ...room,
+        named: true,
+        id: cid,
+        sessionId: formatCompositeHostId(hostPath, room.sessionId ?? room.id),
+        ...(room.admin ? { admin: formatCompositeHostId(hostPath, room.admin) } : {}),
+        members: Array.isArray(room.members)
+          ? room.members.map(m => formatCompositeHostId(hostPath, m))
+          : [],
+        sectionId,
+        hostPath,
+        hostOnline: Boolean(host.online),
+        hostTransport: host.transport || 'relay',
+      }
+    })
   const section = {
     id: sectionId,
     name: hostSectionLabel(host),
-    collapsed: !host.online,
+    collapsed: typeof collapsedOverride === 'boolean' ? collapsedOverride : !host.online,
     treeHost: {
       hostPath,
       routeId: host.routeId,
@@ -130,6 +173,13 @@ export function namespaceRemoteHostSummary(host) {
   return { section, bots, rooms }
 }
 
+function isDirectTransportFailure(error) {
+  if (!error) return true
+  const code = typeof error.code === 'string' ? error.code : ''
+  if (code.startsWith('bot/')) return false
+  return true
+}
+
 export function createHostRegistry({ localTransport, customRemoteCaller } = {}) {
   if (!localTransport || typeof localTransport.call !== 'function') {
     throw new Error('createHostRegistry requires a localTransport with call()')
@@ -137,6 +187,13 @@ export function createHostRegistry({ localTransport, customRemoteCaller } = {}) 
 
   let latestTopology = { mode: 'standalone', routeId: null, hosts: [] }
   const directTransports = new Map() // hostPath -> { call(endpoint, payload), transport: 'direct' }
+  const collapsedHostSections = new Map() // `tree-host:<path>` -> boolean
+
+  let cachedFullLocalState = null
+  let lastKnownLocalRevision = null
+  let currentSyntheticRevision = null
+  let lastTopoFingerprint = ''
+  let topoEpoch = 0
 
   const registerDirectHostTransport = (hostPath, transport) => {
     const norm = normalizeHostPath(hostPath)
@@ -177,6 +234,24 @@ export function createHostRegistry({ localTransport, customRemoteCaller } = {}) 
     }
   }
 
+  const fingerprintTopology = (topo) => {
+    if (topo?.mode !== 'root' || !Array.isArray(topo.hosts) || topo.hosts.length === 0) return ''
+    return JSON.stringify({
+      hosts: topo.hosts.map((h) => {
+        const hp = normalizeHostPath(h.pathKey ?? h.path)
+        return {
+          p: hp,
+          o: Boolean(h.online),
+          t: directTransports.has(hp) ? 'direct' : (h.transport || 'relay'),
+          n: h.hostName ?? '',
+          b: h.bots ?? [],
+          r: h.rooms ?? [],
+        }
+      }),
+      folds: [...collapsedHostSections.entries()],
+    })
+  }
+
   const mergeTeamState = (localState, topology = latestTopology) => {
     if (!localState || typeof localState !== 'object') return localState
     // Only the root host renders the multi-machine tree ("机器 -> Bot / 群");
@@ -206,7 +281,10 @@ export function createHostRegistry({ localTransport, customRemoteCaller } = {}) 
       const effectiveHost = directTransports.has(hp)
         ? { ...host, transport: 'direct' }
         : host
-      const namespaced = namespaceRemoteHostSummary(effectiveHost)
+      const sectionId = `tree-host:${hp}`
+      const namespaced = namespaceRemoteHostSummary(effectiveHost, {
+        collapsedOverride: collapsedHostSections.get(sectionId),
+      })
       remoteSections.push(namespaced.section)
       remoteBots.push(...namespaced.bots)
       remoteRooms.push(...namespaced.rooms)
@@ -219,7 +297,7 @@ export function createHostRegistry({ localTransport, customRemoteCaller } = {}) 
         {
           id: localHostSectionId,
           name: localHostLabel,
-          collapsed: false,
+          collapsed: collapsedHostSections.get(localHostSectionId) === true,
           treeHost: { hostPath: 'root', routeId: 'root', online: true, transport: 'local' },
         },
         ...baseSections,
@@ -230,26 +308,115 @@ export function createHostRegistry({ localTransport, customRemoteCaller } = {}) 
     }
   }
 
+  const nextSyntheticRevision = (baseRev) => {
+    const numericBase = Number.isSafeInteger(baseRev) && baseRev >= 0 ? baseRev : 0
+    const candidate = numericBase * 1_000_000 + (topoEpoch % 1_000_000)
+    currentSyntheticRevision = currentSyntheticRevision !== null && candidate <= currentSyntheticRevision
+      ? currentSyntheticRevision + 1
+      : candidate
+    return currentSyntheticRevision
+  }
+
   const call = async (endpoint, payload = {}, signal) => {
     if (endpoint === 'state') {
-      const [localState, topo] = await Promise.all([
-        localTransport.call('state', payload, signal),
+      const outgoingPayload = (
+        payload
+        && typeof payload === 'object'
+        && currentSyntheticRevision !== null
+        && payload.since === currentSyntheticRevision
+        && lastKnownLocalRevision !== null
+      )
+        ? { ...payload, since: lastKnownLocalRevision }
+        : payload
+
+      const [rawLocalState, topo] = await Promise.all([
+        localTransport.call('state', outgoingPayload, signal),
         refreshTopology(),
       ])
-      return mergeTeamState(localState, topo)
+
+      if (!rawLocalState || typeof rawLocalState !== 'object') return rawLocalState
+
+      const hasRootHosts = topo?.mode === 'root' && Array.isArray(topo.hosts) && topo.hosts.length > 0
+      if (!hasRootHosts) {
+        if (lastTopoFingerprint !== '') {
+          lastTopoFingerprint = ''
+          currentSyntheticRevision = null
+          if (rawLocalState.unchanged === true) {
+            const fresh = await localTransport.call('state', { ...(payload ?? {}), since: -1 }, signal)
+            cachedFullLocalState = fresh
+            if (Number.isSafeInteger(fresh?.revision)) lastKnownLocalRevision = fresh.revision
+            return fresh
+          }
+        }
+        if (rawLocalState.unchanged !== true) {
+          cachedFullLocalState = rawLocalState
+          if (Number.isSafeInteger(rawLocalState.revision)) lastKnownLocalRevision = rawLocalState.revision
+        }
+        return rawLocalState
+      }
+
+      const fp = fingerprintTopology(topo)
+      const topoChanged = fp !== lastTopoFingerprint
+
+      if (rawLocalState.unchanged === true && !topoChanged && currentSyntheticRevision !== null) {
+        return {
+          ...rawLocalState,
+          revision: currentSyntheticRevision,
+        }
+      }
+
+      let baseFull = rawLocalState
+      if (rawLocalState.unchanged === true) {
+        if (cachedFullLocalState) {
+          baseFull = { ...cachedFullLocalState, ...rawLocalState }
+          delete baseFull.unchanged
+        } else {
+          baseFull = await localTransport.call('state', { ...(payload ?? {}), since: -1 }, signal)
+        }
+      }
+
+      cachedFullLocalState = baseFull
+      if (Number.isSafeInteger(baseFull?.revision)) {
+        lastKnownLocalRevision = baseFull.revision
+      }
+      if (topoChanged) {
+        lastTopoFingerprint = fp
+        topoEpoch += 1
+      }
+      const merged = mergeTeamState(baseFull, topo)
+      delete merged.unchanged
+      if (Number.isSafeInteger(baseFull?.revision)) {
+        merged.revision = nextSyntheticRevision(baseFull.revision)
+      }
+      return merged
+    }
+
+    // Virtual host section actions stay client-side so local `roster.js` never receives unknown `tree-host:*` IDs.
+    if (endpoint === 'section-save' && typeof payload?.id === 'string' && payload.id.startsWith('tree-host:')) {
+      collapsedHostSections.set(payload.id, Boolean(payload.collapsed))
+      return { id: payload.id, collapsed: Boolean(payload.collapsed) }
+    }
+    if (endpoint === 'section-delete' && typeof payload?.id === 'string' && payload.id.startsWith('tree-host:')) {
+      throw Object.assign(new Error('Host tree sections cannot be deleted'), { code: 'bot/refused' })
+    }
+    if (endpoint === 'section-order' && Array.isArray(payload?.ids)) {
+      const localIds = payload.ids.filter(id => typeof id === 'string' && !id.startsWith('tree-host:'))
+      if (localIds.length === 0) return true
+      return await localTransport.call(endpoint, { ...payload, ids: localIds }, signal)
     }
 
     const { hostPath, strippedPayload } = stripHostPrefixFromPayload(payload)
     if (hostPath === 'root') {
-      return await localTransport.call(endpoint, payload, signal)
+      return await localTransport.call(endpoint, strippedPayload, signal)
     }
 
-    // Prefer an active direct upgraded transport if present (PR 7), falling back seamlessly to tree relay!
+    // Prefer an active direct upgraded transport if present (PR 7), falling back to tree relay ONLY on transport drops!
     const direct = directTransports.get(hostPath)
     if (direct && typeof direct.call === 'function') {
       try {
         return await direct.call(endpoint, strippedPayload, signal)
-      } catch {
+      } catch (error) {
+        if (!isDirectTransportFailure(error)) throw error
         directTransports.delete(hostPath)
       }
     }
@@ -264,8 +431,32 @@ export function createHostRegistry({ localTransport, customRemoteCaller } = {}) 
     }, signal)
   }
 
+  const hydrateInitialState = async (rawLocalState) => {
+    if (!rawLocalState || typeof rawLocalState !== 'object') return rawLocalState
+    if (rawLocalState.unchanged === true && !cachedFullLocalState) {
+      return await call('state', { since: -1 })
+    }
+    const topo = await refreshTopology()
+    cachedFullLocalState = rawLocalState
+    if (Number.isSafeInteger(rawLocalState.revision)) {
+      lastKnownLocalRevision = rawLocalState.revision
+    }
+    if (topo?.mode !== 'root' || !Array.isArray(topo.hosts) || topo.hosts.length === 0) {
+      return rawLocalState
+    }
+    lastTopoFingerprint = fingerprintTopology(topo)
+    topoEpoch += 1
+    const merged = mergeTeamState(rawLocalState, topo)
+    delete merged.unchanged
+    if (Number.isSafeInteger(rawLocalState.revision)) {
+      merged.revision = nextSyntheticRevision(rawLocalState.revision)
+    }
+    return merged
+  }
+
   return {
     call,
+    hydrateInitialState,
     getTopology,
     setTopology,
     refreshTopology,

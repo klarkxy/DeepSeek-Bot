@@ -39,7 +39,7 @@ async function waitUntil(fn, timeoutMs = 8_000) {
   throw new Error('waitUntil timed out')
 }
 
-function bootInProcessHost(t, label, bots) {
+function bootInProcessHost(t, label, bots, { onSend } = {}) {
   const dshHome = mkdtempSync(join(tmpdir(), `dsb-tree-cli-${label}-`))
   const botHome = join(dshHome, 'bot')
   mkdirSync(botHome, { recursive: true })
@@ -70,6 +70,19 @@ function bootInProcessHost(t, label, bots) {
     github: false,
     hostCapabilities: { kind: 'serve', browser: 'none', ownFrontend: false, directLinkDefault: false },
   })
+  if (typeof onSend === 'function') {
+    const origChannelCall = rt.channelCall
+    rt.channelCall = async (endpoint, payload, signal, meta) => {
+      if (endpoint === 'send') {
+        if (typeof payload?.sessionId !== 'string' || payload.sessionId === '') {
+          return { ok: false, error: { code: 'bot/invalid', message: 'Nothing to send' } }
+        }
+        onSend(payload)
+        return { ok: true, value: { queued: true, sessionId: payload.sessionId } }
+      }
+      return await origChannelCall(endpoint, payload, signal, meta)
+    }
+  }
   rt.treeStore.setHostName(label)
   const call = async (endpoint, payload = {}) => {
     const res = await route.fetch(new Request('http://127.0.0.1/api/bot', {
@@ -88,70 +101,124 @@ function bootInProcessHost(t, label, bots) {
   return { dshHome, botHome, rt, call }
 }
 
-test('E2E ds-bot tree invite|join|list|remove|leave and global --host <path> CLI routing', async (t) => {
+test('E2E ds-bot tree full CLI ceremony (init|status|invite|join|complete-join|listen|connect|hosts|remove|unbind) and --host <name|path> send/health/bots/groups', async (t) => {
+  const sentPayloads = []
   const rootHost = bootInProcessHost(t, 'RootDesktop', {
     chief: { id: 'chief', sessionId: 'chief', name: 'Chief', role: 'Lead', instructions: '', createdAt: 1 },
   })
   const leafHost = bootInProcessHost(t, 'LeafServer', {
     builder: { id: 'builder', sessionId: 'builder', name: 'RemoteBuilder', role: 'DevOps', instructions: '', createdAt: 2 },
-  })
+  }, { onSend: payload => sentPayloads.push(payload) })
 
   await waitUntil(() => existsSync(join(rootHost.botHome, 'tree-local.json')))
   await waitUntil(() => existsSync(join(leafHost.botHome, 'tree-local.json')))
 
-  const listened = (await rootHost.call('tree-listen', { host: '127.0.0.1', port: 0 })).value
+  // 1. Complete 100% CLI ceremony: init -> listen -> invite -> join -> complete-join (root) -> complete-join (node) -> connect
+  const initCli = await runCli(['tree', 'init', '--home', rootHost.dshHome, '--json'])
+  assert.equal(initCli.status, 0, initCli.stderr)
+  assert.equal(JSON.parse(initCli.stdout).mode, 'root')
 
-  // 1. ds-bot tree invite --home <root>
+  const listenCli = await runCli(['tree', 'listen', '--home', rootHost.dshHome, '--json'])
+  assert.equal(listenCli.status, 0, listenCli.stderr)
+  const listened = JSON.parse(listenCli.stdout)
+
   const inviteCli = await runCli(['tree', 'invite', '--home', rootHost.dshHome, '--json'])
   assert.equal(inviteCli.status, 0, inviteCli.stderr)
   const invite = JSON.parse(inviteCli.stdout)
   assert.ok(invite.uri.startsWith('dsbot-tree://invite?code='))
 
-  // 2. ds-bot tree join <uri> --home <leaf>
   const joinCli = await runCli(['tree', 'join', invite.uri, '--home', leafHost.dshHome, '--json'])
   assert.equal(joinCli.status, 0, joinCli.stderr)
   const joined = JSON.parse(joinCli.stdout)
   assert.equal(joined.status.mode, 'adopted')
 
-  // Complete cert exchange & connect Leaf -> Root
-  const cert = (await rootHost.call('tree-complete-join', {
-    inviteId: joined.joinRequest.inviteId,
-    machinePublicKey: joined.joinRequest.machinePublicKey,
-    machineSignPublicKey: joined.joinRequest.machineSignPublicKey,
-    routeId: 'r_leaf_cli',
-  })).value
-  await leafHost.call('tree-complete-join', { cert })
-  await leafHost.call('tree-connect', { url: listened.url })
+  const issueCertCli = await runCli([
+    'tree', 'complete-join',
+    '--home', rootHost.dshHome,
+    '--invite-id', joined.joinRequest.inviteId,
+    '--public-key', joined.joinRequest.machinePublicKey,
+    '--sign-key', joined.joinRequest.machineSignPublicKey,
+    '--route', 'r_leaf_cli',
+    '--json',
+  ])
+  assert.equal(issueCertCli.status, 0, issueCertCli.stderr)
+  const certJson = issueCertCli.stdout.trim()
 
-  // 3. ds-bot tree list --home <root> --json
+  const acceptCertCli = await runCli(['tree', 'complete-join', '--home', leafHost.dshHome, '--cert', certJson, '--json'])
+  assert.equal(acceptCertCli.status, 0, acceptCertCli.stderr)
+  assert.equal(JSON.parse(acceptCertCli.stdout).routeId, 'r_leaf_cli')
+
+  const connectCli = await runCli(['tree', 'connect', listened.url, '--home', leafHost.dshHome, '--json'])
+  assert.equal(connectCli.status, 0, connectCli.stderr)
+  assert.equal(JSON.parse(connectCli.stdout).peerRouteId, 'root')
+
+  // 2. ds-bot tree hosts --home <root> --json
   await waitUntil(async () => {
-    const r = await runCli(['tree', 'list', '--home', rootHost.dshHome, '--json'])
+    const r = await runCli(['tree', 'hosts', '--home', rootHost.dshHome, '--json'])
     if (r.status !== 0) return false
     const data = JSON.parse(r.stdout)
     return data.topology?.hosts?.some(h => h.routeId === 'r_leaf_cli' && h.online && h.hostName === 'LeafServer')
   })
 
-  // 4. Cross-node `ds-bot bots --host root/r_leaf_cli`, `groups --host`, and `health --host`
-  const botsCli = await runCli(['bots', '--home', rootHost.dshHome, '--host', 'root/r_leaf_cli', '--json'])
-  assert.equal(botsCli.status, 0, botsCli.stderr)
-  const botsOut = JSON.parse(botsCli.stdout)
-  assert.equal(botsOut.bots.some(b => b.id === 'builder' && b.name === 'RemoteBuilder'), true)
+  // 3. Cross-node `--host` by BOTH path (`root/r_leaf_cli`) AND hostName (`LeafServer`), including `send --host`!
+  const botsByName = await runCli(['bots', '--home', rootHost.dshHome, '--host', 'LeafServer', '--json'])
+  assert.equal(botsByName.status, 0, botsByName.stderr)
+  assert.equal(JSON.parse(botsByName.stdout).bots.some(b => b.id === 'builder' && b.name === 'RemoteBuilder'), true)
 
   const groupsCli = await runCli(['groups', '--home', rootHost.dshHome, '--host', 'root/r_leaf_cli', '--json'])
   assert.equal(groupsCli.status, 0, groupsCli.stderr)
   assert.equal(JSON.parse(groupsCli.stdout).groups.some(g => g.name === 'OpsRoom'), true)
 
-  const healthCli = await runCli(['health', '--home', rootHost.dshHome, '--host', 'root/r_leaf_cli', '--json'])
-  assert.equal(healthCli.status, 0, healthCli.stderr)
-  assert.equal(JSON.parse(healthCli.stdout).ok, true)
+  const healthByName = await runCli(['health', '--home', rootHost.dshHome, '--host', 'LeafServer', '--json'])
+  assert.equal(healthByName.status, 0, healthByName.stderr)
+  assert.equal(JSON.parse(healthByName.stdout).ok, true)
 
-  // 5. ds-bot tree remove r_leaf_cli --home <root>
+  const sendBotCli = await runCli(['send', '--home', rootHost.dshHome, '--host', 'LeafServer', '--bot', 'builder', '--text', 'Deploy release', '--json'])
+  assert.equal(sendBotCli.status, 0, sendBotCli.stderr)
+  const sendGroupCli = await runCli(['send', '--home', rootHost.dshHome, '--host', 'root/r_leaf_cli', '--group', 'opsroom', '--text', 'Rollout complete', '--json'])
+  assert.equal(sendGroupCli.status, 0, sendGroupCli.stderr)
+  assert.deepEqual(sentPayloads, [
+    { sessionId: 'builder', text: 'Deploy release' },
+    { sessionId: 'opsroom', text: 'Rollout complete' },
+  ])
+
+  // 4. ds-bot tree remove & unbind
   const rmCli = await runCli(['tree', 'remove', 'r_leaf_cli', '--home', rootHost.dshHome, '--json'])
   assert.equal(rmCli.status, 0, rmCli.stderr)
   assert.equal(JSON.parse(rmCli.stdout).revokedRouteId, 'r_leaf_cli')
 
-  // 6. ds-bot tree leave --home <leaf>
-  const leaveCli = await runCli(['tree', 'leave', '--home', leafHost.dshHome, '--json'])
-  assert.equal(leaveCli.status, 0, leaveCli.stderr)
-  assert.equal(JSON.parse(leaveCli.stdout).mode, 'standalone')
+  const unbindCli = await runCli(['tree', 'unbind', '--home', leafHost.dshHome, '--json'])
+  assert.equal(unbindCli.status, 0, unbindCli.stderr)
+  assert.equal(JSON.parse(unbindCli.stdout).mode, 'standalone')
+})
+
+test('Offline ds-bot tree CLI: cleans up stale dead-PID tree-local.json automatically and rejects offline join --connect', async (t) => {
+  const offlineHome = mkdtempSync(join(tmpdir(), 'dsb-tree-cli-offline-'))
+  t.after(() => rmSync(offlineHome, { recursive: true, force: true }))
+  const botHome = join(offlineHome, 'bot')
+  mkdirSync(botHome, { recursive: true })
+
+  // Write a stale tree-local.json pointing to a non-existent PID and dead port
+  writeFileSync(join(botHome, 'tree-local.json'), JSON.stringify({
+    pid: 99999999,
+    baseUrl: 'http://127.0.0.1:1',
+    token: 'stale-dead-token',
+  }))
+
+  const statusCli = await runCli(['tree', 'status', '--home', offlineHome, '--json'])
+  assert.equal(statusCli.status, 0, statusCli.stderr)
+  assert.equal(JSON.parse(statusCli.stdout).mode, 'standalone')
+  assert.equal(existsSync(join(botHome, 'tree-local.json')), false, 'stale dead-PID tree-local.json must be cleaned up')
+
+  // Create an offline root in a second home to get a valid invite code
+  const rootOffline = mkdtempSync(join(tmpdir(), 'dsb-tree-cli-offroot-'))
+  t.after(() => rmSync(rootOffline, { recursive: true, force: true }))
+  const invRes = await runCli(['tree', 'invite', '--home', rootOffline, '--json'])
+  assert.equal(invRes.status, 0, invRes.stderr)
+  const inv = JSON.parse(invRes.stdout)
+
+  // Offline `tree join <code> --connect ws://127.0.0.1:1` must fail with non-zero exit code instead of silently ignoring --connect
+  const badConnect = await runCli(['tree', 'join', inv.code, '--connect', 'ws://127.0.0.1:1', '--home', offlineHome])
+  assert.equal(badConnect.status, 1)
+  assert.match(badConnect.stderr, /--connect requires a running local host/)
 })
