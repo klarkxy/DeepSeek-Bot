@@ -22,7 +22,7 @@ import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 
 const PLUGIN = process.env.DSBOT_PLUGIN_DIR || '/app/ds-bot'
-const PROFILE = process.env.DSH_PROFILE_DIR || '/data/profiles/web'
+const PROFILE = process.env.DSH_PROFILE_DIR || '/data/profiles/ds-bot'
 const DSH = process.argv.slice(2)
 const RESTART_DELAY_MS = 800
 const POLL_MS = 1500

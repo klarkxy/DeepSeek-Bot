@@ -47,22 +47,12 @@ function checkPluginArchive(uid = 1000, gid = 1000) {
   shell(`
     gosu ${uid}:${gid} node --input-type=module <<'JS'
       import assert from 'node:assert/strict'
-      import { spawnSync } from 'node:child_process'
-      import { accessSync, constants, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-      import { fileURLToPath } from 'node:url'
-      const profile = JSON.parse(readFileSync('/data/profiles/web/package.json', 'utf8'))
-      const archive = profile.dependencies['ds-bot']
-      assert.ok(archive.startsWith('file:/'), 'the profile must use a local plugin archive')
-      accessSync(fileURLToPath(archive), constants.R_OK)
-      const dir = mkdtempSync('/tmp/ds-bot-pack-')
-      try {
-        const result = spawnSync('npm', ['pack', archive, '--offline', '--ignore-scripts', '--pack-destination', dir], {
-          encoding: 'utf8', env: { ...process.env, npm_config_cache: dir + '/cache' },
-        })
-        assert.equal(result.status, 0, result.stderr)
-      } finally {
-        rmSync(dir, { recursive: true, force: true })
-      }
+      import { accessSync, constants, readFileSync } from 'node:fs'
+      const profile = JSON.parse(readFileSync('/data/profiles/ds-bot/package.json', 'utf8'))
+      const bundles = profile.dsh?.profile?.bundles ?? []
+      assert.ok(bundles.includes('dsbot-engine') && bundles.includes('ds-bot'), 'ds-bot profile bundles must include dsbot-engine and ds-bot')
+      accessSync('/opt/ds-bot/ds-bot.tgz', constants.R_OK)
+      accessSync('/tmp/ds-bot.tgz', constants.R_OK)
 JS
   `)
 }
@@ -70,7 +60,7 @@ JS
 function checkDataOwner(uid, gid) {
   shell(`
     test -z "$(find -P /data -xdev \\( ! -uid ${uid} -o ! -gid ${gid} \\) -print -quit)"
-    test "$(stat -c %a /data/profiles/web/package.json)" = 600
+    test "$(stat -c %a /data/profiles/ds-bot/package.json)" = 600
     test "$(cat /data/review-state.txt)" = preserved
     test "$(stat -c %u:%g /workspace)" = 2345:2346
     test "$(stat -c %u:%g /workspace/keep.txt)" = 2345:2346
@@ -92,7 +82,7 @@ try {
   checkPluginArchive()
   console.log('PASS: the runtime user can read the profile plugin archive')
   shell(`
-    test "$(stat -c %u:%g /data/profiles/web/package.json)" = 1000:1000
+    test "$(stat -c %u:%g /data/profiles/ds-bot/package.json)" = 1000:1000
     printf preserved > /data/review-state.txt
     chmod 600 /data/review-state.txt
     chown 1000:1000 /data/review-state.txt
@@ -105,22 +95,21 @@ try {
   console.log('PASS: executable entrypoint and first start')
 
   shell(`
-    node --input-type=module <<'JS'
-      import { readFileSync, writeFileSync } from 'node:fs'
-      const dir = '/data/profiles/web/'
-      const profile = JSON.parse(readFileSync(dir + 'package.json', 'utf8'))
-      const archive = profile.dependencies['ds-bot']
-      for (const file of ['package.json', 'pnpm-lock.yaml']) {
-        const path = dir + file
-        writeFileSync(path, readFileSync(path, 'utf8').replaceAll(archive, 'file:/tmp/ds-bot.tgz'))
-      }
-JS
-    sha256sum /data/profiles/web/package.json /data/profiles/web/pnpm-lock.yaml > /data/profile-before.sha256
+    rm -rf /data/profiles/ds-bot /data/profiles/web.bak-*
+    mkdir -p /data/profiles/web /data/bot
+    printf '{"name":"legacy-web"}\n' > /data/profiles/web/package.json
+    printf -- '- id: llm-deepseek\n  config:\n    baseURL: https://api.deepseek.com/anthropic\n' > /data/profiles/web/cordis.patch.yml
+    printf '{"version":1,"mainBotIds":["migrated"],"bots":{"migrated":{"id":"migrated","sessionId":"s1","name":"Migrated","createdAt":1}},"rooms":{}}\n' > /data/bot/state.json
   `)
   startHelp(1234, 1234)
-  shell('sha256sum --check /data/profile-before.sha256')
+  shell(`
+    test -f /data/profiles/ds-bot/package.json
+    ls -d /data/profiles/web.bak-* >/dev/null
+    grep -q 'llm-deepseek' /data/profiles/ds-bot/cordis.patch.yml
+    grep -q '"migrated"' /data/bot/state.json
+  `)
   checkPluginArchive(1234, 1234)
-  console.log('PASS: legacy archive references stay usable without rewriting the persisted profile')
+  console.log('PASS: legacy /data/profiles/web volume is backed up and migrated once to profiles/ds-bot')
   checkDataOwner(1234, 1234)
   console.log('PASS: UID/GID migration preserves data and workspace link targets')
 
@@ -184,7 +173,7 @@ JS
   docker(['exec', server, 'gosu', 'node', '/bin/sh', '-eu', '-c', `
     test "$(cat /data/review-state.txt)" = preserved
     test "$(cat /data/restored/private.txt)" = restored
-    test -w /data/profiles/web/package.json
+    test -w /data/profiles/ds-bot/package.json
   `])
   console.log('PASS: web startup, DS Bot API and private data access under the new identity')
 } finally {

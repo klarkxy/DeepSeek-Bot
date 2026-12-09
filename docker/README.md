@@ -1,6 +1,6 @@
 # DS Bot in Docker
 
-This directory deploys DS Bot as a Docker image: a `dsh web` server (DeepSeek
+This directory deploys DS Bot as a Docker image: `ds-bot serve --ui web` on the unified `ds-bot` profile (DeepSeek
 Harness) with the `ds-bot` plugin installed, ready for a NAS or any always-on
 box. The container is the sandbox boundary — see [Permissions](#permissions).
 For local source development with frontend rebuilds and host restarts, see
@@ -39,7 +39,7 @@ This builds the local image without pulling a published DS Bot image. The root
 Compose file publishes host port **13080**, and stores data and workspace files
 in `docker/data` and `docker/workspace`.
 
-The log prints a line like `dsh web: http://127.0.0.1:3080/?token=… (LAN:
+The log prints a line like `ds-bot serve: http://127.0.0.1:3080/?token=… (ui=web, pid=1)` (or your container address
 http://172.x.x.x:3080/?token=…)`. Take the token from it and open
 `http://<NAS IP>:13080/?token=…` once in your browser: the token sets a signed
 cookie (valid 30 days, bound to that authority), after which
@@ -254,3 +254,8 @@ that legacy archive references work without rewriting the persisted profile.
 All test containers and volumes are removed when it finishes.
 CI builds the image from the Linux checkout and runs this test as part of the
 required Test result check.
+
+## Legacy `/data/profiles/web` migration and optional headless Chromium
+
+- **Automatic one-time migration**: Existing `/data/profiles/web` volumes from earlier images are backed up to `/data/profiles/web.bak-<timestamp>` on first start and migrated to `/data/profiles/ds-bot` while preserving `/data/bot`, sessions, `.env`, and `.credentials.yaml`.
+- **Optional headless Chromium**: Pass `--build-arg INSTALL_CHROMIUM=1` when building `docker/Dockerfile` to bundle headless Chromium (`browser: 'cdp'`) inside the container.
