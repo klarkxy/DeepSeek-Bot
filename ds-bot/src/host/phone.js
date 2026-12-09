@@ -314,7 +314,7 @@ export function remoteState(state, { browser = false } = {}) {
     if (changed) {
       next = { ...next, work: { ...next.work, approvals } }
     }
-    }
+  }
   return next
 }
 
