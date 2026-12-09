@@ -381,3 +381,273 @@ test('Symmetric-NAT third-party Relay edge: two nodes connect outbound to unmodi
   await waitFor(() => leafDialer.isRejected() === true)
   assert.equal(rootTransport.decryptRootTopology().hosts.length, 0)
 })
+
+test('Cold-start concurrent RPC single-flight, sliding seq window, and immediate recovery across target node restart', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ds-bot-tree-concurrency-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+
+  const rootStore = createTreeStore({ home: join(dir, 'root'), hostName: 'Root' })
+  const midRt = createMockNodeRuntime(join(dir, 'mid'), 'Mid')
+  const leafRt = createMockNodeRuntime(join(dir, 'leaf'), 'Leaf')
+  rootStore.initRoot()
+
+  const invMid = rootStore.createInvite({ parentPath: ['root'], parentRouteId: 'root' })
+  const joinMid = midRt.treeStore.joinWithInvite(invMid.uri)
+  midRt.treeStore.acceptMemberCertificate(rootStore.issueCertificateForJoin({ ...joinMid.joinRequest, routeId: 'r_mid' }))
+
+  const invLeaf = rootStore.createInvite({ parentPath: ['root', 'r_mid'], parentRouteId: 'r_mid' })
+  const joinLeaf = leafRt.treeStore.joinWithInvite(invLeaf.uri)
+  leafRt.treeStore.acceptMemberCertificate(rootStore.issueCertificateForJoin({ ...joinLeaf.joinRequest, routeId: 'r_leaf' }))
+
+  // Out-of-order seq verification: seq=2 arriving before seq=1 both pass, while exact replay fails
+  const leafMachineId = leafRt.treeStore.publicStatus().machineId
+  const envSeq1 = rootStore.signCommandForTarget({ targetMachineId: leafMachineId, endpoint: 'state', payload: {} })
+  const envSeq2 = rootStore.signCommandForTarget({ targetMachineId: leafMachineId, endpoint: 'state', payload: {} })
+  assert.equal(envSeq2.seq, envSeq1.seq + 1)
+  const res2 = await leafRt.executeSignedRootCommand(envSeq2)
+  assert.equal(res2.hostName, 'Leaf')
+  const res1 = await leafRt.executeSignedRootCommand(envSeq1)
+  assert.equal(res1.hostName, 'Leaf')
+  await assert.rejects(() => leafRt.executeSignedRootCommand(envSeq2), /Replayed or stale root command seq/)
+
+  const rootTransport = createTreeNodeTransport({ treeStore: rootStore, directUpgrade: false })
+  const midTransport = createTreeNodeTransport({
+    treeStore: midRt.treeStore,
+    getLocalSummary: () => ({ hostName: 'Mid', bots: [], rooms: [] }),
+    onRootRpc: async (m, p) => (m === 'tree.command' ? await midRt.executeSignedRootCommand(p?.envelope) : null),
+  })
+  let leafTransport = createTreeNodeTransport({
+    treeStore: leafRt.treeStore,
+    getLocalSummary: () => ({ hostName: 'Leaf', bots: Object.values(leafRt.state.bots), rooms: [] }),
+    onRootRpc: async (m, p) => (m === 'tree.command' ? await leafRt.executeSignedRootCommand(p?.envelope) : null),
+  })
+  t.after(async () => {
+    await leafTransport.stop()
+    await midTransport.stop()
+    await rootTransport.stop()
+  })
+
+  const midListen = await midTransport.listen({ host: '127.0.0.1', port: 0 })
+  await rootTransport.connectEdge(midListen.url).ready
+  await leafTransport.connectEdge(midListen.url).ready
+
+  await waitFor(() => rootTransport.decryptRootTopology().hosts?.some(h => h.pathKey === 'root/r_mid/r_leaf' && h.machineId))
+
+  // 1. Cold-start concurrent RPC fan-out shares single handshake cleanly
+  const [c1, c2, st] = await Promise.all([
+    rootTransport.callRemoteAsRoot('root/r_mid/r_leaf', 'create-bot', { id: 'conc-1', name: 'Conc 1' }),
+    rootTransport.callRemoteAsRoot('root/r_mid/r_leaf', 'create-bot', { id: 'conc-2', name: 'Conc 2' }),
+    rootTransport.callRemoteAsRoot('root/r_mid/r_leaf', 'state', {}),
+  ])
+  assert.equal(c1.bot.id, 'conc-1')
+  assert.equal(c2.bot.id, 'conc-2')
+  assert.equal(st.hostName, 'Leaf')
+
+  // 2. Restart Leaf transport process: Root must invalidate stale tunnel and succeed on next RPC immediately
+  await leafTransport.stop()
+  leafTransport = createTreeNodeTransport({
+    treeStore: leafRt.treeStore,
+    getLocalSummary: () => ({ hostName: 'Leaf', bots: Object.values(leafRt.state.bots), rooms: [] }),
+    onRootRpc: async (m, p) => (m === 'tree.command' ? await leafRt.executeSignedRootCommand(p?.envelope) : null),
+  })
+  await leafTransport.connectEdge(midListen.url).ready
+  await waitFor(() => rootTransport.decryptRootTopology().hosts?.some(h => h.pathKey === 'root/r_mid/r_leaf' && h.online))
+
+  const afterRestart = await rootTransport.callRemoteAsRoot('root/r_mid/r_leaf', 'create-bot', {
+    id: 'after-restart',
+    name: 'After Restart',
+  })
+  assert.equal(afterRestart.bot.id, 'after-restart')
+})
+
+test('Security hardening: offline grandchild revocation sync, forged summary MITM rejection, pinned Root signKey check, leaveLocal active teardown, and candidate URL sanitization', async (t) => {
+  const { sanitizeDirectCandidatesOnRoot } = await import('../src/host/tree/tree-direct-upgrade.js')
+  const { encryptSubtreeSummaryForRoot, isValidTreeRoutePath } = await import('../src/host/tree/tree-transport.js')
+
+  // 1. Candidate URL validation on Root
+  const cleaned = sanitizeDirectCandidatesOnRoot([
+    'ws://100.64.1.9:19400/v1/tree-direct',
+    'wss://node.example.com:8443/v1/tree-direct?evil=1#frag',
+    'http://100.64.1.9:19400/v1/tree-direct',
+    'ws://user:pass@100.64.1.9:19400/v1/tree-direct',
+    'ws://0.0.0.0:19400/v1/tree-direct',
+    'ws://169.254.169.254:80/v1/tree-direct',
+    'ws://100.64.1.9:19400/admin',
+    'ws://127.0.0.1:19400/v1/tree-direct',
+  ], { allowLoopback: false })
+  assert.deepEqual(cleaned, [
+    'ws://100.64.1.9:19400/v1/tree-direct',
+    'wss://node.example.com:8443/v1/tree-direct',
+  ])
+
+  // 2. Loop-free vertical path check rejects loops, sibling paths, and wrong-direction edges
+  assert.equal(isValidTreeRoutePath(['root', 'r_mid', 'r_leaf'], 'parent'), true)
+  assert.equal(isValidTreeRoutePath(['r_leaf', 'r_mid', 'root'], 'child'), true)
+  assert.equal(isValidTreeRoutePath(['root', 'r_mid', 'r_mid'], 'parent'), false)
+  assert.equal(isValidTreeRoutePath(['r_sib1', 'r_mid', 'r_sib2'], 'child'), false)
+  assert.equal(isValidTreeRoutePath(['root', 'r_mid', 'r_leaf'], 'child'), false)
+
+  // 3. Forged encryptedSummary MITM rejection + offline grandchild revocation sync + leaveLocal teardown
+  const dir = mkdtempSync(join(tmpdir(), 'ds-bot-tree-sec-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+
+  const rootStore = createTreeStore({ home: join(dir, 'root'), hostName: 'Root' })
+  const midRt = createMockNodeRuntime(join(dir, 'mid'), 'Mid')
+  const leafRt = createMockNodeRuntime(join(dir, 'leaf'), 'Leaf')
+  rootStore.initRoot()
+
+  const invMid = rootStore.createInvite({ parentPath: ['root'], parentRouteId: 'root' })
+  const joinMid = midRt.treeStore.joinWithInvite(invMid.uri)
+  midRt.treeStore.acceptMemberCertificate(rootStore.issueCertificateForJoin({ ...joinMid.joinRequest, routeId: 'r_mid' }))
+
+  const invLeaf = rootStore.createInvite({ parentPath: ['root', 'r_mid'], parentRouteId: 'r_mid' })
+  const joinLeaf = leafRt.treeStore.joinWithInvite(invLeaf.uri)
+  leafRt.treeStore.acceptMemberCertificate(rootStore.issueCertificateForJoin({ ...joinLeaf.joinRequest, routeId: 'r_leaf' }))
+
+  const rootTransport = createTreeNodeTransport({ treeStore: rootStore, directUpgrade: false })
+  let midTransport = createTreeNodeTransport({
+    treeStore: midRt.treeStore,
+    getLocalSummary: () => ({ hostName: 'Mid', bots: [], rooms: [] }),
+  })
+  const leafTransport = createTreeNodeTransport({
+    treeStore: leafRt.treeStore,
+    getLocalSummary: () => ({ hostName: 'Leaf', bots: [], rooms: [] }),
+  })
+  t.after(async () => {
+    await leafTransport.stop()
+    await midTransport.stop()
+    await rootTransport.stop()
+  })
+
+  const rootListen = await rootTransport.listen({ host: '127.0.0.1', port: 0 })
+  const midEdge = midTransport.connectEdge(rootListen.url)
+  await midEdge.ready
+
+  // Pinned Root signPublicKey check: if a rogue peer claims isRoot with Mid's rootNoise machineId
+  // but signs with a fresh attacker Ed25519 key, Mid rejects with 1008!
+  const midListen = await midTransport.listen({ host: '127.0.0.1', port: 0 })
+  const rogueWs = new WebSocket(midListen.url)
+  const rogueCloseCode = await new Promise((resolveCode) => {
+    const rogueStore = createTreeStore({ home: join(dir, 'rogue'), hostName: 'Rogue' })
+    rogueStore.initRoot()
+    const rootId = rootStore.nodeNoiseIdentity()
+    const rogueId = rogueStore.nodeNoiseIdentity()
+    rogueWs.on('open', () => {
+      rogueWs.send(JSON.stringify({
+        v: 1,
+        type: 'node/hello',
+        protocolVersion: 1,
+        dialerNonce: 'rogue_nonce_1234567890',
+        dialer: {
+          isRoot: true,
+          routeId: 'root',
+          machineId: rootId.machineId,
+          signPublicKey: rogueId.signPublicKey,
+          memberCert: null,
+        },
+      }))
+    })
+    rogueWs.on('message', (raw) => {
+      const msg = JSON.parse(raw.toString())
+      if (msg.type === 'node/challenge') {
+        const sig = rogueId.challengeSigner.signChallenge({
+          protocolVersion: 1,
+          nonce: msg.nonce,
+          machineId: rootId.machineId,
+          routeId: 'root',
+        })
+        rogueWs.send(JSON.stringify({ v: 1, type: 'node/auth', signature: sig }))
+      }
+    })
+    rogueWs.on('close', code => resolveCode(code))
+  })
+  assert.equal(rogueCloseCode, 1008, 'Spoofed Root with non-pinned Ed25519 signPublicKey must be rejected with 1008')
+
+  // Compromised Mid authenticates over a raw socket and injects a forged r_leaf encryptedSummary
+  // substituting Mid's own machinePublicKey plus a fabricated r_unissued routeId:
+  await midTransport.stop()
+  const midId = midRt.treeStore.nodeNoiseIdentity()
+  const forgedLeafSummary = encryptSubtreeSummaryForRoot(midId.rootNoisePublicKey, {
+    routeId: 'r_leaf',
+    machineId: midId.machineId,
+    machinePublicKey: midId.publicKey,
+    hostName: 'Forged-MITM-Leaf',
+    bots: [],
+    rooms: [],
+  })
+  const forgedMidWs = new WebSocket(rootListen.url)
+  t.after(() => { try { forgedMidWs.close() } catch {} })
+  await new Promise((resolveAuth, rejectAuth) => {
+    forgedMidWs.on('open', () => {
+      forgedMidWs.send(JSON.stringify({
+        v: 1,
+        type: 'node/hello',
+        protocolVersion: 1,
+        dialerNonce: 'mid_forged_nonce_0123456789',
+        dialer: {
+          isRoot: false,
+          routeId: midId.routeId,
+          machineId: midId.machineId,
+          signPublicKey: midId.signPublicKey,
+          memberCert: midId.memberCert,
+        },
+      }))
+    })
+    forgedMidWs.on('message', (raw) => {
+      const msg = JSON.parse(raw.toString())
+      if (msg.type === 'node/challenge') {
+        const sig = midId.challengeSigner.signChallenge({
+          protocolVersion: 1,
+          nonce: msg.nonce,
+          machineId: midId.machineId,
+          routeId: midId.routeId,
+        })
+        forgedMidWs.send(JSON.stringify({ v: 1, type: 'node/auth', signature: sig }))
+      } else if (msg.type === 'node/welcome') {
+        forgedMidWs.send(JSON.stringify({
+          v: 1,
+          type: 'node/register',
+          routeId: 'r_mid',
+          online: true,
+          encryptedSummary: '',
+          children: [
+            { routeId: 'r_leaf', online: true, encryptedSummary: forgedLeafSummary, children: [] },
+            { routeId: 'r_unissued', online: true, encryptedSummary: forgedLeafSummary, children: [] },
+          ],
+        }))
+        resolveAuth()
+      }
+    })
+    forgedMidWs.on('error', rejectAuth)
+  })
+  await waitFor(() => rootTransport.decryptRootTopology().hosts.some(h => h.routeId === 'r_leaf'))
+  const forgedTopo = rootTransport.decryptRootTopology()
+  assert.equal(forgedTopo.hosts.some(h => h.routeId === 'r_unissued'), false, 'Unissued child routeId must be dropped')
+  const leafAfterForge = forgedTopo.hosts.find(h => h.routeId === 'r_leaf')
+  assert.equal(leafAfterForge.hostName, undefined, 'Forged MITM summary must be discarded')
+  assert.equal(leafAfterForge.machinePublicKey, undefined, 'Compromised parent machinePublicKey must never replace Leaf pinned cert key')
+  forgedMidWs.close()
+
+  // Offline grandchild revocation sync: stop Mid & Leaf, revoke r_leaf on Root while Mid is offline,
+  // then bring Mid back online -> Mid receives synced revocation and rejects Leaf with 1008!
+  await leafTransport.disconnectActiveTreeSessions()
+  await midTransport.stop()
+
+  rootTransport.revokeSubtree('r_leaf')
+
+  midTransport = createTreeNodeTransport({
+    treeStore: midRt.treeStore,
+    getLocalSummary: () => ({ hostName: 'Mid', bots: [], rooms: [] }),
+  })
+  const midListen2 = await midTransport.listen({ host: '127.0.0.1', port: 0 })
+  await midTransport.connectEdge(rootListen.url).ready
+  await waitFor(() => midRt.treeStore.isRouteRevoked('r_leaf') === true)
+
+  const leafReconnect = leafTransport.connectEdge(midListen2.url, { autoReconnect: false })
+  await assert.rejects(() => leafReconnect.ready, /1008/)
+
+  // leaveLocal active teardown: hook onLeave -> disconnectActiveTreeSessions drops Mid from Root immediately
+  midRt.treeStore.onLeave(() => { void midTransport.disconnectActiveTreeSessions() })
+  midRt.treeStore.leaveLocal()
+  await waitFor(() => !rootTransport.decryptRootTopology().hosts.some(h => h.routeId === 'r_mid' && h.online))
+})

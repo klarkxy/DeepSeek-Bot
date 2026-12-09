@@ -5,7 +5,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { deviceIdFor, generateKeyPair, toBase64Url } from '../../link.js'
+import { remoteAccessError, remoteState } from './phone.js'
 import {
+  ROOT_CMD_REPLAY_WINDOW,
   createEncryptedRootVault,
   createNodeChallengeSigner,
   generateEd25519Identity,
@@ -21,9 +23,9 @@ import {
   verifyRootCommand,
   verifyTreeTunnelOffer,
 } from './tree/tree-identity.js'
+
 const invalid = message => Object.assign(new Error(message), { code: 'bot/invalid' })
 const refused = message => Object.assign(new Error(message), { code: 'bot/refused' })
-import { remoteAccessError } from './phone.js'
 
 const TREE_FILE = 'tree.json'
 const ROOT_WRAP_FILE = 'tree-root.key'
@@ -59,15 +61,32 @@ function loadOrCreateWrappingSecret(home, env = process.env) {
   return generated
 }
 
-function scrubSecretPlaintext(endpoint, value) {
-  if (!endpoint.startsWith('secret-') || value === null || typeof value !== 'object') return value
-  const clone = Array.isArray(value) ? [...value] : { ...value }
-  if (!Array.isArray(clone)) {
-    delete clone.plaintext
-    delete clone.value
-    delete clone.rawValue
+function sanitizeRemoteCommandValue(endpoint, value) {
+  if (value === null || typeof value !== 'object') return value
+  if (endpoint === 'state') {
+    const filtered = remoteState(value, { browser: false })
+    if (filtered && typeof filtered === 'object' && Object.hasOwn(filtered, 'api')) {
+      const next = { ...filtered }
+      delete next.api
+      return next
+    }
+    return filtered
   }
-  return clone
+  if (endpoint === 'folders' && Object.hasOwn(value, 'data')) {
+    const next = { ...value }
+    delete next.data
+    return next
+  }
+  if (endpoint.startsWith('secret-')) {
+    const clone = Array.isArray(value) ? [...value] : { ...value }
+    if (!Array.isArray(clone)) {
+      delete clone.plaintext
+      delete clone.value
+      delete clone.rawValue
+    }
+    return clone
+  }
+  return value
 }
 
 export function createTreeStore({ home, hostName = hostname(), env = process.env } = {}) {
@@ -76,6 +95,7 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
   let cachedRootSigner = null
   let cachedChallengeSigner = null
   const seenTunnelOfferIds = new Set()
+  const leaveListeners = new Set()
 
   const ensureLoaded = () => {
     if (state !== null) return state
@@ -105,7 +125,7 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
         issuedInvites: {}, // inviteId -> { ...envelope, consumedAt?: number }
         members: {}, // routeId -> { cert, label, parentRouteId, revokedAt?: number }
         revokedRouteIds: {}, // routeId -> revocation envelope
-        adopted: null, // { rootId, rootPublicKey, rootNoisePublicKey, inviteId, parentPath, parentRouteId, parentEndpoint, cert, lastRootSeq, lastRevokeSeq, adoptedAt }
+        adopted: null, // { rootId, rootPublicKey, rootNoisePublicKey, inviteId, parentPath, parentRouteId, parentEndpoint, cert, lastRootSeq, recentRootSeqs, lastRevokeSeq, adoptedAt }
       }
       save()
     }
@@ -115,6 +135,12 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
   const save = () => {
     if (!state) return
     writeAtomic0600(filePath, `${JSON.stringify(state, null, 2)}\n`)
+  }
+
+  const activeRootId = (s = ensureLoaded()) => {
+    if (s.mode === 'root' && s.rootVault) return s.rootVault.rootId
+    if (s.mode === 'adopted' && s.adopted) return s.adopted.rootId
+    return null
   }
 
   const getChallengeSigner = () => {
@@ -186,6 +212,7 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
     const secret = loadOrCreateWrappingSecret(home, env)
     s.rootVault = createEncryptedRootVault(secret)
     s.mode = 'root'
+    s.revokedRouteIds = {}
     cachedRootSigner = unlockRootSigner(s.rootVault, secret)
     save()
     return publicStatus()
@@ -235,6 +262,7 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
       throw refused('A host cannot adopt itself.')
     }
     s.mode = 'adopted'
+    s.revokedRouteIds = {}
     s.adopted = {
       rootId: verified.rootId,
       rootPublicKey: verified.rootPublicKey,
@@ -245,6 +273,7 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
       parentEndpoint: verified.parentEndpoint || '',
       cert: null,
       lastRootSeq: 0,
+      recentRootSeqs: [],
       lastRevokeSeq: 0,
       adoptedAt: now,
     }
@@ -293,6 +322,19 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
     }
     save()
     return cert
+  }
+
+  function getIssuedMember(routeId) {
+    const s = ensureLoaded()
+    if (s.mode !== 'root') return null
+    const entry = s.members?.[routeId]
+    if (!entry || !entry.cert) return null
+    return {
+      cert: entry.cert,
+      label: entry.label || entry.cert.machineId,
+      parentRouteId: entry.parentRouteId || entry.cert.parentRouteId,
+      revokedAt: entry.revokedAt ?? null,
+    }
   }
 
   function acceptMemberCertificate(cert) {
@@ -397,14 +439,23 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
       ? s.rootVault.publicKey
       : s.adopted?.rootPublicKey
     if (!pinnedPub) throw refused('Host is not part of a tree')
-    const lastRevokeSeq = s.adopted?.lastRevokeSeq ?? 0
     let body
     try {
-      body = verifyNodeRevocation(revocation, { pinnedRootPublicKey: pinnedPub, lastRevokeSeq })
+      body = verifyNodeRevocation(revocation, {
+        pinnedRootPublicKey: pinnedPub,
+        lastRevokeSeq: s.adopted?.lastRevokeSeq ?? 0,
+        allowHistorical: true,
+      })
     } catch (error) {
       throw refused(error?.message ?? String(error))
     }
-    if (s.adopted) s.adopted.lastRevokeSeq = body.seq
+    const existing = s.revokedRouteIds?.[body.revokedRouteId]
+    if (existing && Number.isSafeInteger(existing.seq) && existing.seq >= body.seq) {
+      return body
+    }
+    if (s.adopted) {
+      s.adopted.lastRevokeSeq = Math.max(s.adopted.lastRevokeSeq ?? 0, body.seq)
+    }
     s.revokedRouteIds[body.revokedRouteId] = revocation
     save()
     return body
@@ -412,7 +463,26 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
 
   function isRouteRevoked(routeId) {
     const s = ensureLoaded()
-    return Boolean(s.revokedRouteIds?.[routeId])
+    const rev = s.revokedRouteIds?.[routeId]
+    if (!rev) return false
+    const currentRoot = activeRootId(s)
+    if (!currentRoot) return false
+    return !rev.rootId || rev.rootId === currentRoot
+  }
+
+  function listRevocations() {
+    const s = ensureLoaded()
+    const currentRoot = activeRootId(s)
+    if (!currentRoot || !s.revokedRouteIds) return []
+    return Object.values(s.revokedRouteIds)
+      .filter(rev => rev && rev.rootId === currentRoot)
+      .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
+  }
+
+  function onLeave(listener) {
+    if (typeof listener !== 'function') return () => {}
+    leaveListeners.add(listener)
+    return () => leaveListeners.delete(listener)
   }
 
   function leaveLocal() {
@@ -422,7 +492,12 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
     }
     s.mode = 'standalone'
     s.adopted = null
+    s.revokedRouteIds = {}
+    seenTunnelOfferIds.clear()
     save()
+    for (const cb of [...leaveListeners]) {
+      try { cb() } catch {}
+    }
     return publicStatus()
   }
 
@@ -431,12 +506,16 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
     if (s.mode !== 'adopted' || !s.adopted) {
       throw refused('This host is not adopted by any root')
     }
+    const recent = Array.isArray(s.adopted.recentRootSeqs)
+      ? s.adopted.recentRootSeqs
+      : (s.adopted.lastRootSeq > 0 ? [s.adopted.lastRootSeq] : [])
     let verified
     try {
       verified = verifyRootCommand(envelope, {
         pinnedRootPublicKey: s.adopted.rootPublicKey,
         selfMachineId: s.machineId,
-        lastSeq: s.adopted.lastRootSeq,
+        lastSeq: s.adopted.lastRootSeq ?? 0,
+        seenSeqs: recent,
         now,
       })
     } catch (error) {
@@ -448,20 +527,31 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
       err.code = denied.code
       throw err
     }
-    s.adopted.lastRootSeq = verified.seq
+    const nextMaxSeq = Math.max(s.adopted.lastRootSeq ?? 0, verified.seq)
+    const floorSeq = Math.max(0, nextMaxSeq - ROOT_CMD_REPLAY_WINDOW)
+    s.adopted.lastRootSeq = nextMaxSeq
+    s.adopted.recentRootSeqs = [...recent.filter(seq => seq > floorSeq && seq !== verified.seq), verified.seq]
+      .slice(-ROOT_CMD_REPLAY_WINDOW)
     save()
     return verified
   }
 
   function nodeNoiseIdentity() {
     const s = ensureLoaded()
+    const isRoot = s.mode === 'root' && Boolean(s.rootVault)
+    const rootSigner = isRoot ? getRootSigner() : null
     return {
       machineId: s.machineId,
       publicKey: s.machinePublicKey,
       privateKey: s.machinePrivateKey,
-      signPublicKey: s.machineSignPublicKey,
-      challengeSigner: getChallengeSigner(),
-      pinnedRootPublicKey: s.mode === 'root' && s.rootVault
+      signPublicKey: isRoot ? s.rootVault.publicKey : s.machineSignPublicKey,
+      challengeSigner: isRoot
+        ? Object.freeze({
+            publicKey: s.rootVault.publicKey,
+            signChallenge: payload => rootSigner.signChallenge(payload),
+          })
+        : getChallengeSigner(),
+      pinnedRootPublicKey: isRoot
         ? s.rootVault.publicKey
         : (s.adopted?.rootPublicKey ?? null),
       rootNoisePublicKey: s.mode === 'root'
@@ -490,11 +580,14 @@ export function createTreeStore({ home, hostName = hostname(), env = process.env
     createInvite,
     joinWithInvite,
     issueCertificateForJoin,
+    getIssuedMember,
     acceptMemberCertificate,
     signCommandForTarget,
     createRevocation,
     applyRevocation,
     isRouteRevoked,
+    listRevocations,
+    onLeave,
     leaveLocal,
     verifyIncomingRootCommand,
     createTunnelOffer,
@@ -548,6 +641,7 @@ export function install(rt) {
   const store = createTreeStore({ home: rt.home })
   rt.treeStore = store
   const executedCommands = new Map() // commandId -> { at, result }
+  const inFlightCommands = new Map() // commandId -> Promise<any>
 
   rt.executeSignedRootCommand = async (envelope, options) => {
     const verified = store.verifyIncomingRootCommand(envelope, options)
@@ -555,26 +649,46 @@ export function install(rt) {
     if (cmdId && executedCommands.has(cmdId)) {
       return executedCommands.get(cmdId).result
     }
-    if (verified.endpoint === 'tree-unbind') {
-      const out = store.leaveLocal()
-      if (cmdId) executedCommands.set(cmdId, { at: Date.now(), result: out })
-      return out
+    if (cmdId && inFlightCommands.has(cmdId)) {
+      return await inFlightCommands.get(cmdId)
     }
-    const res = await rt.channelCall(verified.endpoint, verified.payload)
-    if (!res?.ok) {
-      const err = new Error(res?.error?.message ?? 'Remote root command failed')
-      err.code = res?.error?.code ?? 'bot/refused'
-      throw err
-    }
-    const scrubbed = scrubSecretPlaintext(verified.endpoint, res.value)
-    if (cmdId) {
-      executedCommands.set(cmdId, { at: Date.now(), result: scrubbed })
-      if (executedCommands.size > 128) {
-        const oldestKey = executedCommands.keys().next().value
-        if (oldestKey !== undefined) executedCommands.delete(oldestKey)
+
+    const executeOnce = (async () => {
+      if (verified.endpoint === 'tree-unbind') {
+        const out = store.leaveLocal()
+        if (cmdId) executedCommands.set(cmdId, { at: Date.now(), result: out })
+        return out
+      }
+      const res = await rt.channelCall(
+        verified.endpoint,
+        verified.payload,
+        undefined,
+        { remote: true, ownerComposer: true },
+      )
+      if (!res?.ok) {
+        const err = new Error(res?.error?.message ?? 'Remote root command failed')
+        err.code = res?.error?.code ?? 'bot/refused'
+        throw err
+      }
+      const scrubbed = sanitizeRemoteCommandValue(verified.endpoint, res.value)
+      if (cmdId) {
+        executedCommands.set(cmdId, { at: Date.now(), result: scrubbed })
+        if (executedCommands.size > 128) {
+          const oldestKey = executedCommands.keys().next().value
+          if (oldestKey !== undefined) executedCommands.delete(oldestKey)
+        }
+      }
+      return scrubbed
+    })()
+
+    if (cmdId) inFlightCommands.set(cmdId, executeOnce)
+    try {
+      return await executeOnce
+    } finally {
+      if (cmdId && inFlightCommands.get(cmdId) === executeOnce) {
+        inFlightCommands.delete(cmdId)
       }
     }
-    return scrubbed
   }
 
   rt.registerChannelRoutes('tree', treeStoreRoutes(rt))

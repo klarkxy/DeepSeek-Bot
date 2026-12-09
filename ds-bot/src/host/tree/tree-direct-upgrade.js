@@ -108,6 +108,45 @@ export function discoverDirectCandidates({
   return ordered
 }
 
+export function sanitizeDirectCandidatesOnRoot(rawCandidates, {
+  allowLoopback = true,
+  maxCandidates = 8,
+} = {}) {
+  if (!Array.isArray(rawCandidates)) return []
+  const seen = new Set()
+  const valid = []
+  for (const raw of rawCandidates) {
+    if (valid.length >= maxCandidates) break
+    if (typeof raw !== 'string') continue
+    const trimmed = raw.trim()
+    if (trimmed === '' || trimmed.length > 512) continue
+    let parsed
+    try {
+      parsed = new URL(trimmed)
+    } catch {
+      continue
+    }
+    if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') continue
+    if (parsed.username !== '' || parsed.password !== '') continue
+    if (parsed.pathname !== TREE_DIRECT_WS_PATH) continue
+    const portNum = parsed.port === '' ? (parsed.protocol === 'wss:' ? 443 : 80) : Number(parsed.port)
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) continue
+    const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+    if (host === '' || host === '0.0.0.0' || host === '::') continue
+    if (host.startsWith('169.254.') || host.startsWith('fe80:')) continue
+    const isLoopback = host === 'localhost' || host === '::1' || host.startsWith('127.')
+    if (isLoopback && !allowLoopback) continue
+    parsed.search = ''
+    parsed.hash = ''
+    const clean = parsed.toString()
+    if (!seen.has(clean)) {
+      seen.add(clean)
+      valid.push(clean)
+    }
+  }
+  return valid
+}
+
 export function createDirectTicketBook({
   ttlMs = DEFAULT_DIRECT_TICKET_TTL_MS,
   maxTickets = 64,
@@ -697,6 +736,12 @@ export async function dialRelayEdgeSocket({
   })
 
   await rpcClient.connect()
-  await rpcClient.rpc('tree.edge.open', { edgeSessionId })
+  try {
+    await rpcClient.rpc('tree.edge.open', { edgeSessionId })
+  } catch (error) {
+    localClosing = true
+    await rpcClient.close().catch(() => {})
+    throw error
+  }
   return vws
 }

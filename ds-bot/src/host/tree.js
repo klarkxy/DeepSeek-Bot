@@ -2,7 +2,7 @@
 // encrypts local Bot/room summaries exclusively to Root's X25519 key, executes verified
 // signed `root` commands, and exposes a 0600 local-owner loopback bridge for `ds-bot tree` & `--host`.
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import { toBase64Url } from '../../link.js'
@@ -34,66 +34,113 @@ function safeTokenMatch(expected, provided) {
 
 export function startLocalOwnerTreeBridge(rt) {
   const token = toBase64Url(new Uint8Array(randomBytes(32)))
+  const instanceId = toBase64Url(new Uint8Array(randomBytes(8)))
   const infoFile = join(rt.home, TREE_LOCAL_FILE)
   let closed = false
+  let server = null
+  let reconcileTimer = null
 
-  const server = createServer(async (req, res) => {
-    const sendJson = (status, body) => {
-      res.writeHead(status, { 'content-type': 'application/json' })
-      res.end(JSON.stringify(body))
-    }
+  const isReadOnlyHost = () => typeof rt.readOnly === 'function' && rt.readOnly() !== undefined
+
+  const removeOwnBridgeFile = () => {
     try {
-      const auth = String(req.headers.authorization ?? '')
-      const bearer = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
-      if (!safeTokenMatch(token, bearer)) {
-        sendJson(401, { ok: false, error: { code: 'bot/unauthorized', message: 'Invalid local tree owner token' } })
-        return
+      const current = JSON.parse(readFileSync(infoFile, 'utf8'))
+      if (current?.pid === process.pid && current?.instanceId === instanceId) {
+        rmSync(infoFile, { force: true })
       }
-      if (req.method !== 'POST' || req.url !== '/v1/tree-local') {
-        sendJson(404, { ok: false, error: { code: 'bot/not-found', message: 'Not found' } })
-        return
+    } catch {
+      // File absent or owned by another writer instance.
+    }
+  }
+
+  const stopListening = () => {
+    removeOwnBridgeFile()
+    if (server) {
+      const s = server
+      server = null
+      try { s.close() } catch {}
+    }
+  }
+
+  const ensureListening = () => {
+    if (closed || isReadOnlyHost()) {
+      if (server) stopListening()
+      return
+    }
+    if (server) return
+
+    const srv = createServer(async (req, res) => {
+      const sendJson = (status, body) => {
+        res.writeHead(status, { 'content-type': 'application/json' })
+        res.end(JSON.stringify(body))
       }
-      const chunks = []
-      let total = 0
-      for await (const chunk of req) {
-        total += chunk.length
-        if (total > 2 * 1024 * 1024) {
-          sendJson(413, { ok: false, error: { code: 'bot/invalid', message: 'Payload too large' } })
+      try {
+        const auth = String(req.headers.authorization ?? '')
+        const bearer = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
+        if (!safeTokenMatch(token, bearer)) {
+          sendJson(401, { ok: false, error: { code: 'bot/unauthorized', message: 'Invalid local tree owner token' } })
           return
         }
-        chunks.push(chunk)
+        if (req.method !== 'POST' || req.url !== '/v1/tree-local') {
+          sendJson(404, { ok: false, error: { code: 'bot/not-found', message: 'Not found' } })
+          return
+        }
+        const chunks = []
+        let total = 0
+        for await (const chunk of req) {
+          total += chunk.length
+          if (total > 2 * 1024 * 1024) {
+            sendJson(413, { ok: false, error: { code: 'bot/invalid', message: 'Payload too large' } })
+            return
+          }
+          chunks.push(chunk)
+        }
+        const body = chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}
+        const { endpoint, payload = {} } = body
+        const result = await rt.channelCall(endpoint, payload)
+        sendJson(200, result)
+      } catch (error) {
+        sendJson(400, {
+          ok: false,
+          error: { code: error?.code ?? 'bot/invalid', message: error?.message ?? String(error) },
+        })
       }
-      const body = chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}
-      const { endpoint, payload = {} } = body
-      const result = await rt.channelCall(endpoint, payload)
-      sendJson(200, result)
-    } catch (error) {
-      sendJson(400, {
-        ok: false,
-        error: { code: error?.code ?? 'bot/invalid', message: error?.message ?? String(error) },
-      })
-    }
-  })
+    })
 
-  server.listen(0, '127.0.0.1', () => {
-    if (closed) return
-    const addr = server.address()
-    const port = typeof addr === 'object' && addr ? addr.port : 0
-    if (port > 0) {
-      writeAtomic0600(infoFile, {
-        pid: process.pid,
-        baseUrl: `http://127.0.0.1:${port}`,
-        token,
-      })
-    }
-  })
-  server.unref?.()
+    server = srv
+    srv.listen(0, '127.0.0.1', () => {
+      if (closed || server !== srv || isReadOnlyHost()) {
+        try { srv.close() } catch {}
+        return
+      }
+      const addr = srv.address()
+      const port = typeof addr === 'object' && addr ? addr.port : 0
+      if (port > 0) {
+        writeAtomic0600(infoFile, {
+          pid: process.pid,
+          instanceId,
+          baseUrl: `http://127.0.0.1:${port}`,
+          token,
+        })
+      }
+    })
+    srv.unref?.()
+  }
+
+  ensureListening()
+  if (typeof rt.readOnly === 'function') {
+    reconcileTimer = setInterval(ensureListening, 1_000)
+    reconcileTimer.unref?.()
+  }
 
   return () => {
     if (closed) return
     closed = true
-    rmSync(infoFile, { force: true })
-    try { server.close() } catch {}
+    if (reconcileTimer) {
+      clearInterval(reconcileTimer)
+      reconcileTimer = null
+    }
+    stopListening()
   }
 }
 
@@ -101,15 +148,22 @@ export function install(rt) {
   const getLocalSummary = () => {
     const bots = Object.values(rt.state?.bots ?? {}).map(b => ({
       id: b.id,
+      sessionId: rt.chatOf?.(b.id) ?? b.sessionId ?? b.id,
       name: b.name,
       role: b.role ?? '',
+      model: b.model ?? '',
       hidden: Boolean(b.hidden),
     }))
-    const rooms = Object.values(rt.state?.rooms ?? {}).map(r => ({
-      id: r.id,
-      name: r.name,
-      members: Array.isArray(r.members) ? [...r.members] : [],
-    }))
+    const rooms = Object.values(rt.state?.rooms ?? {})
+      .filter(r => r && r.named !== false)
+      .map(r => ({
+        id: r.id,
+        sessionId: rt.sessionOfRoom?.(r) ?? r.sessionId ?? r.id,
+        name: r.name,
+        named: true,
+        admin: r.admin ?? '',
+        members: Array.isArray(r.members) ? [...r.members] : [],
+      }))
     return {
       hostName: rt.treeStore.publicStatus().hostName,
       bots,
@@ -135,10 +189,15 @@ export function install(rt) {
   rt.tree = transport
   rt.ctx.effect(() => {
     let active = true
+    transport.resume?.()
     const stopBridge = startLocalOwnerTreeBridge(rt)
+    const offLeave = rt.treeStore.onLeave?.(() => {
+      void transport.disconnectActiveTreeSessions()
+    })
     void rt.load().then(() => { if (active) transport.pushRegisterUpstream() }, () => {})
     return () => {
       active = false
+      offLeave?.()
       stopBridge()
       void transport.stop()
     }

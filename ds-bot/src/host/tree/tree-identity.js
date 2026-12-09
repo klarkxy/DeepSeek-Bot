@@ -15,6 +15,7 @@ import {
 import { deviceIdFor, fromBase64Url, toBase64Url } from '../../../link.js'
 
 export const TREE_INVITE_SCHEME = 'dsbot-tree://invite'
+export const ROOT_CMD_REPLAY_WINDOW = 64
 const DOMAIN_INVITE = 'DS-BOT-TREE-INVITE-V1\n'
 const DOMAIN_CERT = 'DS-BOT-TREE-CERT-V1\n'
 const DOMAIN_CMD = 'DS-BOT-TREE-CMD-V1\n'
@@ -175,6 +176,7 @@ export function unlockRootSigner(vault, wrappingSecret) {
     signCertificate: payload => signDomain(DOMAIN_CERT, payload),
     signCommand: payload => signDomain(DOMAIN_CMD, payload),
     signRevocation: payload => signDomain(DOMAIN_REVOKE, payload),
+    signChallenge: payload => signDomain(DOMAIN_CHALLENGE, payload),
     signTunnelOffer: payload => signDomain(DOMAIN_TUNNEL, payload),
   })
 }
@@ -366,6 +368,8 @@ export function verifyRootCommand(envelope, {
   pinnedRootPublicKey,
   selfMachineId,
   lastSeq = 0,
+  seenSeqs = null,
+  replayWindowSize = ROOT_CMD_REPLAY_WINDOW,
   now = Date.now(),
   maxSkewMs = 5 * 60_000,
 } = {}) {
@@ -385,7 +389,17 @@ export function verifyRootCommand(envelope, {
   if (!Number.isFinite(envelope.timestamp) || Math.abs(now - envelope.timestamp) > maxSkewMs) {
     throw new Error('Root command timestamp is outside the allowed replay window')
   }
-  if (!Number.isSafeInteger(envelope.seq) || envelope.seq <= lastSeq) {
+  if (!Number.isSafeInteger(envelope.seq) || envelope.seq < 1) {
+    throw new Error(`Invalid root command seq ${String(envelope.seq)}`)
+  }
+  if (seenSeqs !== null && seenSeqs !== undefined) {
+    const seen = seenSeqs instanceof Set ? seenSeqs : new Set(seenSeqs)
+    const maxSeq = Math.max(lastSeq, ...seen)
+    const floorSeq = Math.max(0, maxSeq - replayWindowSize)
+    if (seen.has(envelope.seq) || envelope.seq <= floorSeq) {
+      throw new Error(`Replayed or stale root command seq ${String(envelope.seq)} (maxSeq=${String(maxSeq)})`)
+    }
+  } else if (envelope.seq <= lastSeq) {
     throw new Error(`Replayed or out-of-order root command seq ${String(envelope.seq)} (lastSeq=${String(lastSeq)})`)
   }
   const { signature, ...body } = envelope
@@ -426,6 +440,7 @@ export function signNodeRevocation(signer, {
 export function verifyNodeRevocation(envelope, {
   pinnedRootPublicKey,
   lastRevokeSeq = 0,
+  allowHistorical = false,
 } = {}) {
   if (!envelope || envelope.v !== 1 || typeof envelope.signature !== 'string') {
     throw new Error('Malformed node revocation envelope')
@@ -436,7 +451,7 @@ export function verifyNodeRevocation(envelope, {
   if (deviceIdFor(pinnedRootPublicKey) !== envelope.rootId) {
     throw new Error('Revocation rootId does not match pinned root')
   }
-  if (!Number.isSafeInteger(envelope.seq) || envelope.seq <= lastRevokeSeq) {
+  if (!Number.isSafeInteger(envelope.seq) || envelope.seq < 1 || (!allowHistorical && envelope.seq <= lastRevokeSeq)) {
     throw new Error('Replayed or stale revocation seq')
   }
   const { signature, ...body } = envelope
@@ -447,6 +462,7 @@ export function verifyNodeRevocation(envelope, {
   }
   return body
 }
+
 export function signTreeTunnelOffer(signer, {
   offerId = randomUUID(),
   rootMachineId,
