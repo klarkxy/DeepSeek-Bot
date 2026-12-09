@@ -98,11 +98,9 @@ try {
     pkg.dependencies['left-pad'] = 'file:/tmp/left-pad.tgz';
     fs.writeFileSync(profile + 'package.json', JSON.stringify(pkg, null, 2) + '\\n');
     fs.mkdirSync(profile + 'node_modules/left-pad', { recursive: true });
-    fs.writeFileSync(profile + 'package.json.tmp', '');
-    fs.rmSync(profile + 'package.json.tmp', { force: true });
     fs.writeFileSync(profile + 'node_modules/left-pad/package.json', JSON.stringify({ name: 'left-pad', version: '1.3.0', main: 'index.js' }));
     fs.writeFileSync(profile + 'node_modules/left-pad/index.js', 'module.exports = (value) => String(value)\\n');
-  `.replace("    fs.writeFileSync(profile + 'package.json.tmp', '');\n    fs.rmSync(profile + 'package.json.tmp', { force: true });\n", '')
+  `
   docker([
     'run', '--rm', '--network', 'none', '--user', 'root', '--entrypoint', 'node',
     ...dataMounts, releaseImage, '-e', addLocalDependency,
