@@ -20,7 +20,7 @@ const { chmod, cp, lstat, mkdir, readdir, readFile, rename, rm, writeFile } = di
 // that the app does not have.
 export const MODEL_ROWS = ['llm-deepseek', 'llm-deepseek-account', 'llm-pi-ai', 'agent-default-model', 'agent-preset-registry']
 // The team's lock, its turns in flight and its workspace belong to the old home.
-const LEFT_BEHIND = new Set(['state.lock', 'inflight.json', 'workspace'])
+const LEFT_BEHIND = new Set(['state.lock', 'serve.pid', 'inflight.json', 'workspace'])
 const LOCK_STALE_MS = 60_000
 // Folders that a project makes again from its own files (windows-onboarding §4): the import card
 // offers to leave them out of the work files, and does so by default from 200 MB on.

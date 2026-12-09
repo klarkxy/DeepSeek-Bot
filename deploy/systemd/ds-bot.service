@@ -11,11 +11,10 @@ Group=dsbot
 UMask=0077
 WorkingDirectory=/var/lib/ds-bot
 Environment=DS_BOT_HOME=/var/lib/ds-bot
-Environment=DSH_TELEMETRY_DISABLED=0
 # Optional unattended unlock for an encrypted secrets.json store:
 # Environment=DS_BOT_SECRETS_PASSPHRASE_FILE=/etc/ds-bot/secrets.passphrase
 ExecStart=/usr/bin/env ds-bot serve --home /var/lib/ds-bot --host 127.0.0.1 --port 3080 --ui web
-ExecStop=/usr/bin/env ds-bot serve stop --home /var/lib/ds-bot
+ExecStop=/usr/bin/env ds-bot serve stop --home /var/lib/ds-bot --timeout 25000
 KillMode=mixed
 KillSignal=SIGTERM
 TimeoutStopSec=30

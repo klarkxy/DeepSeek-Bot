@@ -19,13 +19,24 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const DOCTOR_BIN = join(HERE, 'ds-bot-doctor.mjs')
 
 export function resolveEngineAppDir(env = process.env) {
+  const rawExplicit = typeof env?.DS_BOT_ENGINE_ROOT === 'string' && env.DS_BOT_ENGINE_ROOT.trim() !== ''
+    ? env.DS_BOT_ENGINE_ROOT.trim()
+    : null
+  if (rawExplicit !== null) {
+    const explicitRoot = resolve(rawExplicit)
+    for (const dir of [explicitRoot, resolve(explicitRoot, 'app')]) {
+      if (existsSync(join(dir, 'src', 'serve-runner.mjs')) && existsSync(join(dir, 'src', 'init-cli.mjs'))) {
+        return dir
+      }
+    }
+    throw new Error(
+      `Invalid DS_BOT_ENGINE_ROOT "${rawExplicit}": engine runtime (src/serve-runner.mjs) not found.`,
+    )
+  }
   const candidates = [
-    typeof env?.DS_BOT_ENGINE_ROOT === 'string' && env.DS_BOT_ENGINE_ROOT.trim() !== ''
-      ? resolve(env.DS_BOT_ENGINE_ROOT.trim())
-      : null,
     resolve(HERE, '..', '..', 'app'),
     resolve(HERE, '..', '..', '..'),
-  ].filter(Boolean)
+  ]
   for (const dir of candidates) {
     if (existsSync(join(dir, 'src', 'serve-runner.mjs')) && existsSync(join(dir, 'src', 'init-cli.mjs'))) {
       return dir
@@ -35,9 +46,21 @@ export function resolveEngineAppDir(env = process.env) {
     'ds-bot serve/init requires the DS Bot engine runtime (app/). Run from a DS Bot installation or set DS_BOT_ENGINE_ROOT.',
   )
 }
+
 const MAX_ATTACH_BYTES = 32 * 1024 * 1024
 const MAX_ATTACH_COUNT = 20
 const MULTI_FLAGS = new Set(['attach'])
+const BOOLEAN_FLAGS = new Set([
+  'json',
+  'help',
+  'no-import',
+  'non-interactive',
+  'cancel',
+  'task',
+  'stream',
+  'dry-run',
+  'force',
+])
 
 function desktopDataDir() {
   const home = homedir()
@@ -121,18 +144,32 @@ function parseFlags(argv) {
   }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
+    if (arg === '-h') {
+      setFlag('help', true)
+      continue
+    }
     if (!arg.startsWith('--')) {
       positional.push(arg)
       continue
     }
     const eq = arg.indexOf('=')
     if (eq > 2) {
-      setFlag(arg.slice(2, eq), arg.slice(eq + 1))
+      const name = arg.slice(2, eq)
+      const val = arg.slice(eq + 1)
+      if (BOOLEAN_FLAGS.has(name)) {
+        setFlag(name, val !== 'false' && val !== '0')
+      } else {
+        setFlag(name, val)
+      }
       continue
     }
     const name = arg.slice(2)
+    if (BOOLEAN_FLAGS.has(name)) {
+      setFlag(name, true)
+      continue
+    }
     const next = argv[i + 1]
-    if (next === undefined || next.startsWith('--')) {
+    if (next === undefined || next === '-h' || next.startsWith('--')) {
       setFlag(name, true)
     } else {
       setFlag(name, next)
@@ -140,6 +177,16 @@ function parseFlags(argv) {
     }
   }
   return { flags, positional }
+}
+
+function validateValueFlags(flags, names, cmdLabel) {
+  for (const name of names) {
+    if (flags[name] === true || (typeof flags[name] === 'string' && flags[name].trim() === '')) {
+      console.error(`ds-bot ${cmdLabel}: --${name} requires a value`)
+      return false
+    }
+  }
+  return true
 }
 
 function usage() {
@@ -473,8 +520,31 @@ export async function main(argv) {
       ].join('\n'))
       return 0
     }
-    if (sub !== undefined && sub !== 'status' && sub !== 'stop') {
-      console.error(`ds-bot serve: unknown subcommand "${sub}" (expected "status" or "stop")`)
+    if (positional.length > 1 || (sub !== undefined && sub !== 'status' && sub !== 'stop')) {
+      const bad = positional.length > 1 ? positional[1] : sub
+      console.error(`ds-bot serve: unknown subcommand "${bad}" (expected "status" or "stop")`)
+      return 2
+    }
+    if (!validateValueFlags(flags, ['home', 'host', 'port', 'ui', 'timeout', 'link-listen', 'trusted-hosts'], 'serve')) {
+      return 2
+    }
+    if (flags.port !== undefined) {
+      const portNum = Number(flags.port)
+      if (!Number.isInteger(portNum) || portNum < 0 || portNum > 65535) {
+        console.error(`ds-bot serve: invalid --port "${flags.port}" (expected an integer between 0 and 65535)`)
+        return 2
+      }
+    }
+    if (flags.timeout !== undefined) {
+      const timeoutNum = Number(flags.timeout)
+      if (!Number.isSafeInteger(timeoutNum) || timeoutNum <= 0) {
+        console.error(`ds-bot serve: invalid --timeout "${flags.timeout}" (expected a positive integer in milliseconds)`)
+        return 2
+      }
+    }
+    const ui = typeof flags.ui === 'string' ? flags.ui : undefined
+    if (ui !== undefined && ui !== 'web' && ui !== 'none') {
+      console.error(`ds-bot serve: invalid --ui "${ui}" (expected "web" or "none")`)
       return 2
     }
     try {
@@ -505,16 +575,11 @@ export async function main(argv) {
         }
         return 0
       }
-      const ui = typeof flags.ui === 'string' ? flags.ui : undefined
-      if (ui !== undefined && ui !== 'web' && ui !== 'none') {
-        console.error(`ds-bot serve: invalid --ui "${ui}" (expected "web" or "none")`)
-        return 2
-      }
       const code = await runnerMod.runServe({
         home,
         host: typeof flags.host === 'string' ? flags.host : undefined,
-        port: flags.port !== undefined && flags.port !== true ? String(flags.port) : undefined,
-        ui: ui ?? 'web',
+        port: flags.port !== undefined ? String(flags.port) : undefined,
+        ...(ui !== undefined ? { ui } : {}),
         linkListen: typeof flags['link-listen'] === 'string' ? flags['link-listen'] : undefined,
         trustedHosts: typeof flags['trusted-hosts'] === 'string' ? flags['trusted-hosts'] : undefined,
       })
@@ -526,7 +591,7 @@ export async function main(argv) {
   }
 
   if (command === 'init') {
-    const { flags } = parseFlags(rest)
+    const { flags, positional } = parseFlags(rest)
     if (flags.help === true) {
       console.log([
         'Usage:',
@@ -535,13 +600,24 @@ export async function main(argv) {
       ].join('\n'))
       return 0
     }
+    if (positional.length > 0) {
+      console.error(`ds-bot init: unexpected positional argument "${positional[0]}"`)
+      return 2
+    }
+    if (!validateValueFlags(flags, ['home', 'workspace', 'provider', 'api-key', 'base-url', 'passphrase-file'], 'init')) {
+      return 2
+    }
+    if (typeof flags.import === 'string' && flags.import.trim() === '') {
+      console.error('ds-bot init: --import path cannot be empty')
+      return 2
+    }
     try {
       const appDir = resolveEngineAppDir()
       const initMod = await import(pathToFileURL(join(appDir, 'src', 'init-cli.mjs')).href)
       const result = await initMod.runInit({
         home: typeof flags.home === 'string' ? flags.home : undefined,
         workspace: typeof flags.workspace === 'string' ? flags.workspace : undefined,
-        provider: typeof flags.provider === 'string' ? flags.provider : 'deepseek',
+        ...(typeof flags.provider === 'string' ? { provider: flags.provider } : {}),
         apiKey: typeof flags['api-key'] === 'string' ? flags['api-key'] : undefined,
         baseUrl: typeof flags['base-url'] === 'string' ? flags['base-url'] : undefined,
         importFrom: flags.import === true ? true : (typeof flags.import === 'string' ? flags.import : undefined),
