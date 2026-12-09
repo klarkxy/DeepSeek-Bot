@@ -581,6 +581,106 @@ export function install(rt) {
     requestBody: 'buffered',
     fetch: async (request) => {
       const query = new URL(request.url).searchParams
+      const rawId = query.get('id')
+      if (typeof rawId === 'string' && rawId.startsWith('root/') && rawId.includes(':')) {
+        await rt.load()
+        if (rt.treeStore?.publicStatus?.()?.mode !== 'root' || !rt.tree?.callRemoteAsRoot) {
+          return Response.json(
+            { ok: false, error: { code: 'bot/refused', message: 'Remote tree sessions are only accessible on the tree root', details: {} } },
+            { status: 403 },
+          )
+        }
+        const colon = rawId.indexOf(':')
+        const hostPath = rawId.slice(0, colon)
+        const bareId = rawId.slice(colon + 1)
+        const rawParent = query.get('parent')
+        const bareParent = typeof rawParent === 'string' && rawParent.startsWith(`${hostPath}:`)
+          ? rawParent.slice(hostPath.length + 1)
+          : rawParent
+        let max
+        let after
+        try {
+          max = whole(query.get('max'), 'max', 1)
+          after = whole(query.get('after'), 'after', 0)
+          addressOf({ sessionId: bareId, parent: bareParent, mode: query.get('mode') })
+        } catch (error) {
+          return Response.json(
+            { ok: false, error: { code: error.code ?? 'bot/invalid', message: error.message, details: {} } },
+            { status: error.code === 'bot/refused' ? 403 : 400 },
+          )
+        }
+        const stop = new AbortController()
+        const ended = () => stop.abort()
+        request.signal.addEventListener('abort', ended, { once: true })
+        if (request.signal.aborted) ended()
+        let keepalive
+        const body = new ReadableStream({
+          start(stream) {
+            const write = (event, data) => {
+              try {
+                stream.enqueue(encoder.encode(data === undefined ? event : `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
+                return true
+              } catch {
+                stop.abort()
+                return false
+              }
+            }
+            const pumpRemote = async () => {
+              keepalive = setInterval(() => write(': keepalive\n\n'), KEEPALIVE_MS)
+              keepalive.unref?.()
+              open.add(ended)
+              try {
+                const mode = query.get('mode') || undefined
+                const initialPage = await rt.tree.callRemoteAsRoot(hostPath, 'session-page', {
+                  sessionId: bareId,
+                  ...(bareParent ? { parent: bareParent } : {}),
+                  ...(mode ? { mode } : {}),
+                  ...(max === undefined ? {} : { maxMessages: max }),
+                })
+                if (stop.signal.aborted) return
+                let cursor = Number.isSafeInteger(initialPage?.cursor) ? initialPage.cursor : (after ?? -1)
+                if (!write('frame', { type: 'snapshot', ...initialPage })) return
+                while (!stop.signal.aborted) {
+                  await new Promise((resolveWait) => {
+                    const t = setTimeout(resolveWait, 1_200)
+                    t.unref?.()
+                    stop.signal.addEventListener('abort', () => { clearTimeout(t); resolveWait() }, { once: true })
+                  })
+                  if (stop.signal.aborted) break
+                  const latestPage = await rt.tree.callRemoteAsRoot(hostPath, 'session-page', {
+                    sessionId: bareId,
+                    ...(bareParent ? { parent: bareParent } : {}),
+                    ...(mode ? { mode } : {}),
+                    ...(max === undefined ? { maxMessages: 50 } : { maxMessages: max }),
+                  })
+                  if (stop.signal.aborted) break
+                  const recs = Array.isArray(latestPage?.records) ? latestPage.records : []
+                  for (const rec of recs) {
+                    const seq = rec?.event?.seq
+                    if (Number.isSafeInteger(seq) && seq > cursor) {
+                      cursor = seq
+                      if (!write('frame', { type: 'event', event: rec.event })) return
+                    }
+                  }
+                }
+              } catch (error) {
+                if (!stop.signal.aborted) {
+                  const mapped = windowError(error)
+                  write('error', { code: errorCode(mapped), message: mapped.message })
+                }
+              } finally {
+                clearInterval(keepalive)
+                open.delete(ended)
+                request.signal.removeEventListener('abort', ended)
+                try { stream.close() } catch {}
+              }
+            }
+            void pumpRemote()
+          },
+          cancel() { stop.abort() },
+        })
+        return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' } })
+      }
       const stats = query.get('stats') === '1'
       let follow
       try {

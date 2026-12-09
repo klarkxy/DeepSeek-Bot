@@ -1,9 +1,101 @@
 // Host runtime integration for the DS Bot machine tree: mounts `createTreeNodeTransport`,
 // encrypts local Bot/room summaries exclusively to Root's X25519 key, executes verified
-// signed `root` commands, and exposes `tree-listen`, `tree-connect`, `tree-topology`, `tree-rpc`.
+// signed `root` commands, and exposes a 0600 local-owner loopback bridge for `ds-bot tree` & `--host`.
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { dirname, join } from 'node:path'
+import { toBase64Url } from '../../link.js'
 import { createTreeNodeTransport } from './tree/tree-transport.js'
 
 const invalid = message => Object.assign(new Error(message), { code: 'bot/invalid' })
+const TREE_LOCAL_FILE = 'tree-local.json'
+
+function writeAtomic0600(file, data) {
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`
+  writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 })
+  if (process.platform !== 'win32') {
+    try { chmodSync(tmp, 0o600) } catch {}
+  }
+  renameSync(tmp, file)
+  if (process.platform !== 'win32') {
+    try { chmodSync(file, 0o600) } catch {}
+  }
+}
+
+function safeTokenMatch(expected, provided) {
+  if (typeof expected !== 'string' || typeof provided !== 'string') return false
+  const a = Buffer.from(expected, 'utf8')
+  const b = Buffer.from(provided, 'utf8')
+  if (a.byteLength !== b.byteLength || a.byteLength === 0) return false
+  return timingSafeEqual(a, b)
+}
+
+export function startLocalOwnerTreeBridge(rt) {
+  const token = toBase64Url(new Uint8Array(randomBytes(32)))
+  const infoFile = join(rt.home, TREE_LOCAL_FILE)
+  let closed = false
+
+  const server = createServer(async (req, res) => {
+    const sendJson = (status, body) => {
+      res.writeHead(status, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(body))
+    }
+    try {
+      const auth = String(req.headers.authorization ?? '')
+      const bearer = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
+      if (!safeTokenMatch(token, bearer)) {
+        sendJson(401, { ok: false, error: { code: 'bot/unauthorized', message: 'Invalid local tree owner token' } })
+        return
+      }
+      if (req.method !== 'POST' || req.url !== '/v1/tree-local') {
+        sendJson(404, { ok: false, error: { code: 'bot/not-found', message: 'Not found' } })
+        return
+      }
+      const chunks = []
+      let total = 0
+      for await (const chunk of req) {
+        total += chunk.length
+        if (total > 2 * 1024 * 1024) {
+          sendJson(413, { ok: false, error: { code: 'bot/invalid', message: 'Payload too large' } })
+          return
+        }
+        chunks.push(chunk)
+      }
+      const body = chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}
+      const { endpoint, payload = {} } = body
+      const result = await rt.channelCall(endpoint, payload)
+      sendJson(200, result)
+    } catch (error) {
+      sendJson(400, {
+        ok: false,
+        error: { code: error?.code ?? 'bot/invalid', message: error?.message ?? String(error) },
+      })
+    }
+  })
+
+  server.listen(0, '127.0.0.1', () => {
+    if (closed) return
+    const addr = server.address()
+    const port = typeof addr === 'object' && addr ? addr.port : 0
+    if (port > 0) {
+      writeAtomic0600(infoFile, {
+        pid: process.pid,
+        baseUrl: `http://127.0.0.1:${port}`,
+        token,
+      })
+    }
+  })
+  server.unref?.()
+
+  return () => {
+    if (closed) return
+    closed = true
+    rmSync(infoFile, { force: true })
+    try { server.close() } catch {}
+  }
+}
 
 export function install(rt) {
   const getLocalSummary = () => {
@@ -43,9 +135,11 @@ export function install(rt) {
   rt.tree = transport
   rt.ctx.effect(() => {
     let active = true
+    const stopBridge = startLocalOwnerTreeBridge(rt)
     void rt.load().then(() => { if (active) transport.pushRegisterUpstream() }, () => {})
     return () => {
       active = false
+      stopBridge()
       void transport.stop()
     }
   }, 'ds-bot: machine tree transport')

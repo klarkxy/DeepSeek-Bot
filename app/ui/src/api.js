@@ -395,3 +395,19 @@ export function openSessionFollow({ sessionId, parent, mode, max, after, stats }
 }
 
 export { uploadAttachment } from './upload.js'
+
+/**
+ * Uniform host transport abstraction (`local` loopback HTTP/SSE vs remote tree `RpcClient`).
+ */
+export function createHttpHostTransport({ callFn, openFeedFn = openFeed, openSessionFollowFn = openSessionFollow } = {}) {
+  if (typeof callFn !== 'function') {
+    throw new Error('createHttpHostTransport requires callFn')
+  }
+  return Object.freeze({
+    kind: 'local',
+    hostPath: 'root',
+    call: (endpoint, payload, signal) => callFn(endpoint, payload, signal),
+    openFeed: onEvent => openFeedFn(onEvent),
+    openSessionFollow: (request, onEvent) => openSessionFollowFn(request, onEvent),
+  })
+}

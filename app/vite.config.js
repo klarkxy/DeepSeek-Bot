@@ -8,6 +8,7 @@ import { scaleCss } from '../ds-bot/src/client/css-scale.js'
 const here = fileURLToPath(new URL('.', import.meta.url))
 const clientDir = resolve(here, '../ds-bot/src/client')
 const primitives = fileURLToPath(new URL('./ui/src/primitives.js', import.meta.url))
+const clientApiBridge = fileURLToPath(new URL('./ui/src/client-api-bridge.js', import.meta.url))
 const lazySettingsEntry = fileURLToPath(new URL('./ui/src/settings-entry-lazy.js', import.meta.url))
 const lazySettingsPages = fileURLToPath(new URL('./ui/src/settings-pages-lazy.js', import.meta.url))
 const lazyClientDir = fileURLToPath(new URL('./ui/src/lazy-client/', import.meta.url))
@@ -223,6 +224,7 @@ const ownPrimitives = {
     const imp = importer?.replaceAll('\\', '/') ?? ''
     const fromClient = imp.includes('/ds-bot/src/client/')
     const fromUi = imp.includes('/app/ui/src/') && !imp.includes('/app/ui/src/lazy-client/')
+    if (!imp.endsWith('/app/ui/src/client-api-bridge.js') && ((norm === './api.js' && fromClient) || norm.endsWith('/ds-bot/src/client/api.js'))) return clientApiBridge
     if ((norm === './dsh-primitives.js' && fromClient)
       || norm.endsWith('/ds-bot/src/client/dsh-primitives.js')) return primitives
     if ((norm === './settings-entry.js' && fromClient)

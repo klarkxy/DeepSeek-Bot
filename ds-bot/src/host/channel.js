@@ -521,6 +521,7 @@ export function install(rt) {
   }
   const view = () => ({
     revision: state.revision,
+    ...(rt.treeStore?.publicStatus ? (() => { const ts = rt.treeStore.publicStatus(); return { ...(ts?.hostName ? { hostName: ts.hostName } : {}), ...(ts?.mode ? { treeMode: ts.mode } : {}) } })() : {}),
     workspaceId: state.workspaceId ?? null,
     // `mainBotId` is the first Main Bot, which the sidebar shows as its tile.
     mainBotId: state.mainBotIds[0] ?? null,
