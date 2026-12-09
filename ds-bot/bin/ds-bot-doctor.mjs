@@ -391,7 +391,14 @@ function main(argv) {
     console.error('ds-bot doctor: --home, --dsh-version and --dsh-install need a value.')
     return 2
   }
-  const home = homeArg >= 0 ? args[homeArg + 1] : (process.env.DSH_HOME?.trim() || join(homedir(), '.dsh'))
+  const defaultHome = () => {
+    if (process.env.DS_BOT_HOME?.trim()) return process.env.DS_BOT_HOME.trim()
+    if (process.env.DSH_HOME?.trim()) return process.env.DSH_HOME.trim()
+    const dshDir = join(homedir(), '.dsh')
+    const standaloneDir = join(homedir(), '.ds-bot')
+    return !existsSync(dshDir) && existsSync(standaloneDir) ? standaloneDir : dshDir
+  }
+  const home = homeArg >= 0 ? args[homeArg + 1] : defaultHome()
   const dshVersion = versionArg >= 0 ? args[versionArg + 1] : runningVersion()
   const dshInstall = installArg >= 0 ? args[installArg + 1] : undefined
   if (dshVersion === undefined || semver.valid(dshVersion) === null) {

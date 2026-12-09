@@ -10,16 +10,57 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isLoopbackHost } from '../src/host/api/auth.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DOCTOR_BIN = join(HERE, 'ds-bot-doctor.mjs')
+
+export function resolveEngineAppDir(env = process.env) {
+  const rawExplicit = typeof env?.DS_BOT_ENGINE_ROOT === 'string' && env.DS_BOT_ENGINE_ROOT.trim() !== ''
+    ? env.DS_BOT_ENGINE_ROOT.trim()
+    : null
+  if (rawExplicit !== null) {
+    const explicitRoot = resolve(rawExplicit)
+    for (const dir of [explicitRoot, resolve(explicitRoot, 'app')]) {
+      if (existsSync(join(dir, 'src', 'serve-runner.mjs')) && existsSync(join(dir, 'src', 'init-cli.mjs'))) {
+        return dir
+      }
+    }
+    throw new Error(
+      `Invalid DS_BOT_ENGINE_ROOT "${rawExplicit}": engine runtime (src/serve-runner.mjs) not found.`,
+    )
+  }
+  const candidates = [
+    resolve(HERE, '..', '..', 'app'),
+    resolve(HERE, '..', '..', '..'),
+  ]
+  for (const dir of candidates) {
+    if (existsSync(join(dir, 'src', 'serve-runner.mjs')) && existsSync(join(dir, 'src', 'init-cli.mjs'))) {
+      return dir
+    }
+  }
+  throw new Error(
+    'ds-bot serve/init requires the DS Bot engine runtime (app/). Run from a DS Bot installation or set DS_BOT_ENGINE_ROOT.',
+  )
+}
+
 const MAX_ATTACH_BYTES = 32 * 1024 * 1024
 const MAX_ATTACH_COUNT = 20
 const MULTI_FLAGS = new Set(['attach'])
+const BOOLEAN_FLAGS = new Set([
+  'json',
+  'help',
+  'no-import',
+  'non-interactive',
+  'cancel',
+  'task',
+  'stream',
+  'dry-run',
+  'force',
+])
 
 function desktopDataDir() {
   const home = homedir()
@@ -103,18 +144,32 @@ function parseFlags(argv) {
   }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
+    if (arg === '-h') {
+      setFlag('help', true)
+      continue
+    }
     if (!arg.startsWith('--')) {
       positional.push(arg)
       continue
     }
     const eq = arg.indexOf('=')
     if (eq > 2) {
-      setFlag(arg.slice(2, eq), arg.slice(eq + 1))
+      const name = arg.slice(2, eq)
+      const val = arg.slice(eq + 1)
+      if (BOOLEAN_FLAGS.has(name)) {
+        setFlag(name, val !== 'false' && val !== '0')
+      } else {
+        setFlag(name, val)
+      }
       continue
     }
     const name = arg.slice(2)
+    if (BOOLEAN_FLAGS.has(name)) {
+      setFlag(name, true)
+      continue
+    }
     const next = argv[i + 1]
-    if (next === undefined || next.startsWith('--')) {
+    if (next === undefined || next === '-h' || next.startsWith('--')) {
       setFlag(name, true)
     } else {
       setFlag(name, next)
@@ -124,11 +179,23 @@ function parseFlags(argv) {
   return { flags, positional }
 }
 
+function validateValueFlags(flags, names, cmdLabel) {
+  for (const name of names) {
+    if (flags[name] === true || (typeof flags[name] === 'string' && flags[name].trim() === '')) {
+      console.error(`ds-bot ${cmdLabel}: --${name} requires a value`)
+      return false
+    }
+  }
+  return true
+}
+
 function usage() {
   return [
     'Usage: ds-bot <command> [options]',
     '',
     'Commands:',
+    '  serve [status|stop]     Run or manage the standalone DS Bot engine host (--ui web|none)',
+    '  init                    Configure first-run API keys, secrets unlock, and optional ~/.dsh import',
     '  mcp                     Bridge stdio MCP to the local DS Bot API (/mcp)',
     '  send                    Send a message (with optional --attach <path>) to a Bot or group',
     '  bots                    List authorized Bots',
@@ -437,6 +504,139 @@ export async function main(argv) {
           }
         }
       }
+      return 1
+    }
+  }
+
+  if (command === 'serve') {
+    const { flags, positional } = parseFlags(rest)
+    const sub = positional[0]
+    if (flags.help === true) {
+      console.log([
+        'Usage:',
+        '  ds-bot serve [--home <dir>] [--host <addr>] [--port <n>] [--ui none|web] [--link-listen <addr>] [--trusted-hosts <csv>]',
+        '  ds-bot serve status [--home <dir>] [--json]',
+        '  ds-bot serve stop [--home <dir>] [--timeout <ms>] [--json]',
+      ].join('\n'))
+      return 0
+    }
+    if (positional.length > 1 || (sub !== undefined && sub !== 'status' && sub !== 'stop')) {
+      const bad = positional.length > 1 ? positional[1] : sub
+      console.error(`ds-bot serve: unknown subcommand "${bad}" (expected "status" or "stop")`)
+      return 2
+    }
+    if (!validateValueFlags(flags, ['home', 'host', 'port', 'ui', 'timeout', 'link-listen', 'trusted-hosts'], 'serve')) {
+      return 2
+    }
+    if (flags.port !== undefined) {
+      const portNum = Number(flags.port)
+      if (!Number.isInteger(portNum) || portNum < 0 || portNum > 65535) {
+        console.error(`ds-bot serve: invalid --port "${flags.port}" (expected an integer between 0 and 65535)`)
+        return 2
+      }
+    }
+    if (flags.timeout !== undefined) {
+      const timeoutNum = Number(flags.timeout)
+      if (!Number.isSafeInteger(timeoutNum) || timeoutNum <= 0) {
+        console.error(`ds-bot serve: invalid --timeout "${flags.timeout}" (expected a positive integer in milliseconds)`)
+        return 2
+      }
+    }
+    const ui = typeof flags.ui === 'string' ? flags.ui : undefined
+    if (ui !== undefined && ui !== 'web' && ui !== 'none') {
+      console.error(`ds-bot serve: invalid --ui "${ui}" (expected "web" or "none")`)
+      return 2
+    }
+    try {
+      const appDir = resolveEngineAppDir()
+      const runnerMod = await import(pathToFileURL(join(appDir, 'src', 'serve-runner.mjs')).href)
+      const home = typeof flags.home === 'string' ? flags.home : undefined
+      const asJson = flags.json === true
+      if (sub === 'status') {
+        const status = runnerMod.serveStatus({ home })
+        if (asJson) {
+          console.log(JSON.stringify(status, null, 2))
+        } else if (status.running) {
+          console.log(`ds-bot serve: running (pid ${status.pid}, ${status.host}:${status.port}, ui=${status.ui}, home=${status.home})`)
+        } else {
+          console.log(`ds-bot serve: stopped (home=${status.home}${status.staleCleaned ? ', cleaned stale pidfile' : ''})`)
+        }
+        return status.running ? 0 : 1
+      }
+      if (sub === 'stop') {
+        const timeoutMs = flags.timeout !== undefined ? Number(flags.timeout) : 10_000
+        const stopped = await runnerMod.serveStop({ home, timeoutMs })
+        if (asJson) {
+          console.log(JSON.stringify(stopped, null, 2))
+        } else if (stopped.alreadyStopped) {
+          console.log(`ds-bot serve: already stopped (${stopped.home})`)
+        } else {
+          console.log(`ds-bot serve: stopped pid ${stopped.pid} (${stopped.home})`)
+        }
+        return 0
+      }
+      const code = await runnerMod.runServe({
+        home,
+        host: typeof flags.host === 'string' ? flags.host : undefined,
+        port: flags.port !== undefined ? String(flags.port) : undefined,
+        ...(ui !== undefined ? { ui } : {}),
+        linkListen: typeof flags['link-listen'] === 'string' ? flags['link-listen'] : undefined,
+        trustedHosts: typeof flags['trusted-hosts'] === 'string' ? flags['trusted-hosts'] : undefined,
+      })
+      return typeof code === 'number' ? code : 0
+    } catch (error) {
+      console.error(`ds-bot serve: ${error?.message ?? error}`)
+      return 1
+    }
+  }
+
+  if (command === 'init') {
+    const { flags, positional } = parseFlags(rest)
+    if (flags.help === true) {
+      console.log([
+        'Usage:',
+        '  ds-bot init [--home <dir>] [--workspace <dir>] [--provider <id>] [--api-key <key>] [--base-url <url>]',
+        '              [--import [<dsh-dir>]] [--no-import] [--passphrase-file <path>] [--non-interactive] [--json]',
+      ].join('\n'))
+      return 0
+    }
+    if (positional.length > 0) {
+      console.error(`ds-bot init: unexpected positional argument "${positional[0]}"`)
+      return 2
+    }
+    if (!validateValueFlags(flags, ['home', 'workspace', 'provider', 'api-key', 'base-url', 'passphrase-file'], 'init')) {
+      return 2
+    }
+    if (typeof flags.import === 'string' && flags.import.trim() === '') {
+      console.error('ds-bot init: --import path cannot be empty')
+      return 2
+    }
+    try {
+      const appDir = resolveEngineAppDir()
+      const initMod = await import(pathToFileURL(join(appDir, 'src', 'init-cli.mjs')).href)
+      const result = await initMod.runInit({
+        home: typeof flags.home === 'string' ? flags.home : undefined,
+        workspace: typeof flags.workspace === 'string' ? flags.workspace : undefined,
+        ...(typeof flags.provider === 'string' ? { provider: flags.provider } : {}),
+        apiKey: typeof flags['api-key'] === 'string' ? flags['api-key'] : undefined,
+        baseUrl: typeof flags['base-url'] === 'string' ? flags['base-url'] : undefined,
+        importFrom: flags.import === true ? true : (typeof flags.import === 'string' ? flags.import : undefined),
+        skipImport: flags['no-import'] === true,
+        passphraseFile: typeof flags['passphrase-file'] === 'string' ? flags['passphrase-file'] : undefined,
+        nonInteractive: flags['non-interactive'] === true,
+      })
+      if (flags.json === true) {
+        console.log(JSON.stringify(result, null, 2))
+      } else {
+        console.log(`Initialized DS Bot home at ${result.home}`)
+        console.log(`  Profile:   ${result.profileDir}`)
+        console.log(`  Workspace: ${result.workspace}`)
+        console.log(`  ${result.keyEnvName}: ${result.keyConfigured ? 'configured' : 'not set (add later in .env or Settings)'}`)
+        if (result.imported) console.log(`  Imported team (read-only copy) from ${result.importedFrom}`)
+      }
+      return 0
+    } catch (error) {
+      console.error(`ds-bot init: ${error?.message ?? error}`)
       return 1
     }
   }
