@@ -42,6 +42,48 @@ describe('Docker legacy /data/profiles/web migration (migrate-web-profile.mjs)',
     assert.equal(second.action, 'already-migrated')
   })
 
+  test('recovers mid-crash partial profiles/ds-bot/package.json without losing cordis.patch.yml rows and creates fresh backup even after prior rollback', () => {
+    const dataDir = join(root, 'crash-recovery-data')
+    const profilesDir = join(dataDir, 'profiles')
+    const webDir = join(profilesDir, 'web')
+    const dsDir = join(profilesDir, 'ds-bot')
+    const oldBackup = join(profilesDir, 'web.bak-1600000000000')
+    mkdirSync(webDir, { recursive: true })
+    mkdirSync(dsDir, { recursive: true })
+    mkdirSync(oldBackup, { recursive: true })
+    writeFileSync(join(oldBackup, 'package.json'), '{"name":"old-rollback-backup"}')
+    writeFileSync(join(webDir, 'package.json'), '{"name":"current-legacy-web"}')
+    writeFileSync(join(webDir, 'cordis.patch.yml'), [
+      '- id: llm-deepseek',
+      '  config:',
+      '    baseURL: https://corp.proxy/v1',
+      '- id: permission',
+      '  config:',
+      '    mode: danger-full-access',
+      '',
+    ].join('\n'))
+    // Simulate crash right after initDsBotProfile wrote package.json before .migrated-from-web or cordis.patch.yml
+    writeFileSync(join(dsDir, 'package.json'), JSON.stringify({
+      name: 'ds-bot-profile',
+      private: true,
+      dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dsbot-engine', 'ds-bot'] } },
+    }))
+
+    const recovered = migrateWebProfile({ dataDir, now: () => 1700000123456 })
+    assert.equal(recovered.action, 'migrated')
+    assert.equal(recovered.backupDir, join(profilesDir, 'web.bak-1700000123456'))
+    assert.equal(JSON.parse(readFileSync(join(recovered.backupDir, 'package.json'), 'utf8')).name, 'current-legacy-web')
+    const patch = readFileSync(join(dsDir, 'cordis.patch.yml'), 'utf8')
+    assert.match(patch, /https:\/\/corp\.proxy\/v1/)
+    assert.match(patch, /danger-full-access/)
+
+    const pkg = JSON.parse(readFileSync(join(dsDir, 'package.json'), 'utf8'))
+    assert.deepEqual(pkg.dependencies, {})
+
+    const idempotent = migrateWebProfile({ dataDir, now: () => 1700000999999 })
+    assert.equal(idempotent.action, 'already-migrated')
+  })
+
   test('backs up legacy profiles/web, migrates model rows, recovers interrupted retries, and serves migrated team on ds-bot serve --ui web', async (t) => {
     const dataDir = join(root, 'legacy-data')
     const webDir = join(dataDir, 'profiles', 'web')

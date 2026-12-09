@@ -25,10 +25,7 @@ fi
 
 HOST=${DSH_HOST:-0.0.0.0}
 LISTEN_PORT=${DSH_LISTEN_PORT:-3080}
-case "$HOST" in
-  0.0.0.0|127.0.0.1) ;;
-  *) echo "entrypoint: DSH_HOST must be 0.0.0.0 or 127.0.0.1 (got '$HOST')" >&2; exit 1 ;;
-esac
+chown -h node:node /opt/ds-bot/app/node_modules 2>/dev/null || true
 if [ "$HOST" = "0.0.0.0" ]; then
   HOST=$(hostname -i 2>/dev/null | awk '{print $1}')
   HOST=${HOST:-127.0.0.1}

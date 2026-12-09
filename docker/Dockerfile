@@ -68,6 +68,8 @@ ENV DSH_HOME=/data \
 
 WORKDIR /workspace
 EXPOSE 3080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.DSH_LISTEN_PORT || 3080) + '/').then(r => process.exit([200, 401].includes(r.status) ? 0 : 1)).catch(() => process.exit(1))"
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 LABEL org.opencontainers.image.title="DS Bot" \

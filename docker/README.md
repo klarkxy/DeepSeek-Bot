@@ -120,7 +120,7 @@ see `docker/.env.example` for its full list. The main variables are:
 | `PUID` / `PGID` | User/group the server runs as and new files belong to |
 | `DSH_TELEMETRY_DISABLED` | `1` turns off dsh's anonymous telemetry |
 
-Extra `dsh` CLI flags can be appended to the container command.
+Extra `ds-bot serve` CLI flags can be appended to the container command.
 
 ## Custom model endpoint
 
@@ -188,8 +188,7 @@ A manual dependency install can therefore pick up the plugin bundled in the
 current image; restarting alone does not update the persisted profile.
 The image is built and tested with dsh `0.2.2-rc.5`, the version
 DS Bot is verified with. The entrypoint translates the default wildcard setting
-to the concrete container address this release requires. A `DSH_VERSION` build
-arg exists, but other releases are untested.
+to the concrete container address this release requires.
 
 ## Prebuilt image
 
@@ -235,8 +234,7 @@ existing persisted profile is not upgraded automatically.
 
 ## Limits
 
-- No Bot browser / `read_browser` tool: those exist in dsh Desktop and the
-  desktop app only.
+- Bot browser / `read_browser` is disabled (`browser: 'none'`) in the default slim image; build with `--build-arg INSTALL_CHROMIUM=1` to enable headless Chromium (`browser: 'cdp'`).
 - Over plain http, API keys and secret values you type cross the network in
   clear text — use HTTPS off-box (see [Network](#network)).
 - Full access is the only permission mode: a Bot can change everything the
