@@ -8,6 +8,16 @@ export const BROWSER_MODES = Object.freeze(['electron', 'cdp', 'none'])
 
 const VALID_KINDS = new Set(HOST_KINDS)
 const VALID_BROWSERS = new Set(BROWSER_MODES)
+const BOOLEAN_CAPABILITY_KEYS = Object.freeze([
+  'ownFrontend',
+  'managedEngine',
+  'desktopIpc',
+  'computerUse',
+  'chatgptSignIn',
+  'systemNotifications',
+  'nativeFolderPicker',
+  'directLinkDefault',
+])
 
 function defaultsForKind(kind, profileName) {
   if (kind === 'desktop') {
@@ -53,9 +63,10 @@ function defaultsForKind(kind, profileName) {
   }
 }
 
-export function createHostCapabilities(raw = {}, { profileName } = {}) {
+export function createHostCapabilities(raw = {}, { profileName, defaultKind = 'plugin' } = {}) {
   const input = raw !== null && typeof raw === 'object' ? raw : {}
-  const kind = VALID_KINDS.has(input.kind) ? input.kind : 'plugin'
+  const fallbackKind = VALID_KINDS.has(defaultKind) ? defaultKind : 'plugin'
+  const kind = VALID_KINDS.has(input.kind) ? input.kind : fallbackKind
   const base = defaultsForKind(kind, profileName)
   const browser = VALID_BROWSERS.has(input.browser) ? input.browser : base.browser
   const pick = (key) => (typeof input[key] === 'boolean' ? input[key] : base[key])
@@ -77,15 +88,27 @@ export function serializeHostCapabilities(raw = {}, options) {
   return JSON.stringify(createHostCapabilities(raw, options))
 }
 
-export function parseHostCapabilities(text, options) {
+export function parseHostCapabilitiesPatch(text) {
   if (typeof text !== 'string' || text.trim() === '') return null
   try {
     const parsed = JSON.parse(text)
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
-    return createHostCapabilities(parsed, options)
+    const patch = {}
+    if (VALID_KINDS.has(parsed.kind)) patch.kind = parsed.kind
+    if (VALID_BROWSERS.has(parsed.browser)) patch.browser = parsed.browser
+    for (const key of BOOLEAN_CAPABILITY_KEYS) {
+      if (typeof parsed[key] === 'boolean') patch[key] = parsed[key]
+    }
+    return Object.freeze(patch)
   } catch {
     return null
   }
+}
+
+export function parseHostCapabilities(text, options) {
+  const patch = parseHostCapabilitiesPatch(text)
+  if (patch === null) return null
+  return createHostCapabilities(patch, options)
 }
 
 export function resolveHostCapabilities({ config, ctx, env = process.env } = {}) {

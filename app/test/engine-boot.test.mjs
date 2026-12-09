@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import * as enginePlugin from '../engine/index.js'
-import { resolveBootOptions, resolveListenHost, serve } from '../src/host.mjs'
+import { normalizeTrustedHosts,
+  resolveBootOptions, resolveListenHost, serve } from '../src/host.mjs'
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), '..')
 const root = mkdtempSync(join(tmpdir(), 'ds-bot-engine-boot-'))
@@ -189,4 +190,54 @@ describe('headless engine-boot options and no-IPC signal lifecycle', () => {
     assert.ok(Date.now() - startedStop < 5_000, 'SIGTERM shutdown completes promptly')
     assert.equal(existsSync(lockFile), false, 'state.lock must be released on graceful SIGTERM exit')
   }, { timeout: 120_000 })
+
+  test('resolveBootOptions validates CLI --ui, option precedence, partial DS_BOT_CAPABILITIES, pnpm, and JSON trustedHosts', () => {
+    const noIpc = { connected: false, send: undefined }
+    const fromCli = resolveBootOptions({}, {
+      env: {},
+      proc: noIpc,
+      argv: ['node', 'host.mjs', '--ui', 'none', '--port', '3099'],
+    })
+    assert.equal(fromCli.ui, 'none')
+    assert.equal(fromCli.port, '3099')
+    assert.equal(fromCli.pnpm, undefined)
+    assert.equal(fromCli.hostCapabilities.ownFrontend, false)
+
+    assert.equal(
+      resolveBootOptions({ ui: 'web' }, { env: { DS_BOT_UI: 'none' }, proc: noIpc, argv: ['node', 'host.mjs'] }).ui,
+      'web',
+    )
+    assert.throws(
+      () => resolveBootOptions({ ui: 'bogus' }, { env: {}, proc: noIpc, argv: ['node', 'host.mjs'] }),
+      /Invalid UI mode/,
+    )
+    assert.throws(
+      () => resolveBootOptions({}, { env: { DS_BOT_UI: 'NONE' }, proc: noIpc, argv: ['node', 'host.mjs'] }),
+      /Invalid UI mode/,
+    )
+
+    const partial = resolveBootOptions({}, {
+      env: { DS_BOT_CAPABILITIES: JSON.stringify({ directLinkDefault: false }) },
+      proc: noIpc,
+      argv: ['node', 'host.mjs'],
+    })
+    assert.equal(partial.hostCapabilities.kind, 'serve')
+    assert.equal(partial.hostCapabilities.computerUse, false)
+    assert.equal(partial.hostCapabilities.managedEngine, true)
+    assert.equal(partial.hostCapabilities.directLinkDefault, false)
+
+    assert.deepEqual(
+      normalizeTrustedHosts(undefined, { DS_BOT_TRUSTED_HOSTS: '["alpha.test","beta.test"]' }),
+      ['alpha.test', 'beta.test'],
+    )
+    assert.deepEqual(normalizeTrustedHosts(undefined, { DS_BOT_TRUSTED_HOSTS: '[]' }), [])
+    assert.equal(
+      enginePlugin.shouldUseNativeDirectoryPicker({
+        platform: 'darwin',
+        env: { DS_BOT_CAPABILITIES: JSON.stringify({ kind: 'serve' }) },
+      }),
+      false,
+    )
+  })
+
 })

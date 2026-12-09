@@ -3,7 +3,7 @@
 // all mount through DS Bot's unified plugin runtime, with per-Bot isolated profiles,
 // desktop CDP pane integration, write-action pre-grants, and handoff cards.
 import { spawn } from 'node:child_process'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, resolve as resolvePath, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -37,6 +37,25 @@ export function appBrowserEndpoint(botId, downloadRoots) {
   })
 }
 
+function resolveSafeBotProfileDir(profileRoot, botId) {
+  if (typeof botId !== 'string' || botId.trim() === '' || botId !== botId.trim()) {
+    throw new Error(`Invalid botId for headless browser profile: ${String(botId)}`)
+  }
+  if (botId === '.' || botId === '..' || botId.includes(String.fromCodePoint(0)) || /[/\\]/.test(botId)) {
+    throw new Error(`Invalid botId for headless browser profile: ${botId}`)
+  }
+  if (typeof profileRoot !== 'string' || profileRoot.trim() === '') {
+    throw new Error('Headless browser profileRoot is required.')
+  }
+  const rootResolved = resolvePath(profileRoot)
+  const targetResolved = resolvePath(rootResolved, botId)
+  const rootPrefix = rootResolved.endsWith(sep) ? rootResolved : `${rootResolved}${sep}`
+  if (!targetResolved.startsWith(rootPrefix)) {
+    throw new Error(`Invalid botId for headless browser profile: ${botId}`)
+  }
+  return targetResolved
+}
+
 export function createHeadlessCdpConnector({
   profileRoot,
   executablePath,
@@ -47,9 +66,21 @@ export function createHeadlessCdpConnector({
   const staticUrl = typeof cdpUrl === 'string' && cdpUrl.trim() !== '' ? cdpUrl.trim() : ''
   const children = new Map()
   const inFlight = new Map()
+  const spawningChildren = new Map()
+  const epochs = new Map()
+  let disposed = false
+
+  const epochOf = botId => epochs.get(botId) ?? 0
+  const bumpEpoch = (botId) => {
+    const next = epochOf(botId) + 1
+    epochs.set(botId, next)
+    return next
+  }
 
   async function launchForBot(botId) {
+    if (disposed) throw new Error('Headless CDP connector has been disposed.')
     if (staticUrl !== '') return staticUrl
+    const userDataDir = resolveSafeBotProfileDir(profileRoot, botId)
     if (typeof executablePath !== 'string' || executablePath.trim() === '') {
       throw new Error('No headless Chromium binary or DS_BOT_CDP_URL is configured on this host.')
     }
@@ -60,9 +91,13 @@ export function createHeadlessCdpConnector({
     const pending = inFlight.get(botId)
     if (pending) return pending
 
-    const starting = (async () => {
-      const userDataDir = join(profileRoot, String(botId))
+    const myEpoch = epochOf(botId)
+    let starting
+    starting = (async () => {
       await mkdir(userDataDir, { recursive: true })
+      if (disposed || epochOf(botId) !== myEpoch) {
+        throw new Error('Headless Chromium launch was cancelled.')
+      }
       const child = spawnImpl(executablePath, [
         '--headless=new',
         '--remote-debugging-port=0',
@@ -73,40 +108,61 @@ export function createHeadlessCdpConnector({
         'about:blank',
       ], { stdio: ['ignore', 'ignore', 'pipe'] })
 
-      const wsUrl = await new Promise((resolve, reject) => {
-        let stderr = ''
-        const timer = setTimeout(() => {
-          cleanup()
-          try { child.kill('SIGKILL') } catch {}
-          reject(new Error('Headless Chromium did not report a CDP endpoint in time.'))
-        }, timeoutMs)
-        timer.unref?.()
-        const onData = (chunk) => {
-          stderr += String(chunk)
-          const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderr)
-          if (match) {
+      let activeSet = spawningChildren.get(botId)
+      if (!activeSet) {
+        activeSet = new Set()
+        spawningChildren.set(botId, activeSet)
+      }
+      activeSet.add(child)
+
+      let wsUrl
+      try {
+        wsUrl = await new Promise((resolve, reject) => {
+          let stderr = ''
+          const timer = setTimeout(() => {
             cleanup()
-            resolve(match[1])
+            try { child.kill('SIGKILL') } catch {}
+            reject(new Error('Headless Chromium did not report a CDP endpoint in time.'))
+          }, timeoutMs)
+          timer.unref?.()
+          const onData = (chunk) => {
+            stderr += String(chunk)
+            const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderr)
+            if (match) {
+              cleanup()
+              resolve(match[1])
+            }
           }
+          const onError = (err) => {
+            cleanup()
+            reject(err)
+          }
+          const onExit = (code, signal) => {
+            cleanup()
+            reject(disposed || epochOf(botId) !== myEpoch ? new Error('Headless Chromium launch was cancelled.') : new Error(`Headless Chromium exited before opening CDP (code=${String(code)}, signal=${String(signal)})`))
+          }
+          const cleanup = () => {
+            clearTimeout(timer)
+            child.stderr?.off?.('data', onData)
+            child.off?.('error', onError)
+            child.off?.('exit', onExit)
+          }
+          child.stderr?.on?.('data', onData)
+          child.once('error', onError)
+          child.once('exit', onExit)
+        })
+      } finally {
+        const set = spawningChildren.get(botId)
+        if (set) {
+          set.delete(child)
+          if (set.size === 0) spawningChildren.delete(botId)
         }
-        const onError = (err) => {
-          cleanup()
-          reject(err)
-        }
-        const onExit = (code, signal) => {
-          cleanup()
-          reject(new Error(`Headless Chromium exited before opening CDP (code=${String(code)}, signal=${String(signal)})`))
-        }
-        const cleanup = () => {
-          clearTimeout(timer)
-          child.stderr?.off?.('data', onData)
-          child.off?.('error', onError)
-          child.off?.('exit', onExit)
-        }
-        child.stderr?.on?.('data', onData)
-        child.once('error', onError)
-        child.once('exit', onExit)
-      })
+      }
+
+      if (disposed || epochOf(botId) !== myEpoch) {
+        try { child.kill('SIGTERM') } catch {}
+        throw new Error('Headless Chromium launch was cancelled.')
+      }
 
       const entry = { child, wsUrl }
       children.set(botId, entry)
@@ -115,7 +171,7 @@ export function createHeadlessCdpConnector({
       })
       return wsUrl
     })().finally(() => {
-      inFlight.delete(botId)
+      if (inFlight.get(botId) === starting) inFlight.delete(botId)
     })
 
     inFlight.set(botId, starting)
@@ -123,6 +179,16 @@ export function createHeadlessCdpConnector({
   }
 
   function drop(botId) {
+    if (typeof botId !== 'string' || botId === '') return
+    bumpEpoch(botId)
+    inFlight.delete(botId)
+    const spawning = spawningChildren.get(botId)
+    if (spawning) {
+      spawningChildren.delete(botId)
+      for (const child of spawning) {
+        try { child.kill('SIGTERM') } catch {}
+      }
+    }
     const entry = children.get(botId)
     if (!entry) return
     children.delete(botId)
@@ -130,7 +196,13 @@ export function createHeadlessCdpConnector({
   }
 
   function dispose() {
-    for (const botId of Array.from(children.keys())) drop(botId)
+    disposed = true
+    const allIds = new Set([
+      ...children.keys(),
+      ...inFlight.keys(),
+      ...spawningChildren.keys(),
+    ])
+    for (const botId of allIds) drop(botId)
   }
 
   return { connectCdp: launchForBot, drop, dispose }

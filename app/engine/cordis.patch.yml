@@ -36,7 +36,7 @@
     - id: connection
       name: '@deepseek-ai/dsh-client-connection'
       config:
-        trustedHosts: !!js "process.env.DS_BOT_TRUSTED_HOSTS ? JSON.parse(process.env.DS_BOT_TRUSTED_HOSTS) : []"
+        trustedHosts: !!js "(v => !v ? [] : v.trim().startsWith('[') ? JSON.parse(v) : v.split(',').map(s => s.trim()).filter(Boolean))(process.env.DS_BOT_TRUSTED_HOSTS)"
 
     # This package's own plugin (index.js): launch-token exchange and static
     # asset server for DS Bot's built frontend (app/ui/dist).

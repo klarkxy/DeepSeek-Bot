@@ -201,3 +201,106 @@ test('production host and engine sources contain zero DS_BOT_APP checks', () => 
   }
   assert.deepEqual(offenders, [])
 })
+
+test('serve hosts refuse OS GUI launcher endpoints with bot/refused and prevent post-dispose DirectHostLink leaks', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsbot-serve-guards-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const botHome = join(dir, 'bot')
+  const workDir = join(dir, 'work')
+  mkdirSync(botHome, { recursive: true })
+  mkdirSync(workDir, { recursive: true })
+  writeFileSync(join(workDir, 'note.txt'), 'hello')
+  writeFileSync(join(botHome, 'state.json'), JSON.stringify({
+    version: 1,
+    mainBotIds: ['chief'],
+    bots: {
+      chief: {
+        id: 'chief',
+        sessionId: 'chief',
+        name: 'Chief',
+        role: 'Lead',
+        instructions: '',
+        workDir,
+        createdAt: 1,
+      },
+    },
+    rooms: {},
+  }))
+
+  let apiRoute = null
+  const ctx = fakeContext({
+    services: {
+      profileContext: { name: 'ds-bot', dir: join(dir, 'profile') },
+      settings: { writable: true, documentPath: join(dir, 'settings.yml'), describe: () => [] },
+    },
+  })
+  const origReg = ctx.connection.fetch.register
+  ctx.connection.fetch.register = (entry) => {
+    if (entry.path === '/api/bot') apiRoute = entry
+    return origReg(entry)
+  }
+
+  createRuntime(ctx, {
+    home: botHome,
+    github: false,
+    hostCapabilities: { kind: 'serve', browser: 'none', ownFrontend: true },
+    linkListen: '127.0.0.1:0',
+  })
+
+  for (const [endpoint, payload] of [
+    ['workspace-open', { sessionId: 'chief', path: 'note.txt', action: 'open' }],
+    ['engine-settings-open-file', {}],
+    ['engine-plugins-open-ui-dir', {}],
+  ]) {
+    const res = await apiRoute.fetch(new Request('http://127.0.0.1/api/bot', {
+      method: 'POST',
+      body: JSON.stringify({ endpoint, payload }),
+    }))
+    const body = await res.json()
+    assert.equal(body.ok, false)
+    assert.equal(body.error?.code, 'bot/refused', `${endpoint} must refuse on serve host`)
+  }
+
+  await ctx.dispose()
+  await new Promise(resolve => setTimeout(resolve, 120))
+})
+
+test('createHeadlessCdpConnector confines botId inside profileRoot and kills in-flight launches on drop and dispose', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsbot-cdp-lifecycle-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const spawned = []
+  const connector = createHeadlessCdpConnector({
+    profileRoot: join(dir, 'profiles'),
+    executablePath: '/usr/bin/fake-chromium',
+    spawnImpl: () => {
+      const child = new EventEmitter()
+      child.stderr = new PassThrough()
+      child.exitCode = null
+      child.killed = false
+      child.kill = () => {
+        child.killed = true
+        child.exitCode = 0
+        child.emit('exit', 0, 'SIGTERM')
+      }
+      spawned.push(child)
+      setTimeout(() => {
+        if (!child.killed) child.stderr.write('DevTools listening on ws://127.0.0.1:43001/devtools/browser/fake\n')
+      }, 60)
+      return child
+    },
+  })
+
+  await assert.rejects(() => connector.connectCdp('../escape'), /Invalid botId/)
+  const pendingDrop = connector.connectCdp('bot-drop')
+  await new Promise(resolve => setTimeout(resolve, 15))
+  connector.drop('bot-drop')
+  await assert.rejects(() => pendingDrop, /cancelled/)
+  assert.equal(spawned[0].killed, true)
+
+  const pendingDispose = connector.connectCdp('bot-dispose')
+  await new Promise(resolve => setTimeout(resolve, 15))
+  connector.dispose()
+  await assert.rejects(() => pendingDispose, /cancelled/)
+  assert.equal(spawned[1].killed, true)
+  await assert.rejects(() => connector.connectCdp('bot-after'), /disposed/)
+})

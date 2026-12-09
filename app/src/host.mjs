@@ -48,7 +48,7 @@ const send = (message) => new Promise((resolve, reject) => {
 // finish() reports through the same sendMessage seam serve() uses, so a test's broken channel
 // reaches the ready/checked report exactly the way it reaches fatal and shutdown-complete.
 export async function bootHost(sendMessage = send, options = {}) {
-  return bootEngine(sendMessage, options)
+  return bootEngine(sendMessage, { manageSignals: true, ...options })
 }
 
 // process.send on a concurrently closed channel reports these, in the write callback or as
@@ -218,16 +218,16 @@ export function serve(boot, { proc = process, sendMessage = send, reportTimeoutM
   })()
   const useSignals = typeof handleSignals === 'boolean'
     ? handleSignals
-    : (!proc.connected && typeof proc.send !== 'function')
+    : true
   const onSignal = () => { void stop(0) }
   const detachSignals = () => {
     if (!useSignals) return
-    proc.off?.('SIGINT', onSignal)
-    proc.off?.('SIGTERM', onSignal)
+    ;(proc.off ?? proc.removeListener)?.call(proc, 'SIGINT', onSignal)
+    ;(proc.off ?? proc.removeListener)?.call(proc, 'SIGTERM', onSignal)
   }
   if (useSignals) {
-    proc.once('SIGINT', onSignal)
-    proc.once('SIGTERM', onSignal)
+    proc.on('SIGINT', onSignal)
+    proc.on('SIGTERM', onSignal)
   }
   proc.on('message', (message) => { if (message?.type === 'shutdown') void stop() })
   proc.once('disconnect', () => { void stop() })

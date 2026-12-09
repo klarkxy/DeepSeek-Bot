@@ -7,16 +7,20 @@ import { loadLayeredEnv, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import {
   DS_BOT_CAPABILITIES_ENV,
+  HOST_KINDS,
   createHostCapabilities,
-  parseHostCapabilities,
+  parseHostCapabilitiesPatch,
   serializeHostCapabilities,
-} from '../../ds-bot/src/shared/host-capabilities.js'
+} from 'ds-bot/host-capabilities'
 import { writeAppPatch } from './app-patch.mjs'
 import { reconcileGoal } from './goal-patch.mjs'
 import { reconcileOfficeRuntime } from './office-patch.mjs'
 import { CHECK_PROFILE, INSTALL_ANCHOR, PROFILE, loadAppProfile, loadCheckProfile } from './profile.mjs'
 import { reconcileSearchSelector } from './search-patch.mjs'
 import { unreadableSessions } from './session-check.mjs'
+
+const VALID_KINDS = new Set(HOST_KINDS)
+const VALID_UI_MODES = new Set(['web', 'none'])
 
 const SYSTEM_CHROMIUM_CANDIDATES = [
   '/usr/bin/chromium',
@@ -87,28 +91,83 @@ export function resolveListenHost(rawHost, { networkInterfacesFn = os.networkInt
   return fallback
 }
 
+function parseTrustedHostSource(raw) {
+  if (Array.isArray(raw)) return raw
+  if (typeof raw !== 'string') return []
+  const trimmed = raw.trim()
+  if (trimmed === '') return []
+  if (trimmed.startsWith('[')) {
+    const parsed = JSON.parse(trimmed)
+    if (!Array.isArray(parsed)) {
+      throw new Error('Invalid DS_BOT_TRUSTED_HOSTS JSON: expected an array of host strings.')
+    }
+    return parsed
+  }
+  return trimmed.split(',')
+}
+
 export function normalizeTrustedHosts(input, env = process.env) {
-  const rawList = Array.isArray(input)
+  const source = input !== undefined
     ? input
-    : typeof input === 'string'
-      ? input.split(',')
-      : String(env?.DS_BOT_TRUSTED_HOSTS ?? env?.DSH_TRUSTED_HOST ?? '').split(',')
+    : (env?.DS_BOT_TRUSTED_HOSTS ?? env?.DSH_TRUSTED_HOST ?? '')
+  const rawList = parseTrustedHostSource(source)
   return [...new Set(rawList.map(item => String(item ?? '').trim()).filter(Boolean))]
+}
+
+function parseStandaloneCliArgs(argv) {
+  const args = Array.isArray(argv) ? argv.slice(2) : []
+  const out = {}
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]
+    if (typeof arg !== 'string' || !arg.startsWith('--')) continue
+    const eq = arg.indexOf('=')
+    const flag = eq >= 0 ? arg.slice(0, eq) : arg
+    const readValue = () => {
+      if (eq >= 0) return arg.slice(eq + 1)
+      const next = args[i + 1]
+      if (typeof next !== 'string' || next.startsWith('--')) {
+        throw new Error(`Missing value for CLI option ${flag}`)
+      }
+      i += 1
+      return next
+    }
+    if (flag === '--ui') out.ui = readValue()
+    else if (flag === '--host') out.host = readValue()
+    else if (flag === '--port') out.port = readValue()
+    else if (flag === '--link-listen') out.linkListen = readValue()
+  }
+  return out
+}
+
+function normalizeUiMode(raw) {
+  if (raw === undefined || raw === '') return 'web'
+  if (typeof raw === 'string' && VALID_UI_MODES.has(raw)) return raw
+  throw new Error(`Invalid UI mode "${String(raw)}": expected "web" or "none".`)
 }
 
 export function resolveBootOptions(options = {}, { env = process.env, proc = process, argv = process.argv } = {}) {
   const hasIpc = typeof options.hasIpc === 'boolean'
     ? options.hasIpc
     : Boolean(proc?.connected) && typeof proc?.send === 'function'
-  const predeclared = parseHostCapabilities(env?.[DS_BOT_CAPABILITIES_ENV])
-  const kind = options.kind ?? predeclared?.kind ?? (hasIpc ? 'desktop' : 'serve')
-  const ui = options.ui === 'none' || env?.DS_BOT_UI === 'none' ? 'none' : 'web'
-  const host = resolveListenHost(options.host ?? env?.DS_BOT_HOST ?? '127.0.0.1')
-  const port = String(options.port ?? env?.DS_BOT_PORT ?? '0')
+  const cli = parseStandaloneCliArgs(argv)
+  const predeclared = parseHostCapabilitiesPatch(env?.[DS_BOT_CAPABILITIES_ENV])
+  const inferredKind = hasIpc ? 'desktop' : 'serve'
+  const requestedKind = options.kind ?? predeclared?.kind ?? inferredKind
+  if (!VALID_KINDS.has(requestedKind)) {
+    throw new Error(`Invalid host capability kind "${String(requestedKind)}".`)
+  }
+  const kind = requestedKind
+  const rawUi = options.ui !== undefined
+    ? options.ui
+    : (cli.ui !== undefined ? cli.ui : env?.DS_BOT_UI)
+  const ui = normalizeUiMode(rawUi)
+  const host = resolveListenHost(options.host ?? cli.host ?? env?.DS_BOT_HOST ?? '127.0.0.1')
+  const port = String(options.port ?? cli.port ?? env?.DS_BOT_PORT ?? '0')
   const trustedHosts = normalizeTrustedHosts(options.trustedHosts, env)
-  const linkListen = typeof options.linkListen === 'string' && options.linkListen.trim() !== ''
-    ? options.linkListen.trim()
-    : (typeof env?.DS_BOT_LINK_LISTEN === 'string' && env.DS_BOT_LINK_LISTEN.trim() !== '' ? env.DS_BOT_LINK_LISTEN.trim() : undefined)
+  const rawLinkListen = options.linkListen ?? cli.linkListen ?? env?.DS_BOT_LINK_LISTEN
+  const linkListen = typeof rawLinkListen === 'string' && rawLinkListen.trim() !== ''
+    ? rawLinkListen.trim()
+    : undefined
   const chromium = kind === 'serve'
     ? (options.chromium ?? detectHeadlessChromium({ env }))
     : { available: false }
@@ -118,9 +177,14 @@ export function resolveBootOptions(options = {}, { env = process.env, proc = pro
     browser: kind === 'desktop' ? 'electron' : (chromium.available ? 'cdp' : 'none'),
     ownFrontend: kind === 'desktop' ? true : ui === 'web',
     desktopIpc: kind === 'desktop' && hasIpc,
+    chatgptSignIn: kind === 'desktop' && hasIpc && (predeclared?.chatgptSignIn ?? true),
     ...(options.hostCapabilities ?? {}),
-  })
-  const pnpm = options.pnpm !== undefined ? options.pnpm : argv[2]
+  }, { defaultKind: inferredKind })
+  const hasExplicitPnpm = Object.prototype.hasOwnProperty.call(options, 'pnpm')
+  const positionalPnpm = hasIpc && typeof argv?.[2] === 'string' && argv[2] !== '' && !argv[2].startsWith('-')
+    ? argv[2]
+    : undefined
+  const pnpm = hasExplicitPnpm ? options.pnpm : positionalPnpm
   const check = options.check !== undefined ? options.check : (env?.DS_BOT_CHECK || undefined)
   return {
     hasIpc,
@@ -137,6 +201,26 @@ export function resolveBootOptions(options = {}, { env = process.env, proc = pro
   }
 }
 
+function runProfileWithoutDuplicateSignals(profileOptions, { manageSignals = false, proc = process } = {}) {
+  if (!manageSignals || typeof proc?.on !== 'function' || typeof proc?.off !== 'function') {
+    return runProfile(profileOptions)
+  }
+  const onNewListener = (event, listener) => {
+    if ((event === 'SIGTERM' || event === 'SIGINT') && typeof listener === 'function' && /\binterrupt\((?:0|130)\)/.test(String(listener))) {
+      queueMicrotask(() => {
+        try { proc.off(event, listener) } catch {}
+      })
+    }
+  }
+  proc.on('newListener', onNewListener)
+  const application = runProfile(profileOptions)
+  const detachGuard = () => {
+    try { proc.off('newListener', onNewListener) } catch {}
+  }
+  application.then(detachGuard, detachGuard)
+  return application
+}
+
 export async function bootEngine(sendMessage = async () => {}, options = {}) {
   const resolved = resolveBootOptions(options)
   const { check, pnpm, host, port, ui, trustedHosts, linkListen, chromium, hostCapabilities } = resolved
@@ -151,13 +235,13 @@ export async function bootEngine(sendMessage = async () => {}, options = {}) {
       env: { ELECTRON_RUN_AS_NODE: '1' },
     })
   }
+  if (trustedHosts.length > 0) process.env.DS_BOT_TRUSTED_HOSTS = JSON.stringify(trustedHosts)
+  else delete process.env.DS_BOT_TRUSTED_HOSTS
   if (check === undefined) {
     process.env[DS_BOT_CAPABILITIES_ENV] = serializeHostCapabilities(hostCapabilities)
     process.env.DS_BOT_HOST = host
     process.env.DS_BOT_PORT = port
     process.env.DS_BOT_UI = ui
-    if (trustedHosts.length > 0) process.env.DS_BOT_TRUSTED_HOSTS = JSON.stringify(trustedHosts)
-    else delete process.env.DS_BOT_TRUSTED_HOSTS
     if (linkListen !== undefined) process.env.DS_BOT_LINK_LISTEN = linkListen
     if (chromium.executablePath && !process.env.DS_BOT_BROWSER_EXECUTABLE) {
       process.env.DS_BOT_BROWSER_EXECUTABLE = chromium.executablePath
@@ -166,7 +250,7 @@ export async function bootEngine(sendMessage = async () => {}, options = {}) {
       process.env.DS_BOT_CDP_URL = chromium.cdpUrl
     }
   }
-  const application = runProfile({
+  const application = runProfileWithoutDuplicateSignals({
     environment: loadLayeredEnv('dsh'),
     profile: check === undefined ? PROFILE : CHECK_PROFILE,
     resolvedProfile: { profile, installAnchor: INSTALL_ANCHOR },
@@ -177,7 +261,7 @@ export async function bootEngine(sendMessage = async () => {}, options = {}) {
     ...(pnpm === undefined ? {} : {
       packageManager: { command: process.execPath, args: ['--expose-internals', pnpm], env: { ELECTRON_RUN_AS_NODE: '1' } },
     }),
-  })
+  }, { manageSignals: options.manageSignals === true })
   const finish = async () => {
     const { ctx } = await application
     if (check !== undefined) {

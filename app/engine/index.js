@@ -79,7 +79,10 @@ function declaredNativeFolderPicker(env) {
   if (typeof raw !== 'string' || raw.trim() === '') return undefined
   try {
     const parsed = JSON.parse(raw)
-    return typeof parsed?.nativeFolderPicker === 'boolean' ? parsed.nativeFolderPicker : undefined
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+    if (typeof parsed.nativeFolderPicker === 'boolean') return parsed.nativeFolderPicker
+    if (parsed.kind === 'serve' || parsed.kind === 'plugin') return false
+    return undefined
   } catch {
     return undefined
   }

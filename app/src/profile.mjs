@@ -1,6 +1,6 @@
 // The app's own DSH profile: its name, its bundles and its installation.
 import { fileURLToPath } from 'node:url'
-import { serializeHostCapabilities } from '../../ds-bot/src/shared/host-capabilities.js'
+import { serializeHostCapabilities } from 'ds-bot/host-capabilities'
 import { LEGACY_ENGINE } from './legacy.mjs'
 
 export { serializeHostCapabilities }
