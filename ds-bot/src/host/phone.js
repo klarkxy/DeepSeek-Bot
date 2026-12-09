@@ -51,7 +51,7 @@ import {
   normalizeStrictIssuer,
   relayAuthInfoUrl,
 } from '../shared/cloud-auth-issuer.js'
-import { computerOnlyError, unclassifiedRemoteError } from '../shared/remote-endpoints.js'
+import { computerOnlyError, rootAccessError, unclassifiedRemoteError } from '../shared/remote-endpoints.js'
 
 const FILE = 'phone.json'
 const PHONE_MODES = new Set(['official', 'custom-relay', 'tailscale', 'ssh', 'direct'])
@@ -261,6 +261,7 @@ async function postUnifiedPush(endpoint, bodyText, urgency, signal, allowLoopbac
 
 export function remoteAccessError(device, endpoint) {
   if (device === undefined) return { code: 'bot/refused', message: 'This device is not paired', details: {} }
+  if (device.kind === 'root') return rootAccessError(endpoint)
   // Pairing, Session logs and external API tokens had their own messages before the
   // classification moved into shared/remote-endpoints.js; browsers keep seeing them.
   if (endpoint.startsWith('phone-') || endpoint.startsWith('session-') || endpoint.startsWith('api-')) return computerOnlyError(endpoint)
