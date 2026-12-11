@@ -1,3 +1,4 @@
+import { buildActiveHostRpcBody } from './active-host.js'
 // Workspace right-panel body and tab builders hosted inside unified `BotPanel`:
 // File Tree, Multi-Format Document Preview, Turn Changes Diff Review, Interactive
 // Terminal, and `sidebar.right.pane.tab` plugin slot support.
@@ -1201,7 +1202,7 @@ function FileTree({ sessionId, feed, actions, selectedPath, revealDir = null, re
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ endpoint: 'workspace-unwatch', payload: { watchId: toClose } }),
+          body: JSON.stringify(buildActiveHostRpcBody('workspace-unwatch', { watchId: toClose })),
           keepalive: true,
         })
       } catch { /* unload best-effort */ }
