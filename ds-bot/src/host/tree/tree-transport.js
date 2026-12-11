@@ -1420,6 +1420,14 @@ export function createTreeNodeTransport({
                 machineId: issued ? issued.cert.machineId : summary.machineId,
                 machinePublicKey: issued ? issued.cert.machinePublicKey : summary.machinePublicKey,
                 hostName: summary.hostName,
+                botCount: Number.isSafeInteger(summary.botCount) && summary.botCount >= 0
+                  ? summary.botCount
+                  : (Array.isArray(summary.bots) ? summary.bots.filter(b => !b?.hidden).length : 0),
+                roomCount: Number.isSafeInteger(summary.roomCount) && summary.roomCount >= 0
+                  ? summary.roomCount
+                  : (Array.isArray(summary.rooms) ? summary.rooms.length : 0),
+                pendingCount: Number.isSafeInteger(summary.pendingCount) && summary.pendingCount >= 0 ? summary.pendingCount : 0,
+                runningCount: Number.isSafeInteger(summary.runningCount) && summary.runningCount >= 0 ? summary.runningCount : 0,
                 bots: summary.bots ?? [],
                 rooms: summary.rooms ?? [],
                 capabilities: summary.capabilities ?? null,
@@ -1437,9 +1445,21 @@ export function createTreeNodeTransport({
       online: childEdges.has(c.routeId) && c.online !== false,
     }))
     walk(topItems, ['root'], 1)
+    const rawLocal = typeof getLocalSummary === 'function' ? (getLocalSummary() ?? {}) : {}
+    const localBots = Array.isArray(rawLocal.bots) ? rawLocal.bots : []
+    const localRooms = Array.isArray(rawLocal.rooms) ? rawLocal.rooms : []
+    const localHost = {
+      hostPath: 'root',
+      hostName: typeof rawLocal.hostName === 'string' && rawLocal.hostName.trim() !== '' ? rawLocal.hostName.trim() : st.hostName,
+      botCount: Number.isSafeInteger(rawLocal.botCount) ? rawLocal.botCount : localBots.filter(b => !b?.hidden).length,
+      roomCount: Number.isSafeInteger(rawLocal.roomCount) ? rawLocal.roomCount : localRooms.length,
+      pendingCount: Number.isSafeInteger(rawLocal.pendingCount) ? rawLocal.pendingCount : 0,
+      runningCount: Number.isSafeInteger(rawLocal.runningCount) ? rawLocal.runningCount : 0,
+    }
     return {
       mode: 'root',
       routeId: 'root',
+      localHost,
       hosts,
     }
   }

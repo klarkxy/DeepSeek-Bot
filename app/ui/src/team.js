@@ -41,6 +41,7 @@ import { createDesktopAccountBridge, publishDesktopAccountState, subscribeDeskto
 
 export { publishDesktopAccountState, subscribeDesktopAccountState }
 import { pruneFailedSends } from './failed-send-bar.js'
+import { createHostScopedStorage, getActiveHostPath, shownSessionStorageKey } from './active-host.js'
 import { slots } from './slots.js'
 
 // Memory news and connector states change without a notice on the feed.
@@ -67,7 +68,10 @@ function useSelect(source, selector) {
 const setChanged = (source, value) => { if (!deepEqual(source.getSnapshot(), value)) source.set(value) }
 
 export function createTeam() {
-  const store = createTeamStore({ extraUi: { rightPanel: null }, initialViewport: 1280 })
+  const activeHostPath = getActiveHostPath()
+  const hostStorage = createHostScopedStorage(activeHostPath)
+  const shownSessionKey = shownSessionStorageKey(activeHostPath)
+  const store = createTeamStore({ storage: hostStorage, extraUi: { rightPanel: null }, initialViewport: 1280 })
   const {
     roster,
     ui,
@@ -95,7 +99,7 @@ export function createTeam() {
   let lastAgentSession = null
   // Session storage survives a reload of this window, including after renderer loss.
   let restoreSession = null
-  try { restoreSession = globalThis.sessionStorage?.getItem(SHOWN_SESSION_KEY) ?? null } catch { /* storage unavailable */ }
+  try { restoreSession = globalThis.sessionStorage?.getItem(shownSessionKey) ?? null } catch { /* storage unavailable */ }
   let terminalNonceSeq = 0
   const agentNewInFlight = new Map()
   const pendingAgentSession = new Map()
@@ -381,7 +385,7 @@ export function createTeam() {
   const loadSavedWorkspaceMap = () => {
     const out = new Map()
     try {
-      const raw = globalThis.localStorage?.getItem(WORKSPACE_TABS_STORAGE_KEY)
+      const raw = hostStorage?.getItem?.(WORKSPACE_TABS_STORAGE_KEY)
       if (!raw) return out
       const parsed = JSON.parse(raw)
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return out
@@ -420,7 +424,7 @@ export function createTeam() {
     try {
       const obj = {}
       for (const [key, entry] of savedWorkspaceBySession.entries()) obj[key] = entry
-      globalThis.localStorage?.setItem(WORKSPACE_TABS_STORAGE_KEY, JSON.stringify(obj))
+      hostStorage?.setItem?.(WORKSPACE_TABS_STORAGE_KEY, JSON.stringify(obj))
     } catch { /* ignore storage errors */ }
   }
   const workspaceScopeKey = (sid) => {
@@ -1479,8 +1483,8 @@ export function createTeam() {
         const snap = roster.getSnapshot()
         const remembered = snap.agentOf?.[id] !== undefined ? id : ownerOfSession(snap, id)?.id
         try {
-          if (remembered) globalThis.sessionStorage?.setItem(SHOWN_SESSION_KEY, remembered)
-          else globalThis.sessionStorage?.removeItem(SHOWN_SESSION_KEY)
+          if (remembered) globalThis.sessionStorage?.setItem(shownSessionKey, remembered)
+          else globalThis.sessionStorage?.removeItem(shownSessionKey)
         } catch { /* storage unavailable */ }
       }),
       roster.subscribe(() => { questionDrafts.reconcileRoster(roster.getSnapshot()) }),

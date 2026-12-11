@@ -353,6 +353,115 @@ export function install(rt) {
     methods: ['GET'],
     requestBody: 'buffered',
     fetch: async (request) => {
+      const reqUrl = new URL(request.url, 'http://localhost')
+      const rawHost = (reqUrl.searchParams.get('host') ?? '').trim()
+      if (rawHost !== '' && rawHost !== 'root') {
+        const segs = rawHost.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean)
+        const tailSegs = segs[0] === 'root' ? segs.slice(1) : segs
+        if (tailSegs.length === 0 || tailSegs.length > 16 || tailSegs.some(s => s === '.' || s === '..' || !/^[A-Za-z0-9._-]+$/.test(s))) {
+          return Response.json(
+            { ok: false, error: { code: 'bot/invalid', message: 'Invalid tree host path', details: {} } },
+            { status: 400 },
+          )
+        }
+        const remoteHost = `root/${tailSegs.join('/')}`
+        await rt.load()
+        if (rt.treeStore?.publicStatus?.()?.mode !== 'root' || !rt.tree?.callRemoteAsRoot) {
+          return Response.json(
+            { ok: false, error: { code: 'bot/refused', message: 'Remote tree feeds are only accessible on the tree root', details: {} } },
+            { status: 403 },
+          )
+        }
+        const stop = new AbortController()
+        const onAbort = () => stop.abort()
+        request.signal.addEventListener('abort', onAbort, { once: true })
+        if (request.signal.aborted) onAbort()
+        let rotateTimer = null
+        let pollWake = null
+        const offLocalTap = rt.feedTap?.((ev) => {
+          if (ev === 'live' && pollWake) pollWake()
+        })
+        const remoteBody = new ReadableStream({
+          start(stream) {
+            const sendEvent = (event, data) => {
+              try {
+                stream.enqueue(formatSse(event, data))
+                return true
+              } catch {
+                stop.abort()
+                return false
+              }
+            }
+            rotateTimer = setTimeout(() => {
+              try { stream.enqueue(encoder.encode(': rotate\n\n')) } catch {}
+              stop.abort()
+            }, MAX_LIFETIME_MS)
+            rotateTimer.unref?.()
+            const pumpRemoteFeed = async () => {
+              let lastRevision = null
+              let lastSeq = null
+              let first = true
+              try {
+                while (!stop.signal.aborted) {
+                  const hello = await rt.tree.callRemoteAsRoot(remoteHost, 'hello', {})
+                  if (stop.signal.aborted) break
+                  if (first) {
+                    first = false
+                    lastRevision = hello?.revision ?? null
+                    lastSeq = hello?.seq ?? null
+                    if (!sendEvent('hello', { ...hello, resumed: false })) break
+                  } else {
+                    let emitted = false
+                    if (hello?.revision !== undefined && hello.revision !== lastRevision) {
+                      lastRevision = hello.revision
+                      emitted = true
+                      if (!sendEvent('revision', { revision: hello.revision })) break
+                    }
+                    if (hello?.seq !== undefined && hello.seq !== lastSeq) {
+                      lastSeq = hello.seq
+                      if (!emitted && !sendEvent('live', {})) break
+                    }
+                  }
+                  await new Promise((resolveWait) => {
+                    let timer = null
+                    const finish = () => {
+                      pollWake = null
+                      stop.signal.removeEventListener('abort', finish)
+                      if (timer !== null) {
+                        clearTimeout(timer)
+                        timer = null
+                      }
+                      resolveWait()
+                    }
+                    if (stop.signal.aborted) {
+                      finish()
+                      return
+                    }
+                    pollWake = finish
+                    timer = setTimeout(finish, 1_200)
+                    timer.unref?.()
+                    stop.signal.addEventListener('abort', finish, { once: true })
+                  })
+                }
+              } catch {
+                // Connection drop closes SSE cleanly so client openFeed backs off & reconnects.
+              } finally {
+                pollWake = null
+                if (rotateTimer !== null) {
+                  clearTimeout(rotateTimer)
+                  rotateTimer = null
+                }
+                offLocalTap?.()
+                request.signal.removeEventListener('abort', onAbort)
+                try { stream.close() } catch {}
+              }
+            }
+            void pumpRemoteFeed()
+          },
+          cancel() { stop.abort() },
+        })
+        return new Response(remoteBody, { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' } })
+      }
       const alreadyAborted = request.signal.aborted
       const cursor = parseResumeCursor(request)
       const currentBoot = bootId()

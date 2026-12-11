@@ -1,57 +1,63 @@
-// Bridges `ds-bot/src/client/api.js` in the Vite app bundle to a lazily loaded `HostRegistry`
-// so standalone and adopted machines incur zero cold-start JS or topology RPC overhead, while
-// root machines and `<hostPath>:<id>` actions transparently route through `HostRegistry`.
+// Thin active-host RPC bridge for `ds-bot/src/client/api.js` in the Vite app bundle.
+// Keeps zero `<hostPath>:<id>` prefix rewriting: local `root` and `tree-*` endpoints execute
+// directly on local `api/bot`, while switched remote hosts tunnel raw payloads via `tree-rpc`.
 import { call as rawCall } from '../../../ds-bot/src/client/api.js'
+import {
+  getActiveHostPath,
+  isLocalOnlyTreeEndpoint,
+  normalizeHostPathSafe,
+  setActiveHostPath,
+  setTreeRootMode,
+} from './active-host.js'
 
-let activeRegistry = null
-let loadingRegistry = null
+let rootVerifiedOnBoot = false
+let bootVerifyPromise = null
 
-function ensureRegistry() {
-  if (activeRegistry) return Promise.resolve(activeRegistry)
-  if (!loadingRegistry) {
-    loadingRegistry = import('./host-registry.js').then(({ createHostRegistry }) => {
-      activeRegistry = createHostRegistry({
-        localTransport: { kind: 'local', hostPath: 'root', call: rawCall },
-      })
-      return activeRegistry
-    })
+async function ensureLocalRootIfRestoredRemote(hostPath, signal) {
+  if (rootVerifiedOnBoot) return true
+  if (!bootVerifyPromise) {
+    bootVerifyPromise = (async () => {
+      try {
+        const topo = await rawCall('tree-topology', {}, signal)
+        rootVerifiedOnBoot = true
+        if (topo?.mode === 'root') {
+          setTreeRootMode(true)
+          const target = Array.isArray(topo.hosts)
+            ? topo.hosts.find(h => typeof h?.pathKey === 'string' && normalizeHostPathSafe(h.pathKey) === hostPath)
+            : null
+          if (target && target.online) return true
+        } else {
+          setTreeRootMode(false)
+        }
+      } catch {
+        // Fall back safely to local host below.
+      } finally {
+        bootVerifyPromise = null
+      }
+      setActiveHostPath('root')
+      return false
+    })()
   }
-  return loadingRegistry
-}
-
-function isTreeId(val) {
-  return typeof val === 'string' && (
-    val.startsWith('root/')
-    || val.startsWith('root:')
-    || val.startsWith('tree-host:')
-  )
-}
-
-function payloadTargetsTree(payload) {
-  if (!payload || typeof payload !== 'object') return false
-  if (typeof payload.hostPath === 'string' && payload.hostPath !== '' && payload.hostPath !== 'root') {
-    return true
-  }
-  for (const v of Object.values(payload)) {
-    if (isTreeId(v)) return true
-    if (Array.isArray(v) && v.some(isTreeId)) return true
-  }
-  return false
+  return await bootVerifyPromise
 }
 
 export async function call(endpoint, payload, signal) {
-  if (activeRegistry) return await activeRegistry.call(endpoint, payload, signal)
-  if (endpoint === 'state') {
-    const localState = await rawCall('state', payload, signal)
-    if (localState?.treeMode === 'root') {
-      const reg = await ensureRegistry()
-      return await reg.hydrateInitialState(localState)
+  const hostPath = getActiveHostPath()
+  if (hostPath === 'root' || isLocalOnlyTreeEndpoint(endpoint)) {
+    const res = await rawCall(endpoint, payload, signal)
+    if (endpoint === 'state' && hostPath === 'root' && res && typeof res.treeMode === 'string') {
+      rootVerifiedOnBoot = true
+      setTreeRootMode(res.treeMode === 'root')
     }
-    return localState
+    return res
   }
-  if (payloadTargetsTree(payload) || endpoint.startsWith('tree-')) {
-    const reg = await ensureRegistry()
-    return await reg.call(endpoint, payload, signal)
+  const okRoot = await ensureLocalRootIfRestoredRemote(hostPath, signal)
+  if (!okRoot) {
+    return await rawCall(endpoint, payload, signal)
   }
-  return await rawCall(endpoint, payload, signal)
+  return await rawCall('tree-rpc', {
+    path: hostPath,
+    endpoint,
+    payload: payload ?? {},
+  }, signal)
 }

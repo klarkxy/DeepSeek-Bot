@@ -582,7 +582,16 @@ export function install(rt) {
     fetch: async (request) => {
       const query = new URL(request.url).searchParams
       const rawId = query.get('id')
-      if (typeof rawId === 'string' && rawId.startsWith('root/') && rawId.includes(':')) {
+      const rawHost = (query.get('host') ?? '').trim()
+      if (rawHost !== '' && rawHost !== 'root') {
+        const segs = rawHost.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean)
+        const tailSegs = segs[0] === 'root' ? segs.slice(1) : segs
+        if (tailSegs.length === 0 || tailSegs.length > 16 || tailSegs.some(s => s === '.' || s === '..' || !/^[A-Za-z0-9._-]+$/.test(s))) {
+          return Response.json(
+            { ok: false, error: { code: 'bot/invalid', message: 'Invalid tree host path', details: {} } },
+            { status: 400 },
+          )
+        }
         await rt.load()
         if (rt.treeStore?.publicStatus?.()?.mode !== 'root' || !rt.tree?.callRemoteAsRoot) {
           return Response.json(
@@ -590,13 +599,9 @@ export function install(rt) {
             { status: 403 },
           )
         }
-        const colon = rawId.indexOf(':')
-        const hostPath = rawId.slice(0, colon)
-        const bareId = rawId.slice(colon + 1)
-        const rawParent = query.get('parent')
-        const bareParent = typeof rawParent === 'string' && rawParent.startsWith(`${hostPath}:`)
-          ? rawParent.slice(hostPath.length + 1)
-          : rawParent
+        const hostPath = `root/${tailSegs.join('/')}`
+        const bareId = rawId ?? ''
+        const bareParent = query.get('parent')
         let max
         let after
         try {
@@ -642,9 +647,22 @@ export function install(rt) {
                 if (!write('frame', { type: 'snapshot', ...initialPage })) return
                 while (!stop.signal.aborted) {
                   await new Promise((resolveWait) => {
-                    const t = setTimeout(resolveWait, 1_200)
+                    let t = null
+                    const finish = () => {
+                      stop.signal.removeEventListener('abort', finish)
+                      if (t !== null) {
+                        clearTimeout(t)
+                        t = null
+                      }
+                      resolveWait()
+                    }
+                    if (stop.signal.aborted) {
+                      finish()
+                      return
+                    }
+                    t = setTimeout(finish, 1_200)
                     t.unref?.()
-                    stop.signal.addEventListener('abort', () => { clearTimeout(t); resolveWait() }, { once: true })
+                    stop.signal.addEventListener('abort', finish, { once: true })
                   })
                   if (stop.signal.aborted) break
                   const latestPage = await rt.tree.callRemoteAsRoot(hostPath, 'session-page', {

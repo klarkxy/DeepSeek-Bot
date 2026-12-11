@@ -117,12 +117,12 @@
 | `tunnel/offer` / `tunnel/answer` | 根 ↔ 目标 | 直连候选地址和一次性票据 |
 | `node/revoke` | 根 → 子树 | 带根签名的撤销通知 |
 
-### 10. 统一终端
+### 10. 统一终端（宿主切换键）
 
-- 只有根上的终端会把整棵树展示成"机器 → Bot / 群"；节点上的终端只显示本机。
-- 客户端加 `HostRegistry`，每台机器对应一种传输（本地走回环地址，远程走树链路）。`app/ui/src/api.js` 里直接请求 `api/bot` 的地方抽成传输接口；`mobile/` 已经在用同一批接口走远程链路。
-- Bot 和群的 ID 写成 `<hostPath>:<id>`。侧栏顶层按机器分组，显示在线状态，以及当前走直连还是中继。
-- CLI：`ds-bot tree invite|join|list|remove|leave`，所有命令加 `--host <path>`。
+- 只有根上的终端在侧栏顶部展示"宿主切换键"（`HostSwitcher`）；单机与被收养节点上的终端只显示本机，不加载切换器代码。
+- 整窗单宿主挂载：任意时刻当前窗口只挂载一台活跃机器（默认本机 `root`，点击切换键可切换到树内任意在线机器）。切换机器时，底层传输（`POST api/bot`、`GET api/bot/feed?host=<hostPath>`、`GET api/bot/session?host=<hostPath>` 及附件暂存）统一在传输边界切到目标宿主，前端的聊天、收件箱、工作区预览与设置页全部使用目标机器原生裸 ID，不做 `<hostPath>:<id>` 复合 ID 改写，并通过按宿主隔离的浏览器存储避免同名 ID 冲突。
+- 加密摘要角标：各节点上报给根的 `encryptedSummary` 携带轻量聚合计数（待处理审批与提问数 `pendingCount`、运行中任务数 `runningCount`、Bot 数与群数），切换键实时展示各机器在线状态、链路形态（本机、直连、中继、离线）以及后台机器的待处理红点角标。
+- CLI：`ds-bot tree invite|join|list|remove|leave`（兼容 `init|status|hosts|unbind`），所有命令加 `--host <path|hostName>`。
 
 ## 不做什么
 
@@ -147,9 +147,10 @@
 3. Docker 合并：改入口，迁移 profile，可选安装无窗口 Chromium，更新 `docker/test.mjs`。
 4. 身份与入网：根密钥、邀请、成员证书，`root` 设备类型和白名单。
 5. 树传输：上行和下行接入、路由 ID 寻址、心跳、撤销。
-6. 统一终端：`HostRegistry`、侧栏按机器分组、CLI 加 `--host`。
+6. 统一终端：`HostSwitcher` 宿主切换键、单一传输整窗切换、加密待办/运行中摘要角标、CLI 加 `--host`。
 7. 直连升级和第三方 Relay 兜底。
 
 ## 变更
 
 - 2026-12-07：定下设计。
+- 2026-12-10：第 10 节统一终端由混合侧栏 `<hostPath>:<id>` 复合 ID 改写收敛为整窗单宿主切换键（`HostSwitcher`）加加密摘要红点角标，明确第一步不做跨机器 Bot 对话与混合名册。

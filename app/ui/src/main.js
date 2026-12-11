@@ -6,6 +6,7 @@ import { installMotionRest } from '../../../ds-bot/src/client/motion-rest.js'
 import { readSavedPrefs } from '../../../ds-bot/src/client/team-core/store.js'
 import { readAppearance } from '../../../ds-bot/src/shared/appearance.js'
 import { createLocale, registerBuiltinPresetLocales, setAppLocaleService } from './locale.js'
+import { getActiveHostPath, subscribeActiveHost } from './active-host.js'
 import { App } from './app.js'
 import { openSessionFollow } from './api.js'
 import { startInitialStatePrefetch } from './boot-prefetch.js'
@@ -120,6 +121,7 @@ void initialSystemLanguage.then(async () => {
   ]).finally(() => { if (localeTimer !== null) clearTimeout(localeTimer) })
   // Start the team store immediately before first render (without blocking FCP) so
   // already-prefetched state and session streams connect without waiting for post-paint useEffect.
+  const bootHostPath = getActiveHostPath()
   const team = createTeam()
   let prestartedStop = team.start()
   const safetyTimer = setTimeout(() => {
@@ -130,6 +132,7 @@ void initialSystemLanguage.then(async () => {
     }
   }, 5_000)
   return {
+    bootHostPath,
     team,
     takeStop() {
       clearTimeout(safetyTimer)
@@ -144,7 +147,18 @@ void initialSystemLanguage.then(async () => {
   return null
 }).then((initialTeam) => {
   document.documentElement.lang = appLocale.getLocale().active
-  root.render(h(ChatErrorBoundary, { name: 'app', variant: 'pane' }, h(App, { initialTeam })))
+  function HostWorkspaceRoot() {
+    const [activeHostPath, setActiveHostPath] = useState(getActiveHostPath)
+    useEffect(() => subscribeActiveHost(setActiveHostPath), [])
+    const consumedRef = useRef(false)
+    let mountInitial
+    if (initialTeam && !consumedRef.current && activeHostPath === initialTeam.bootHostPath) {
+      consumedRef.current = true
+      mountInitial = initialTeam
+    }
+    return h(ChatErrorBoundary, { name: 'app', resetKey: activeHostPath, variant: 'pane' }, h(App, { key: activeHostPath, initialTeam: mountInitial }))
+  }
+  root.render(h(HostWorkspaceRoot))
   // Load external UI plugins right after first render so they never contend with cold start.
   const loadPlugins = () => { void loadExternalUiPlugins(pluginRuntime) }
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loadPlugins)

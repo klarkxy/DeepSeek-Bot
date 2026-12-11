@@ -164,8 +164,22 @@ export function install(rt) {
         admin: r.admin ?? '',
         members: Array.isArray(r.members) ? [...r.members] : [],
       }))
+    const inboxItems = typeof rt.inboxView === 'function' ? rt.inboxView() : []
+    const pendingCount = Array.isArray(inboxItems)
+      ? inboxItems.filter(item => item && (item.group === 'decide' || item.group === 'fix')).length
+      : 0
+    let runningCount = 0
+    if (rt.live && typeof rt.live.values === 'function') {
+      for (const entry of rt.live.values()) {
+        if (entry?.turn !== undefined) runningCount += 1
+      }
+    }
     return {
       hostName: rt.treeStore.publicStatus().hostName,
+      botCount: bots.filter(b => !b.hidden).length,
+      roomCount: rooms.length,
+      pendingCount,
+      runningCount,
       bots,
       rooms,
       capabilities: rt.hostCapabilities,
@@ -189,14 +203,47 @@ export function install(rt) {
   rt.tree = transport
   rt.ctx.effect(() => {
     let active = true
+    let summaryTimer = null
+    let lastPushedJson = ''
+    const pushIfSummaryChanged = () => {
+      if (!active) return
+      if (rt.treeStore.publicStatus().mode !== 'adopted') return
+      const nextJson = JSON.stringify(getLocalSummary())
+      if (nextJson === lastPushedJson) return
+      lastPushedJson = nextJson
+      transport.pushRegisterUpstream()
+    }
+    const scheduleSummaryPush = () => {
+      if (!active || summaryTimer !== null) return
+      if (rt.treeStore.publicStatus().mode !== 'adopted') return
+      summaryTimer = setTimeout(() => {
+        summaryTimer = null
+        pushIfSummaryChanged()
+      }, 250)
+      summaryTimer.unref?.()
+    }
     transport.resume?.()
     const stopBridge = startLocalOwnerTreeBridge(rt)
     const offLeave = rt.treeStore.onLeave?.(() => {
       void transport.disconnectActiveTreeSessions()
     })
-    void rt.load().then(() => { if (active) transport.pushRegisterUpstream() }, () => {})
+    const offSaved = rt.onSaved?.(scheduleSummaryPush)
+    const offInbox = rt.onInboxChanged?.(scheduleSummaryPush)
+    const offStatus = rt.ctx.on?.('agent/status', scheduleSummaryPush)
+    void rt.load().then(() => {
+      if (!active) return
+      lastPushedJson = JSON.stringify(getLocalSummary())
+      transport.pushRegisterUpstream()
+    }, () => {})
     return () => {
       active = false
+      if (summaryTimer !== null) {
+        clearTimeout(summaryTimer)
+        summaryTimer = null
+      }
+      offStatus?.()
+      offInbox?.()
+      offSaved?.()
       offLeave?.()
       stopBridge()
       void transport.stop()

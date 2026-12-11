@@ -39,6 +39,7 @@ import { SidebarFooterActions, SidebarMainPanel, SidebarSlotRows, useSidebarPane
 import { SHORTCUT_BY_ID, isCommandAvailable, isShortcutRecording, shortcutsStore, visibleClassicSessions, visibleSidebarTargets } from '../../../ds-bot/src/client/shortcuts-model.js'
 import { RIGHT_PANE_TAB_SLOT, ShellOverlayHost, slots, useSlotEntries } from './slots.js'
 export { ShellOverlayHost }
+import { setTreeRootMode } from './active-host.js'
 import { createTeam } from './team.js'
 import { conversationTitleOf, useWindowTitle } from './window-title.js'
 
@@ -390,6 +391,8 @@ export function App({ initialTeam } = {}) {
   useInert(mainRef, conversationCovered)
   const rightPanel = hooks.useUi(state => state.rightPanel)
   const readOnly = hooks.useRoster(value => Boolean(value.readOnly))
+  const rosterTreeRoot = hooks.useRoster(value => value.treeMode === 'root')
+  useEffect(() => { if (rosterTreeRoot) setTreeRootMode(true) }, [rosterTreeRoot])
   const rosterReady = hooks.useRoster(value => Boolean(value.ready))
   const registryVersion = hooks.useRegistry(value => value)
   // Activate page-scoped UI plugins lazily as their pages open.
