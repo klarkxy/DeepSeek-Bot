@@ -1,3 +1,4 @@
+import { getActiveHostPath } from './active-host.js'
 // The window talks only to ds-bot's own channel in the engine: POST api/bot for reads and
 // actions (the Bot views' own `call`), api/bot/feed for team changes, and api/bot/session
 // for a Session's follow stream (host/session-follow.js).
@@ -131,6 +132,7 @@ function parseFeedId(raw) {
 // break the feed reconnects with the last seen sequence number so clean rotations resume
 // without forcing a full re-read.
 export function openFeed(onEvent) {
+  const hostPath = getActiveHostPath()
   let stopped = false
   let controller
   let retryTimer
@@ -140,6 +142,10 @@ export function openFeed(onEvent) {
   let failures = 0
   let onlineWoken = false
   const buildFeedRequest = () => {
+    if (hostPath !== 'root') {
+      const params = new URLSearchParams({ host: hostPath })
+      return { url: `api/bot/feed?${params.toString()}`, headers: undefined }
+    }
     if (lastSeq === null || lastBoot === null) return { url: 'api/bot/feed', headers: undefined }
     const params = new URLSearchParams({ after: String(lastSeq), boot: lastBoot })
     return {
@@ -253,8 +259,10 @@ export function openFeed(onEvent) {
  * @returns {{ close: () => void, reopen: () => void }}
  */
 export function openSessionFollow({ sessionId, parent, mode, max, after, stats }, onEvent) {
+  const hostPath = getActiveHostPath()
   const followUrl = () => {
     const params = new URLSearchParams({ id: sessionId })
+    if (hostPath !== 'root') params.set('host', hostPath)
     if (parent) params.set('parent', parent)
     if (mode) params.set('mode', mode)
     if (max !== undefined) params.set('max', String(max))
@@ -395,19 +403,3 @@ export function openSessionFollow({ sessionId, parent, mode, max, after, stats }
 }
 
 export { uploadAttachment } from './upload.js'
-
-/**
- * Uniform host transport abstraction (`local` loopback HTTP/SSE vs remote tree `RpcClient`).
- */
-export function createHttpHostTransport({ callFn, openFeedFn = openFeed, openSessionFollowFn = openSessionFollow } = {}) {
-  if (typeof callFn !== 'function') {
-    throw new Error('createHttpHostTransport requires callFn')
-  }
-  return Object.freeze({
-    kind: 'local',
-    hostPath: 'root',
-    call: (endpoint, payload, signal) => callFn(endpoint, payload, signal),
-    openFeed: onEvent => openFeedFn(onEvent),
-    openSessionFollow: (request, onEvent) => openSessionFollowFn(request, onEvent),
-  })
-}

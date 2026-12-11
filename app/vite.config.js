@@ -79,6 +79,7 @@ const UI_LAZY_ALIASES = new Map([
   ['subagent-job-tool-views.js', resolve(lazyClientDir, 'classic-lazy.js')],
   ['image-lightbox.js', resolve(lazyClientDir, 'image-lightbox-lazy.js')],
   ['queue-dock.js', resolve(lazyClientDir, 'queue-dock-lazy.js')],
+  ['shortcuts.js', resolve(lazyClientDir, 'shortcuts-lazy.js')],
 ])
 
 const isEagerImporter = (importer) => {

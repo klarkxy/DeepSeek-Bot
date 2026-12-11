@@ -1,5 +1,7 @@
-import { Fragment, createElement as h } from 'react'
+import { Fragment, Suspense, createElement as h, useSyncExternalStore } from 'react'
 import { t } from '../../../ds-bot/src/client/i18n.js'
+import { getActiveHostPath, isTreeRootMode, subscribeActiveHost, subscribeTreeRootMode } from './active-host.js'
+import { createChunkLoader, createRetryableLazy } from './retryable-lazy.js'
 import {
   MAIN_PANEL_SLOT,
   SIDEBAR_ENTRY_SLOT,
@@ -38,13 +40,22 @@ function PanelRow({ entry, wide, active, onSelectPanel, children }) {
   wide ? h('span', { className: 'bt-row-title' }, label) : null)
 }
 
+const LazyHostSwitcherRow = createRetryableLazy(
+  createChunkLoader(() => import('./host-switcher.js'), /\/host-switcher(?:-[^/?#]+)?\.js(?:$|[?#])/i),
+  mod => mod.HostSwitcherRow,
+)
+
 export function SidebarSlotRows({ registry = slots, wide, activePanel, onSelectPanel }) {
+  const treeRoot = useSyncExternalStore(subscribeTreeRootMode, isTreeRootMode, isTreeRootMode)
+  const activeHost = useSyncExternalStore(subscribeActiveHost, getActiveHostPath, getActiveHostPath)
+  const showSwitcher = treeRoot || activeHost !== 'root'
   const rows = useSlotEntries(registry, SIDEBAR_PANEL_LIST_SLOT)
   const panels = useSlotEntries(registry, MAIN_PANEL_SLOT)
   const entries = useSlotEntries(registry, SIDEBAR_ENTRY_SLOT)
   const panelKeys = new Set(panels.map(entry => entry.key))
-  if (rows.length === 0 && entries.length === 0) return null
+  if (!showSwitcher && rows.length === 0 && entries.length === 0) return null
   return h(Fragment, null,
+    showSwitcher ? h(Suspense, { fallback: null }, h(LazyHostSwitcherRow, { wide })) : null,
     distinctRows(rows).map(entry => {
       const active = entry.id === activePanel
       return h(SlotEntryView, {

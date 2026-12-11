@@ -1,3 +1,5 @@
+import { getActiveHostPath } from './active-host.js'
+
 /**
  * Uploads one raw binary attachment to `POST api/bot/upload` with real XHR upload progress
  * and AbortSignal support, avoiding base64-in-JSON memory expansion for large files.
@@ -12,6 +14,9 @@ export function uploadAttachment(file, { isImage = false, mediaType = '', name =
     return err
   }
   if (signal?.aborted) return Promise.reject(makeAbort())
+  if (getActiveHostPath() !== 'root') {
+    return Promise.reject(Object.assign(new Error('Remote host uses RPC staging'), { code: 'bot/upload-unavailable' }))
+  }
   if (typeof globalThis.XMLHttpRequest !== 'function') {
     return Promise.reject(Object.assign(new Error('Binary upload unavailable'), { code: 'bot/upload-unavailable' }))
   }

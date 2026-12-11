@@ -4,6 +4,7 @@
 import { call } from '../../../ds-bot/src/client/api.js'
 import { STORAGE } from '../../../ds-bot/src/client/storage.js'
 import { currentPart } from '../../../ds-bot/src/client/text.js'
+import { createHostScopedStorage, getActiveHostPath, subscribeActiveHost } from './active-host.js'
 
 const PREFETCH_SESSION_TTL_MS = 5_000
 const INITIAL_SESSION_PAGE_SIZE = 40
@@ -14,11 +15,20 @@ let prefetchedSession = null
 
 function readStorageSafe(key) {
   try {
-    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null
+    const store = createHostScopedStorage(getActiveHostPath(), typeof localStorage !== 'undefined' ? localStorage : null)
+    return store ? store.getItem(key) : null
   } catch {
     return null
   }
 }
+
+subscribeActiveHost(() => {
+  if (pendingState !== null) {
+    pendingState.discarded = true
+    pendingState = null
+  }
+  prefetchedSession?.dispose()
+})
 
 function predictInitialDmSession(state) {
   if (!state || typeof state !== 'object') return null
