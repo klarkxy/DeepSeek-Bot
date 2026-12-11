@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { WebSocket } from 'ws'
 import { startRelayServer } from '../../link/server/server.ts'
-import { createHostRegistry } from '../../app/ui/src/host-registry.js'
+import { createHostSwitcherController } from '../../app/ui/src/host-switcher-model.js'
+import { FEED_ROUTE, install as installFeed } from '../src/host/feed.js'
+import { SESSION_ROUTE, install as installSessionFollow } from '../src/host/session-follow.js'
 import { createTreeStore, install as installTreeStore } from '../src/host/tree-store.js'
 import { createDirectTicketBook } from '../src/host/tree/tree-direct-upgrade.js'
 import { createTreeNodeTransport } from '../src/host/tree/tree-transport.js'
@@ -136,19 +138,20 @@ test('3-node chain: 0ms relay first-packet, zero-plaintext sealed tunnel/answer,
     return leafHost?.transport === 'direct'
   })
 
-  // Verify HostRegistry sidebar badge flips to `● direct`
-  const registry = createHostRegistry({
-    localTransport: {
-      call: async (ep) => {
-        if (ep === 'tree-topology') return rootTransport.decryptRootTopology()
-        return { hostName: 'Root-Mac', bots: [], rooms: [], sections: [] }
-      },
+  // Verify HostSwitcher topology badge flips Leaf-GPU to `direct`
+  const switcher = createHostSwitcherController({
+    callLocal: async (ep) => {
+      if (ep === 'tree-topology') return rootTransport.decryptRootTopology()
+      return {}
     },
+    pollIntervalMs: 0,
   })
-  const merged = await registry.call('state', {})
-  const leafSection = merged.sections.find(s => s.id === 'tree-host:root/r_mid/r_leaf')
-  assert.ok(leafSection)
-  assert.match(leafSection.name, /Leaf-GPU · ● direct/)
+  const snap = await switcher.refresh()
+  const leafEntry = snap.hosts.find(h => h.hostPath === 'root/r_mid/r_leaf')
+  assert.ok(leafEntry)
+  assert.equal(leafEntry.hostName, 'Leaf-GPU')
+  assert.equal(leafEntry.online, true)
+  assert.equal(leafEntry.transport, 'direct')
 
   // 2. Audit every frame Mid observed: tunnel/answer must contain ZERO plaintext IP, port, or ticket!
   const tunnelAnswers = midObservedFrames.filter(f => f.type === 'tunnel/answer')
@@ -650,4 +653,169 @@ test('Security hardening: offline grandchild revocation sync, forged summary MIT
   midRt.treeStore.onLeave(() => { void midTransport.disconnectActiveTreeSessions() })
   midRt.treeStore.leaveLocal()
   await waitFor(() => !rootTransport.decryptRootTopology().hosts.some(h => h.routeId === 'r_mid' && h.online))
+})
+
+test('Root SSE ?host=<hostPath> proxying (feed & session-follow) and encrypted summary badge counts', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ds-bot-tree-sse-proxy-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+
+  const rootRt = createMockNodeRuntime(join(dir, 'root'), 'Root-Host')
+  const childRt = createMockNodeRuntime(join(dir, 'child'), 'Child-GPU')
+  rootRt.treeStore.initRoot()
+
+  const inv = rootRt.treeStore.createInvite({ parentPath: ['root'], parentRouteId: 'root' })
+  const joinReq = childRt.treeStore.joinWithInvite(inv.uri)
+  childRt.treeStore.acceptMemberCertificate(rootRt.treeStore.issueCertificateForJoin({
+    ...joinReq.joinRequest,
+    routeId: 'r_child',
+  }))
+
+  let childRevision = 7
+  let childPending = 3
+  let childRunning = 2
+  childRt.registerChannelRoutes('sse-mock', {
+    hello: {
+      handler: async () => ({ revision: childRevision, seq: 11, writing: [] }),
+    },
+    'session-page': {
+      handler: async ({ body }) => ({
+        sessionId: body.sessionId,
+        cursor: 5,
+        records: [{ event: { seq: 5, role: 'assistant', text: `hello from ${body.sessionId}` } }],
+      }),
+    },
+  })
+
+  const rootTransport = createTreeNodeTransport({
+    treeStore: rootRt.treeStore,
+    getLocalSummary: () => ({
+      hostName: 'Root-Host',
+      botCount: 1,
+      roomCount: 0,
+      pendingCount: 1,
+      runningCount: 0,
+      bots: [{ id: 'main', name: 'Main' }],
+      rooms: [],
+    }),
+  })
+  const childTransport = createTreeNodeTransport({
+    treeStore: childRt.treeStore,
+    getLocalSummary: () => ({
+      hostName: 'Child-GPU',
+      botCount: 4,
+      roomCount: 2,
+      pendingCount: childPending,
+      runningCount: childRunning,
+      bots: [{ id: 'main', name: 'Remote Main' }],
+      rooms: [],
+    }),
+    onRootRpc: async (m, payload) => (m === 'tree.command' ? await childRt.executeSignedRootCommand(payload?.envelope) : null),
+  })
+  t.after(async () => {
+    await childTransport.stop()
+    await rootTransport.stop()
+  })
+
+  const rootListen = await rootTransport.listen({ host: '127.0.0.1', port: 0 })
+  await childTransport.connectEdge(rootListen.url).ready
+
+  await waitFor(() => rootTransport.decryptRootTopology().hosts?.some(h => h.routeId === 'r_child' && h.pendingCount === 3))
+  const topo = rootTransport.decryptRootTopology()
+  assert.equal(topo.localHost.hostName, 'Root-Host')
+  assert.equal(topo.localHost.pendingCount, 1)
+  const childSummary = topo.hosts.find(h => h.routeId === 'r_child')
+  assert.equal(childSummary.botCount, 4)
+  assert.equal(childSummary.roomCount, 2)
+  assert.equal(childSummary.pendingCount, 3)
+  assert.equal(childSummary.runningCount, 2)
+
+  function mountHttpHandlers(rt, tree) {
+    const fetchHandlers = new Map()
+    const cleanups = []
+    const hostRt = {
+      ...rt,
+      tree,
+      revision: 1,
+      writing: new Map(),
+      live: new Map(),
+      load: async () => {},
+      refresh: async () => {},
+      loadSecrets: async () => {},
+      onSaved: () => () => {},
+      onInboxChanged: () => () => {},
+      ctx: {
+        effect(fn) {
+          const stop = fn()
+          if (typeof stop === 'function') cleanups.push(stop)
+        },
+        on: () => () => {},
+        connection: {
+          fetch: {
+            register(spec) {
+              fetchHandlers.set(spec.path, spec.fetch)
+              return () => fetchHandlers.delete(spec.path)
+            },
+          },
+        },
+      },
+    }
+    installFeed(hostRt)
+    installSessionFollow(hostRt)
+    return {
+      fetchHandlers,
+      dispose: () => { for (const fn of cleanups) fn() },
+    }
+  }
+
+  const rootHttp = mountHttpHandlers(rootRt, rootTransport)
+  const childHttp = mountHttpHandlers(childRt, childTransport)
+  t.after(() => {
+    childHttp.dispose()
+    rootHttp.dispose()
+  })
+
+  const rootFeedFetch = rootHttp.fetchHandlers.get(FEED_ROUTE)
+  const rootSessionFetch = rootHttp.fetchHandlers.get(SESSION_ROUTE)
+  const childFeedFetch = childHttp.fetchHandlers.get(FEED_ROUTE)
+  const childSessionFetch = childHttp.fetchHandlers.get(SESSION_ROUTE)
+
+  // 1. Malformed host path rejected with 400 bot/invalid
+  const badFeed = await rootFeedFetch(new Request('http://localhost/api/bot/feed?host=root/../etc'))
+  assert.equal(badFeed.status, 400)
+  assert.equal((await badFeed.json()).error.code, 'bot/invalid')
+
+  const badSess = await rootSessionFetch(new Request('http://localhost/api/bot/session?id=main&host=bad:id'))
+  assert.equal(badSess.status, 400)
+  assert.equal((await badSess.json()).error.code, 'bot/invalid')
+
+  // 2. Non-root node rejects ?host=<remote> with 403 bot/refused
+  const refusedFeed = await childFeedFetch(new Request('http://localhost/api/bot/feed?host=root/r_other'))
+  assert.equal(refusedFeed.status, 403)
+  assert.equal((await refusedFeed.json()).error.code, 'bot/refused')
+
+  const refusedSess = await childSessionFetch(new Request('http://localhost/api/bot/session?id=main&host=root/r_other'))
+  assert.equal(refusedSess.status, 403)
+  assert.equal((await refusedSess.json()).error.code, 'bot/refused')
+
+  // 3. Root proxies bare-ID feed and session-follow SSE streams over encrypted tree transport
+  const feedAbort = new AbortController()
+  const okFeed = await rootFeedFetch(new Request('http://localhost/api/bot/feed?host=root/r_child', { signal: feedAbort.signal }))
+  assert.equal(okFeed.status, 200)
+  const feedReader = okFeed.body.getReader()
+  const firstFeedChunk = new TextDecoder().decode((await feedReader.read()).value)
+  assert.match(firstFeedChunk, /event: hello/)
+  assert.match(firstFeedChunk, /"revision":7/)
+  feedAbort.abort()
+  await feedReader.cancel().catch(() => {})
+
+  const sessAbort = new AbortController()
+  const okSess = await rootSessionFetch(new Request('http://localhost/api/bot/session?id=main&host=root/r_child', { signal: sessAbort.signal }))
+  assert.equal(okSess.status, 200)
+  const sessReader = okSess.body.getReader()
+  const firstSessChunk = new TextDecoder().decode((await sessReader.read()).value)
+  assert.match(firstSessChunk, /event: frame/)
+  assert.match(firstSessChunk, /"type":"snapshot"/)
+  assert.match(firstSessChunk, /hello from main/)
+  sessAbort.abort()
+  await sessReader.cancel().catch(() => {})
 })
