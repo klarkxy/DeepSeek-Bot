@@ -2,6 +2,12 @@
 
 [English](known-issues.md) | 中文
 
+## 模型设置只提供文字和图片，不支持原生音视频输入
+
+**设置 → 模型 → 供应商 → 模型 → 输入**显示 DS Bot 随附的 DeepSeek Harness 能发送给供应商的内容类型，并不代表模型本身的全部能力。随附的 DSH 将非图片附件保存为普通文件，模型只收到指向已保存文件的文本引用，而不是媒体数据。即使在 OpenAI Responses 路由上使用 GPT-6.3 Astra，也一样。勾选**图片**不会改变音视频附件的发送方式；语音听写发送的是转写后的文字，不是录音。
+
+原生输入需要 DSH 先提供[专用的音视频附件与供应商接口](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/attachment/attachment/README.md#future-audio-video-and-assistant-side-output)。对于 OpenAI Responses，上游适配器要用 `input_audio` 部件发送[音频](https://developers.openai.com/api/docs/guides/audio-understanding)；[由服务端处理的视频](https://developers.openai.com/api/docs/guides/tools-video-understanding#analyze-an-uploaded-video)需要先通过 Files API 上传，再传入 `input_video_reference` 部件和 `video_read` 工具。只有 DSH 能声明并端到端传递该内容类型（包括恢复会话后），才应开放对应设置。视频上传也需要明确大小上限和文件过期策略。
+
 ## macOS 上 Kiro CLI 需要本地代理时，Bot 的模型列表不完整
 
 如果在终端给 `kiro-cli chat --list-models` 设置代理后才看到预期的模型，可以让 DS Bot 用同一个代理启动 Kiro（[#3032](https://github.com/Fei-Craft/DS-Bot/issues/3032)）。
