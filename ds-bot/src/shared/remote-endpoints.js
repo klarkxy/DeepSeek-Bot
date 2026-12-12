@@ -72,6 +72,8 @@ export const COMPUTER_ONLY_ENDPOINTS = new Set([
   // Reads other apps' connector configurations and secrets from this computer's home folder.
   'connector-import-scan',
   'connector-import',
+  // Opt-in local inventory review, with separate consent before calling a model.
+  'extension-review-preview', 'extension-review-run', 'extension-review-delete',
   // Claims the computer's own post-upgrade release notes notice; phones track their own app version locally.
   'release-notes-claim',
   // Side Apps act on this computer alone: `open` moves a window on it, and

@@ -79,6 +79,12 @@ export function appearanceCss({ appearance, theme, background, pictureUrl = () =
     rules.push(`html body :is(code,pre,kbd,samp){font-family:${fontStack(look.codeFont)},${SYSTEM_CODE}}`)
   }
   if (fonts) {
+    if (look.terminalFont) vars.push(`--bt-terminal-font-family:${fontStack(look.terminalFont)},${SYSTEM_CODE}`)
+    if (look.codeFontSize) {
+      vars.push(`--bt-message-code-fs:${look.codeFontSize}px`)
+      rules.push('html body :is(.bt-md,.md_markdown) :is(code,pre){font-size:var(--bt-message-code-fs)}')
+    }
+    if (look.terminalFontSize) vars.push(`--bt-terminal-font-size:${look.terminalFontSize}px`)
     if (look.fontSize) vars.push(`--bt-fs:${look.fontSize / FONT_SIZE.initial}`, `--bt-content-fs:${look.fontSize}px`)
     if (look.lineHeight) {
       vars.push(`--bt-line-height:${look.lineHeight}`)
@@ -371,4 +377,4 @@ export function triggerColorMorph(durationMs = 280, targetDocument = globalThis.
 }
 
 /** The change "Restore default appearance" sends: theme, accent and every appearance field back to default; user themes stay. */
-export const DEFAULT_APPEARANCE_CHANGE = { theme: 'deepseek', accent: null, appearance: { radius: null, density: null, background: null, css: null, mode: null, uiFont: null, codeFont: null, fontSize: null, lineHeight: null, material: null } }
+export const DEFAULT_APPEARANCE_CHANGE = { theme: 'deepseek', accent: null, appearance: { radius: null, density: null, background: null, css: null, mode: null, uiFont: null, codeFont: null, terminalFont: null, fontSize: null, codeFontSize: null, terminalFontSize: null, lineHeight: null, material: null } }

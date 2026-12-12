@@ -3,6 +3,7 @@
 // concise action cue telling the user where to click. Runs once automatically on first
 // open, can be replayed from About DS Bot, and every section has its own focused guide.
 import { createElement as h, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { settingDestination } from './settings-directory.js'
 import { CloseIcon } from './icons.js'
 import { ESCAPE_PRIORITY, acquireInert, releaseInert, settingsOwnsKeyboard } from './overlay-hooks.js'
 import { Dialog } from './ui/dialog.js'
@@ -34,9 +35,11 @@ export function markTourSeen() {
 
 const SECTION_TOURS = {
   general: [
-    { target: 'default-model', title: 'Default model', cue: 'Pick the default model new Bots start with.' },
     { target: 'locations', title: 'Locations', cue: 'Click the folder menu to change the default team workspace.' },
     { target: 'advanced', title: 'Advanced', cue: 'Click here to expand memory limits and background timeouts.' },
+  ],
+  'model-defaults': [
+    { target: 'default-model', title: 'Default model', cue: 'Pick the default model new Bots start with.' },
   ],
   appearance: [
     { target: 'theme-grid', title: 'Theme', cue: 'Click a preview card to switch the visual theme.' },
@@ -128,9 +131,9 @@ export function stepsForTour(mode, { hasProviders = true } = {}) {
       { page: 'bots', target: 'new-bot', title: 'Team', cue: 'Click "+ New Bot" to add a member, or click any Bot row to edit it.' },
       { page: 'phone', target: 'phone-pair', title: 'Connect', cue: 'Click "Turn on & pair" to show a one-time QR code, then scan it on your phone.' },
       { page: 'appearance', target: 'theme-grid', title: 'Appearance', cue: 'Pick a theme, accent color, and layout here. Replay this guide anytime in About DS Bot.' },
-    ]
+    ].map(step => ({ ...step, page: settingDestination(step.target)?.page ?? step.page }))
   }
-  return SECTION_TOURS[mode] ?? []
+  return (SECTION_TOURS[mode] ?? []).map(step => ({ ...step, page: settingDestination(step.target)?.page ?? mode }))
 }
 
 const PAD = 6

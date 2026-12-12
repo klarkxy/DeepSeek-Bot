@@ -87,7 +87,8 @@ export function readXtermTheme() {
   try {
     if (typeof document !== 'undefined' && document.body && typeof document.createElement === 'function' && typeof getComputedStyle === 'function') {
       const bodyStyle = getComputedStyle(document.body)
-      const mono = bodyStyle.getPropertyValue('--bt-mono').trim()
+      const mono = bodyStyle.getPropertyValue('--bt-terminal-font-family').trim()
+        || bodyStyle.getPropertyValue('--bt-mono').trim()
       if (mono) fontFamily = mono
       const explicitPx = parsePxVar(bodyStyle.getPropertyValue('--bt-terminal-font-size'))
         || parsePxVar(bodyStyle.getPropertyValue('--bt-code-font-size'))

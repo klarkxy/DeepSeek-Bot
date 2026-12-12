@@ -14,6 +14,8 @@ import { useGlide } from './motion.js'
 import { pageMove, pageTransition } from './page-transition.js'
 import { KeyIcon } from './secret-card.js'
 import { FeedbackIcon } from './feedback.js'
+import { ExtensionDetail, ExtensionSettings } from './extension-detail.js'
+import { SETTINGS_GROUPS, canonicalPage, settingDestination } from './settings-directory.js'
 import { SettingsTour, canAutoStartTour, hasSectionTour, markTourSeen, measureSpotlightElement } from './settings-tour.js'
 import { FolderMenu } from './folder-menu.js'
 import { ModelMenu } from './model-menu.js'
@@ -62,56 +64,6 @@ import {
 const isMac = () => typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.userAgentData?.platform ?? navigator.platform ?? navigator.userAgent ?? '')
 
 
-// Settings dialog: a nav rail beside the page, with search on top. A domain with several
-// parts shows them as discrete tabs; every existing openSettings(page, id) route resolves
-// to its group and opens its tab directly.
-const NAV_GROUPS = [
-  { id: 'overview', label: 'Overview', icon: 'overview', pages: [['overview', 'Overview']], section: 'top' },
-  { id: 'account', label: 'Account', icon: 'account', pages: [['account', 'Account']], section: 'main' },
-  { id: 'general', label: 'General', icon: 'general', pages: [['general', 'General'], ['shortcuts', 'Shortcuts']], tabbed: true, section: 'main' },
-  { id: 'appearance', label: 'Appearance', icon: 'appearance', pages: [['appearance', 'Appearance']], section: 'main' },
-  {
-    id: 'models',
-    label: 'Models',
-    icon: 'models',
-    pages: [['models', 'Providers'], ['local-agents', 'Local agents'], ['bot-models', 'Bot models'], ['deepseek-services', 'DeepSeek services']],
-    section: 'main',
-  },
-  {
-    id: 'team',
-    label: 'Team',
-    icon: 'bots',
-    pages: [['bots', 'Bots'], ['groups', 'Group chats'], ['schedules', 'Scheduled tasks']],
-    section: 'main',
-  },
-  {
-    id: 'connect',
-    label: 'Connect',
-    icon: 'connectors',
-    pages: [['connectors', 'Connectors'], ['im', 'IM'], ['phone', 'Phone'], ['api', 'API']],
-    section: 'main',
-  },
-  {
-    id: 'tools',
-    label: 'Tools',
-    icon: 'capabilities',
-    pages: [['computer', 'Computer use'], ['browser', 'Browser'], ['web-search', 'Web search'], ['capabilities', 'Capabilities'], ['secrets', 'Secrets']],
-    section: 'main',
-  },
-  { id: 'plugins', label: 'Plugins', icon: 'plugins', pages: [['plugins', 'Plugins']], section: 'main' },
-  { id: 'usage', label: 'Usage', icon: 'usage', pages: [['usage', 'Usage']], section: 'main' },
-  {
-    id: 'about',
-    label: 'About DS Bot',
-    icon: 'about',
-    pages: [['about', 'About'], ['privacy', 'Privacy'], ['feedback', 'Feedback']],
-    section: 'last',
-  },
-]
-
-// `guide` was the landing page before Overview.
-const GROUP_ALIASES = { team: 'bots', connect: 'connectors', tools: 'computer', guide: 'overview' }
-
 // DSH sections DS Bot's own pages already hold.
 const MERGED_SECTIONS = new Set(['general', 'models', 'plugins', 'web-search', 'engine-diagnostics', 'account'])
 const DIAGNOSTIC_TARGETS = new Set(['shell', 'agent-loop', 'subagent', 'inventory'])
@@ -126,7 +78,7 @@ export const dshPages = dsh => (dsh?.sections ?? []).filter(row => row.id !== ''
 const hasSection = (dsh, id) => (dsh?.sections ?? []).some(row => row.id === id)
 const dshItem = (dsh, id) => h('div', { key: id, className: 'bt-dsh-item', 'data-item': id },
   dsh.preferences && PREFERENCE_ITEMS.has(id) ? h(SettingsPreferences, { id, preferences: dsh.preferences }) : dsh.renderSlot('settings.general.item', { SelectMenu }, { only: id }))
-const PAGE_ICONS = { ...SETTINGS_ICONS, overview: OverviewIcon, account: PersonIcon, shortcuts: KeyboardIcon, appearance: PaletteIcon, models: SlidersIcon, 'bot-models': LayersIcon, 'local-agents': TerminalIcon, connectors: ConnectorIcon, im: SendIcon, phone: PhoneIcon, api: ApiIcon, capabilities: BlocksIcon, 'deepseek-services': WaveIcon, browser: GlobeIcon, 'web-search': SearchIcon, plugins: PuzzleIcon, computer: MonitorIcon, schedules: ClockIcon, secrets: KeyIcon, privacy: ShieldIcon, feedback: FeedbackIcon, about: InfoIcon }
+const PAGE_ICONS = { ...SETTINGS_ICONS, 'model-defaults': IconSettingsOutlineMedium, overview: OverviewIcon, account: PersonIcon, shortcuts: KeyboardIcon, appearance: PaletteIcon, models: SlidersIcon, 'bot-models': LayersIcon, 'local-agents': TerminalIcon, connectors: ConnectorIcon, im: SendIcon, phone: PhoneIcon, api: ApiIcon, capabilities: BlocksIcon, 'deepseek-services': WaveIcon, browser: GlobeIcon, 'web-search': SearchIcon, plugins: PuzzleIcon, computer: MonitorIcon, schedules: ClockIcon, secrets: KeyIcon, privacy: ShieldIcon, feedback: FeedbackIcon, about: InfoIcon }
 
 // What each MEMORY.md holds by default, in characters of entry text.
 const MEMORY_SIZES = [
@@ -161,7 +113,7 @@ function SecondsField({ label, value, save, disabled = false }) {
   return h('input', { className: 'bt-input bt-set-number', type: 'number', min: 0, max: 600, step: 1, disabled, 'aria-label': label, value: text, onChange: event => setText(event.target.value), onBlur: commit, onKeyDown: event => { if (event.key === 'Enter') event.target.blur() } })
 }
 
-export function GeneralPage({ roster, actions, run, dsh, openAdvanced = 0 }) {
+export function GeneralPage({ roster, actions, run, dsh, openAdvanced = 0, openExtensionSettings }) {
   const items = (dsh?.items ?? []).map(row => row.id).filter(id => id !== '')
   const newBotDsh = NEW_BOT_ITEMS.filter(id => items.includes(id))
   const basicDsh = BASIC_ITEMS.filter(id => items.includes(id))
@@ -178,14 +130,6 @@ export function GeneralPage({ roster, actions, run, dsh, openAdvanced = 0 }) {
     inAgentMode ? h(SetSection, { key: 'mode', title: t('Mode'), settingId: 'surface-mode' },
       h(SetRow, { label: t('Bot mode') }, h('button', { type: 'button', className: 'bt-send bt-soft-sm', onClick: () => actions.setSurface('bot') }, t('Switch')))) : null,
     h(SetSection, { key: 'new-bots', title: t('New Bots') },
-      h(SetRow, { label: t('Default model'), className: 'bt-set-model', tour: 'default-model', settingId: 'default-model' },
-        h(ModelMenu, {
-          bot: { id: 'new-bots', name: t('New Bots'), model: isLocalRoute(prefs.defaultBotModel) ? undefined : prefs.defaultBotModel },
-          roster, actions, run, wide: true, withEfforts: false, disabled: readOnly,
-          fallbackModel: roster.defaultModel,
-          onPick: ref => run(actions.setPrefs({ defaultBotModel: ref })),
-        }),
-        prefs.defaultBotModel ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: readOnly, onClick: () => run(actions.setPrefs({ defaultBotModel: null })) }, t('Reset')) : null),
       h(SetRow, { label: t('Agent preset'), className: 'bt-set-model', settingId: 'default-agent-preset' },
         h(AgentPresetMenu, {
           value: prefs.defaultBotPreset, presets, dsBotDefault, error: presetError,
@@ -193,7 +137,9 @@ export function GeneralPage({ roster, actions, run, dsh, openAdvanced = 0 }) {
           wide: true, disabled: readOnly,
         }),
         prefs.defaultBotPreset ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: readOnly, onClick: () => run(actions.setPrefs({ defaultBotPreset: null })) }, t('Reset')) : null),
-      ...newBotDsh.map(id => dshItem(dsh, id))),
+      ...newBotDsh.map(id => dshItem(dsh, id)),
+      openExtensionSettings ? h(SetRow, { label: t('Default model'), hint: t('Models › Defaults and uses') },
+        h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => openExtensionSettings(settingDestination('default-model')) }, t('Open settings'))) : null),
     h(SetSection, { key: 'basics', title: t('Basics') },
       basicDsh.includes('language') ? dshItem(dsh, 'language') : null,
       h(SetRow, { label: t('Enter sends message'), settingId: 'enter-send' },
@@ -208,14 +154,6 @@ export function GeneralPage({ roster, actions, run, dsh, openAdvanced = 0 }) {
             pick: runningEnter => run(actions.setPrefs({ runningEnter })),
           }))
         : dshItem(dsh, 'composer-enter')),
-    h(SetSection, { key: 'approvals', title: t('Approvals') },
-      h(SetRow, { label: t('Approval model'), className: 'bt-set-model', settingId: 'approval-model' },
-        h(ModelMenu, {
-          bot: { id: 'approval-model', name: t('Approval model'), model: prefs.approvalModel || prefs.defaultBotModel || roster.defaultModel },
-          roster: { ...roster, models: (roster.models ?? []).filter(model => !isLocalRoute(model.ref)) }, actions, run, wide: true, withEfforts: false, disabled: readOnly,
-          onPick: ref => run(actions.setPrefs({ approvalModel: ref })),
-        }),
-        prefs.approvalModel ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: readOnly, onClick: () => run(actions.setPrefs({ approvalModel: null })) }, t('Follow team default')) : null)),
     h(LocationsSection, { key: 'places', actions, run, readOnly }),
     h(NetworkSection, { key: 'network' }),
     actions.setSurface && !inAgentMode ? h(SetSection, { key: 'classic-mode', title: t('Mode'), settingId: 'surface-mode' },
@@ -238,17 +176,6 @@ export function GeneralPage({ roster, actions, run, dsh, openAdvanced = 0 }) {
           h(Switch, { label: t('Bring up related memory'), on: prefs.memoryAutoRecall !== false, disabled: readOnly, onChange: memoryAutoRecall => run(actions.setPrefs({ memoryAutoRecall })) })),
         roster.memoryReviewAvailable === true ? h(SetRow, { key: 'memory-review', label: t('Automatic memory review'), settingId: 'memory-review' },
           h(Switch, { label: t('Automatic memory review'), on: roster.memoryReview === true, disabled: readOnly, onChange: memoryReview => run(actions.setPrefs({ memoryReview })) })) : null,
-        roster.memoryReviewAvailable === true ? h(SetRow, {
-          key: 'memory-review-model', label: t('Automatic memory review model'), className: 'bt-set-model', settingId: 'memory-review-model',
-          hint: t('Automatic memory review sends conversation excerpts and relevant saved memory entries to the selected model provider.'),
-        },
-        h(ModelMenu, {
-          bot: { id: 'memory-review-model', name: t('Automatic memory review model'), model: prefs.memoryReviewModel },
-          roster: { models: (roster.models ?? []).filter(model => !isLocalRoute(model.ref)) },
-          actions, run, wide: true, withEfforts: false, disabled: readOnly,
-          unsetLabel: t('Use Bot model'),
-          onPick: ref => run(actions.setPrefs({ memoryReviewModel: ref })),
-        })) : null,
         roster.learningAvailable === true ? h(SetRow, { key: 'learning', label: t('Automatic skill & AGENTS.md suggestions'), settingId: 'learning' },
           h(Switch, { label: t('Automatic skill & AGENTS.md suggestions'), on: roster.learningEnabled === true, disabled: readOnly, onChange: learning => run(actions.setPrefs({ learning })) })) : null,
         ...MEMORY_SIZES.map(({ scope, label, size }) => h(SetRow, { key: scope, label: t(label), settingId: `memory-limit-${scope}` },
@@ -257,6 +184,43 @@ export function GeneralPage({ roster, actions, run, dsh, openAdvanced = 0 }) {
           h(SecondsField, { label: t('Background commands after (seconds)'), value: prefs.backgroundAfterSec ?? BACKGROUND_AFTER_SEC, disabled: readOnly, save: backgroundAfterSec => run(actions.setPrefs({ backgroundAfterSec })) })),
         ...more.map(id => dshItem(dsh, id)),
       ] : null),
+  ]
+}
+
+// The values remain in the same preference store. General only links here.
+export function ModelDefaultsPage({ roster, actions, run }) {
+  const prefs = roster.prefs ?? {}
+  const readOnly = Boolean(roster.readOnly)
+  const scope = t('Team')
+  return [
+    h(SetSection, { key: 'team-default', title: t('New Bots') },
+      h(SetRow, { label: t('Default model'), className: 'bt-set-model', tour: 'default-model', settingId: 'default-model', hint: scope },
+        h(ModelMenu, {
+          bot: { id: 'new-bots', name: t('New Bots'), model: isLocalRoute(prefs.defaultBotModel) ? undefined : prefs.defaultBotModel },
+          roster, actions, run, wide: true, withEfforts: false, disabled: readOnly,
+          fallbackModel: roster.defaultModel,
+          onPick: ref => run(actions.setPrefs({ defaultBotModel: ref })),
+        }),
+        prefs.defaultBotModel ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: readOnly, onClick: () => run(actions.setPrefs({ defaultBotModel: null })) }, t('Reset')) : null)),
+    h(SetSection, { key: 'approvals', title: t('Approvals') },
+      h(SetRow, { label: t('Approval model'), className: 'bt-set-model', settingId: 'approval-model', hint: t('Team · AI review for plugins and MCP uses this model') },
+        h(ModelMenu, {
+          bot: { id: 'approval-model', name: t('Approval model'), model: prefs.approvalModel || prefs.defaultBotModel || roster.defaultModel },
+          roster: { ...roster, models: (roster.models ?? []).filter(model => !isLocalRoute(model.ref)) }, actions, run, wide: true, withEfforts: false, disabled: readOnly,
+          onPick: ref => run(actions.setPrefs({ approvalModel: ref })),
+        }),
+        prefs.approvalModel ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: readOnly, onClick: () => run(actions.setPrefs({ approvalModel: null })) }, t('Follow team default')) : null)),
+    roster.memoryReviewAvailable === true ? h(SetSection, { key: 'memory-model', title: t('Memory') },
+      h(SetRow, {
+        label: t('Automatic memory review model'), className: 'bt-set-model', settingId: 'memory-review-model',
+        hint: t('Automatic memory review sends conversation excerpts and relevant saved memory entries to the selected model provider.'),
+      },
+      h(ModelMenu, {
+        bot: { id: 'memory-review-model', name: t('Automatic memory review model'), model: prefs.memoryReviewModel },
+        roster: { models: (roster.models ?? []).filter(model => !isLocalRoute(model.ref)) }, actions, run, wide: true, withEfforts: false, disabled: readOnly,
+        unsetLabel: t('Use Bot model'),
+        onPick: ref => run(actions.setPrefs({ memoryReviewModel: ref })),
+      }))) : null,
   ]
 }
 
@@ -713,7 +677,7 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
     && (key !== 'account' || hasAnyAccount)
     && (key !== 'web-search' || hasWebSearch)
     && (key !== 'shortcuts' || ownWindow)
-  const groups = useMemo(() => NAV_GROUPS.map(group => ({
+  const groups = useMemo(() => SETTINGS_GROUPS.map(group => ({
     ...group,
     pages: group.pages.filter(([key]) => pageAvailable(key)),
   })).filter(group => group.pages.length > 0), [hasProviders, hasServices, hasAnyAccount, hasWebSearch, ownWindow])
@@ -739,7 +703,7 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
       ? 'web-search'
       : (legacyEnginePlugins || legacyDiag)
         ? 'plugins'
-        : (GROUP_ALIASES[page] ?? (page === 'models' && !hasProviders ? 'bot-models' : page))
+        : canonicalPage(page, { hasProviders })
   const [sectionId, subTarget] = legacyEnginePlugins || (resolvedPage === 'plugins' && rawSectionId === 'dsh' && !legacyDiag)
     ? ['plugins', rawSubTarget]
     : [rawSectionId, rawSubTarget]
@@ -796,7 +760,8 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
     } else {
       pendingSettingRef.current = null
     }
-    if (hit.page === 'dsh') go('dsh', hit.dshId)
+    if (hit.destination) openExtensionSettings(hit.destination)
+    else if (hit.page === 'dsh') go('dsh', hit.dshId)
     else go(hit.page, hit.target)
   }
 
@@ -832,7 +797,7 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
   const route = `${shown}|${id ?? ''}|${jump}`
   if (requests.current.route !== route) {
     requests.current.route = route
-    if (shown === 'bot-models' || shown === 'schedules') {
+    if (shown === 'bot-models' || shown === 'schedules' || shown === 'connectors') {
       if (id) requests.current.parts[shown] = { key: `${shown}:${id}:${jump}`, id }
       else if (anchored.current !== shown) delete requests.current.parts[shown]
     }
@@ -1258,6 +1223,21 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
     go(nextPage, nextId)
   }
 
+  const openExtensionSettings = destination => {
+    if (!destination?.page) return
+    if (tourRef.current) dismissTour()
+    clearSearchHighlight()
+    const requested = destination.page
+    const nextPage = pageAvailable(requested) && SETTINGS_GROUPS.some(group => group.pages.some(([key]) => key === requested)) ? requested : 'dsh'
+    const anchor = destination.anchor
+    pendingSettingRef.current = anchor ? { page: nextPage, settingId: anchor, highlighted: false } : null
+    if (anchor) {
+      setSettingFocusToken(token => token + 1)
+      if (requested === 'general') setAdvancedToken(token => token + 1)
+    }
+    go(nextPage, nextPage === 'dsh' ? [requested, destination.id].filter(Boolean).join(':') : destination.id)
+  }
+
   const groupButton = (group) => {
     const active = !section && activeGroup.id === group.id
     return h('button', {
@@ -1290,11 +1270,12 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
 
   const partPage = (key) => {
     switch (key) {
-      case 'general': return h(GeneralPage, { roster, actions, run, dsh, openAdvanced: advancedToken })
+      case 'general': return h(GeneralPage, { roster, actions, run, dsh, openAdvanced: advancedToken, openExtensionSettings })
       case 'shortcuts': return h(ShortcutsPage, { roster, actions, surfaceMode: dsh?.surfaceMode ?? 'bot', Section: SetSection, Row: SetRow, resetFilterToken: shortcutsResetToken })
       case 'models': return h(ProvidersPage, { actions, roster, Section: SetSection })
       case 'local-agents': return h(LocalAgentsPage, { run, Section: SetSection, Row: SetRow, readOnly: Boolean(roster?.readOnly) })
       // A preset opens the page afresh each time search offers it.
+      case 'model-defaults': return h(ModelDefaultsPage, { roster, actions, run })
       case 'bot-models': return h(BotModelsPage, { key: request('bot-models')?.key ?? 'bot-models', roster, actions, run, Section: SetSection, preset: request('bot-models')?.id ?? null })
       // It reads the DeepSeek key once; a key saved under Providers changes the catalog's key.
       case 'deepseek-services': return h(DeepSeekServicesPage, {
@@ -1307,7 +1288,7 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
       case 'bots': return h(BotsPage, { roster, actions, run })
       case 'groups': return h(GroupsPage, { roster, actions, run })
       case 'schedules': return h(SchedulesPage, { key: request('schedules')?.key ?? 'schedules', roster, actions, start: request('schedules')?.id })
-      case 'connectors': return h(ConnectorsPage, { roster, actions })
+      case 'connectors': return h(ConnectorsPage, { key: request('connectors')?.key ?? 'connectors', roster, actions, start: request('connectors')?.id })
       case 'im': return h(ImPage, { roster, actions })
       case 'phone': return h(PhonePage, { roster, actions, Section: SetSection, Row: SetRow })
       case 'api': return h(ApiPage, { roster, actions, Section: SetSection, Row: SetRow })
@@ -1381,15 +1362,19 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
         }) : null,
         shown === 'account' && hasCloudAccount ? h(CloudAccountPage, { roster, actions, Section: SetSection, Row: SetRow }) : null,
         shown === 'account' && hasAccount ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close, openModels: () => actions.openSettings('models') }, { only: 'account' })) : null,
-        shown === 'general' ? h(GeneralPage, { roster, actions, run, dsh, openAdvanced: advancedToken }) : null,
+        shown === 'general' ? h(GeneralPage, { roster, actions, run, dsh, openAdvanced: advancedToken, openExtensionSettings }) : null,
         shown === 'appearance' ? h(AppearancePage, { roster, actions, run, Section: SetSection, Row: SetRow, Choice, Switch, ownWindow: dsh?.ownWindow ?? (dsh === undefined), dshRows: lookRows(dsh), openMoreColors: moreColorsToken }) : null,
         shown === 'plugins' && !enginePlugins ? h(PluginsPage, {
           roster,
           actions,
           viewCache: pluginsView,
+          dsh,
+          openExtensionSettings,
           Section: SetSection,
           Row: SetRow,
+          key: id === 'mcp' ? 'mcp' : undefined,
           initialFilter: id === 'browser' ? 'browser' : null,
+          initialView: id === 'mcp' ? 'mcp' : null,
           ownWindow: dsh?.ownWindow,
           openEnginePlugins: hasSection(dsh, 'plugins') ? () => actions.openSettings('plugins', 'dsh') : null,
           windowPlugins: dsh?.ownWindow === true && hasSection(dsh, 'plugins')
@@ -1397,7 +1382,7 @@ export function SettingsDialog({ page, id, roster, actions: hostActions, useUpda
             : null,
           engineDiagnostics: hasEngineDiagnostics ? dsh.renderSlot('settings.section', { close, subTarget: diagSubTarget, openToken: diagOpenToken }, { only: 'engine-diagnostics' }) : null,
         }) : null,
-        enginePlugins ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close, subTarget, jump }, { only: 'plugins' })) : null,
+        enginePlugins ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close, subTarget, jump, roster, extensionSettings: dsh.extensionSettings, renderExtensionSetting: dsh.renderExtensionSetting, openExtensionSettings, detailComponents: { ExtensionDetail, ExtensionSettings } }, { only: 'plugins' })) : null,
         section ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close, subTarget, openModels: () => actions.openSettings('models') }, { only: section.id })) : null,
         creatingBot ? h('div', { className: 'bt-settings-form' }, h(CreateBot, { roster, actions, inline: true, onBack: () => actions.openSettings('bots'), onCreated: created => actions.openSettings('bots', created.id) })) : null,
         providerRoute ? h(ProviderPage, { key: providerRoute, route: providerRoute, actions, roster }) : null,
