@@ -10,7 +10,9 @@ export const MAX_USER_THEMES = 32
 export const USER_THEME = /^my-[a-z0-9-]{1,28}$/
 export const RADIUS = { min: 0, max: 200, initial: 100, step: 10 }
 export const DENSITIES = ['compact', 'standard', 'roomy']
-export const FONT_SIZE = { min: 12, max: 20, initial: 14 }
+export const FONT_SIZE = { min: 10, max: 22, initial: 14 }
+export const CODE_FONT_SIZE = { min: 10, max: 16, initial: 11 }
+export const TERMINAL_FONT_SIZE = { min: 10, max: 20, initial: 13 }
 export const LINE_HEIGHT = { min: 1.3, max: 2, initial: 1.6 }
 export const BLUR = { min: 0, max: 40 }
 export const DIM = { min: 0, max: 80 }
@@ -155,6 +157,15 @@ const FIELDS = {
   },
   uiFont: value => fontText(value, 'The interface font') || undefined,
   codeFont: value => fontText(value, 'The code font') || undefined,
+  terminalFont: value => fontText(value, 'The terminal font') || undefined,
+  codeFontSize: value => {
+    if (!whole(value, CODE_FONT_SIZE)) refuse(`Code font size is a whole number from ${CODE_FONT_SIZE.min} to ${CODE_FONT_SIZE.max}`)
+    return value === CODE_FONT_SIZE.initial ? undefined : value
+  },
+  terminalFontSize: value => {
+    if (!whole(value, TERMINAL_FONT_SIZE)) refuse(`Terminal font size is a whole number from ${TERMINAL_FONT_SIZE.min} to ${TERMINAL_FONT_SIZE.max}`)
+    return value === TERMINAL_FONT_SIZE.initial ? undefined : value
+  },
   fontSize: (value) => {
     if (!whole(value, FONT_SIZE)) refuse(`Font size is a whole number from ${FONT_SIZE.min} to ${FONT_SIZE.max}`)
     return value === FONT_SIZE.initial ? undefined : value
@@ -173,7 +184,7 @@ export const APPEARANCE_FIELDS = Object.keys(FIELDS)
 // Window-level appearance: color mode, fonts, text metrics, material and CSS draw the
 // computer's own window rather than the shared team look. CSS can also fetch remote
 // resources. Paired devices keep the team-facing fields but may not change these.
-export const COMPUTER_APPEARANCE_FIELDS = new Set(['css', 'mode', 'uiFont', 'codeFont', 'fontSize', 'lineHeight', 'material'])
+export const COMPUTER_APPEARANCE_FIELDS = new Set(['css', 'mode', 'uiFont', 'codeFont', 'terminalFont', 'fontSize', 'codeFontSize', 'terminalFontSize', 'lineHeight', 'material'])
 
 /**
  * Apply a change to the saved appearance. Fields the change does not name stay as they are.

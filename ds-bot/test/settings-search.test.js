@@ -218,7 +218,7 @@ test('searchHits finds real granular settings across pages in both Chinese and E
     ['自定义样式表', 'custom-css', 'appearance', 'custom-css'],
     ['恢复默认外观', 'restore-appearance', 'appearance', 'restore-appearance'],
     ['语言', 'language', 'general', 'language'],
-    ['审批模型', 'approval-model', 'general', 'approval-model'],
+    ['审批模型', 'approval-model', 'model-defaults', 'approval-model'],
     ['总工作区', 'team-workspace', 'general', 'team-workspace'],
     ['数据位置', 'data-location', 'general', 'data-location'],
     ['群记忆上限', 'memory-limit-group', 'general', 'memory-limit-group'],

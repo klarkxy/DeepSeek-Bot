@@ -424,7 +424,8 @@ test('the page ships its own CSS on --bt variables, with no hard-coded colors', 
 
 test('Settings wires the page into its nav, render switch and action gate', () => {
   const source = readFileSync(new URL('../src/client/settings.js', import.meta.url), 'utf8')
-  assert.match(source, /\['deepseek-services', 'DeepSeek services'\]/)
+  const directory = readFileSync(new URL('../src/client/settings-directory.js', import.meta.url), 'utf8')
+  assert.match(directory, /\['deepseek-services', 'DeepSeek services'\]/)
   assert.match(source, /'deepseek-services': WaveIcon/)
   assert.match(source, /key !== 'deepseek-services' \|\| actions\.deepseekServices !== undefined/)
   assert.match(source, /case 'deepseek-services': return h\(DeepSeekServicesPage/)

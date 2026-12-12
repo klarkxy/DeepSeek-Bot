@@ -44,6 +44,7 @@ const entryCode = `
   } from './ui/src/engine-settings-bridge.js'
   export { createPluginRuntime } from './ui/src/plugin-runtime.js'
   export { createSlotRegistry, SETTINGS_SECTION_SLOT } from './ui/src/slots.js'
+  export { ExtensionDetail, ExtensionSettings } from '../ds-bot/src/client/extension-detail.js'
   export { ensureLocale, installLocale, t } from '../ds-bot/src/client/i18n.js'
 `
 
@@ -432,7 +433,17 @@ test('PluginsSettingsPage renders 3 clean sections, hides internal/banned subage
   assert.equal(mod.resolveLocalizedMetaText({ en: 'Voice input', zh: '语音输入' }, 'zh'), '语音输入')
   assert.equal(mod.resolveLocalizedMetaText({ en: 'Voice input', zh: '语音输入' }, 'zh-TW'), '語音輸入')
 
-  const harness = createHarness(mod.PluginsSettingsPage, { readOnly: false })
+  const extensionTargets = []
+  const harness = createHarness(mod.PluginsSettingsPage, {
+    readOnly: false,
+    detailComponents: { ExtensionDetail: mod.ExtensionDetail, ExtensionSettings: mod.ExtensionSettings },
+    extensionSettings: target => {
+      extensionTargets.push(target)
+      return target.packageName === 'community-weather'
+        ? [{ kind: 'bundle', id: 'weather-config', label: 'Forecast options' }] : []
+    },
+    renderExtensionSetting: entry => entry.id === 'weather-config' ? 'Fixture weather settings' : null,
+  })
   harness.render()
   await new Promise(resolve => setTimeout(resolve, 15))
   const loaded = harness.render()
@@ -487,6 +498,17 @@ test('PluginsSettingsPage renders 3 clean sections, hides internal/banned subage
   // Community plugin shows validated SVG <img> icon and two-step danger remove confirmation.
   const weatherRow = findAll(loaded, n => n.props?.['data-plugin-bundle'] === 'community-weather')[0]
   assert.ok(weatherRow)
+  const detailsButton = findAll(weatherRow, n => n.type === 'button' && textOf(n) === 'Weather')[0]
+  assert.ok(detailsButton, 'an installed bundle opens its detail by display name')
+  detailsButton.props.onClick()
+  let detail = harness.render()
+  assert.ok(findAll(detail, n => n.props?.['data-extension-detail'] === 'community-weather').length)
+  assert.equal(extensionTargets.at(-1).packageName, 'community-weather', 'safe host inventory carries only a bundle name')
+  findAll(detail, n => n.type === 'button' && textOf(n) === 'Settings')[0].props.onClick()
+  detail = harness.render()
+  assert.match(textOf(detail), /Fixture weather settings/)
+  findAll(detail, n => n.type === 'button' && textOf(n) === 'Back to plugins')[0].props.onClick()
+  harness.render()
   const weatherImgs = findAll(weatherRow, n => n.type === 'img')
   assert.equal(weatherImgs.length, 1)
   assert.equal(weatherImgs[0].props.src, svgIcon)

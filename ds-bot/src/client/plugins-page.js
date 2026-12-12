@@ -16,6 +16,7 @@ import {
 } from './icons.js'
 import { Segmented } from './motion.js'
 import { hostText, language, t } from './i18n.js'
+import { ExtensionDetail, ExtensionSettings } from './extension-detail.js'
 import { DelayedLoading } from './delayed-loading.js'
 
 const PREVIEW_COUNT = 6
@@ -371,7 +372,7 @@ function PluginTile({ plugin, managerAvailable, busyId, readOnly, onOpen, onActi
   h(PluginAction, { plugin, managerAvailable, busyId, readOnly, onActivateSlot, onInstall, onToggle, onCopy, onConsent }))
 }
 
-function PluginDetailView({ plugin, bots, managerAvailable, busyId, readOnly, onBack, onActivateSlot, onInstall, onToggle, onUpdate, onRemove, onBotToggle, onCopy, onConsent, Section, Row }) {
+function PluginDetailView({ plugin, connector, bots, managerAvailable, busyId, readOnly, onBack, onActivateSlot, onInstall, onToggle, onUpdate, onRemove, onBotToggle, onCopy, onConsent, Section, Row, dsh, openExtensionSettings }) {
   const [confirmRemove, setConfirmRemove] = useState(false)
   const name = localizedField(plugin, 'name') || plugin.name || plugin.id
   const desc = localizedField(plugin, 'description') || plugin.description || ''
@@ -402,7 +403,7 @@ function PluginDetailView({ plugin, bots, managerAvailable, busyId, readOnly, on
 
   const isActive = Boolean(plugin.slot ? (plugin.active && plugin.desired !== false) : (plugin.installed && plugin.enabled))
 
-  return h(Subview, { title: name, onBack },
+  const overview = h('div', { className: 'bt-plg-detail-overview' },
     h('div', { className: 'bt-set-card bt-plg-detail-hero' },
       h('div', { className: 'bt-plg-detail-top', 'data-active': isActive ? '' : undefined },
         h(PluginIcon, { plugin, size: 44 }),
@@ -427,20 +428,6 @@ function PluginDetailView({ plugin, bots, managerAvailable, busyId, readOnly, on
     desc ? h('p', { className: 'bt-plg-about' }, desc) : null,
     plugin.unpinnedSpec ? h('p', { className: 'bt-plg-note' },
       t('Runs the latest published version at start time; approval does not pin exact bytes.')) : null,
-    plugin.supportsPerBot && plugin.installed && bots.length > 0
-      ? h(Section, { title: t('Bot access') },
-        bots.map(bot => {
-          const on = !offSet.has(bot.id)
-          return h('div', { key: bot.id, className: 'bt-set-row bt-plg-bot-row' },
-            h('span', { className: 'bt-plg-bot-who' }, h(BotAvatar, { bot, size: 24, badge: false, live: false }), h('span', null, bot.name)),
-            h(Switch, {
-              on,
-              label: `${bot.name} — ${name}`,
-              disabled,
-              onChange: next => onBotToggle(plugin.id, bot.id, next),
-            }))
-        }))
-      : null,
     hasDetailRows
       ? h(Section, { title: t('Details') },
         plugin.slot === 'browser'
@@ -480,7 +467,41 @@ function PluginDetailView({ plugin, bots, managerAvailable, busyId, readOnly, on
               }, h(TrashIcon), t('Remove'))) : null)
           : null)
       : null)
+  const settings = h('div', { className: 'bt-plg-detail-overview' },
+    h(ExtensionSettings, {
+      entries: dsh?.extensionSettings?.(plugin),
+      render: entry => dsh?.renderExtensionSetting?.(entry, { readOnly }),
+      open: openExtensionSettings,
+      fallback: connector && typeof openExtensionSettings === 'function'
+        ? h(Section, { title: t('MCP server configuration') },
+          h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => openExtensionSettings({ page: 'connectors', id: connector.id }) }, t('Open Connectors')))
+        : plugin.kind === 'mcp' && plugin.custom
+          ? h(Section, { title: t('MCP server configuration') },
+            h(Row, { label: t('Transport'), hint: t('This plugin’s connection is set when it is added.') }, plugin.mcp?.transport || t('Unknown')))
+          : null,
+    }),
+    plugin.supportsPerBot && plugin.installed && bots.length > 0
+      ? h(Section, { title: t('Bot access') },
+        bots.map(bot => {
+          const on = !offSet.has(bot.id)
+          return h('div', { key: bot.id, className: 'bt-set-row bt-plg-bot-row' },
+            h('span', { className: 'bt-plg-bot-who' }, h(BotAvatar, { bot, size: 24, badge: false, live: false }), h('span', null, bot.name)),
+            h(Switch, {
+              on,
+              label: `${bot.name} — ${name}`,
+              disabled,
+              onChange: next => onBotToggle(plugin.id, bot.id, next),
+            }))
+        }))
+      : null)
+  const review = connector ? { kind: 'mcp', id: connector.id }
+    : plugin.kind === 'mcp' ? (plugin.custom ? { kind: 'mcp', id: plugin.id } : null)
+      : (plugin.custom && plugin.kind === 'dsh') ? { kind: 'plugin', id: plugin.id }
+        : (plugin.installed && plugin.kind === 'dsh' && plugin.packageName) ? { kind: 'bundle', id: plugin.packageName }
+          : null
+  return h(Subview, { title: name, onBack }, h(ExtensionDetail, { overview, settings, review, readOnly }))
 }
+
 
 function AddCustomSection({ view, busy, readOnly, onBack, onSaveCustom, onInstallDirect, onSaveSource, onRemoveSource, Section, Row }) {
   const [kind, setKind] = useState('dsh')
@@ -663,12 +684,12 @@ function InstalledSummary({ plugins, count, onClick }) {
     h(ChevronRightIcon))
 }
 
-export function PluginsPage({ roster, actions, Section, Row, initialFilter = null, openEnginePlugins = null, windowPlugins = null, engineDiagnostics = null, ownWindow = Boolean(globalThis.dsBotApp), viewCache }) {
+export function PluginsPage({ roster, actions, Section, Row, initialFilter = null, initialView = null, openEnginePlugins = null, windowPlugins = null, engineDiagnostics = null, ownWindow = Boolean(globalThis.dsBotApp), viewCache, dsh, openExtensionSettings }) {
   const [view, setView] = useState(() => viewCache?.current ?? null)
   const [loading, setLoading] = useState(view === null)
   const [error, setError] = useState('')
   const [pendingApproval, setPendingApproval] = useState(null)
-  const [subview, setSubview] = useState(null) // null | 'add' | 'installed' | { plugin: id }
+  const [subview, setSubview] = useState(initialView) // null | 'add' | 'installed' | 'mcp' | { plugin: id }
   const [category, setCategory] = useState(initialFilter === 'browser' ? 'browser' : 'all')
   const [showAllDiscover, setShowAllDiscover] = useState(false)
   const [query, setQuery] = useState('')
@@ -885,11 +906,12 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
       h(PluginDetailView, {
         key: detailPlugin.id,
         plugin: detailPlugin,
+        connector: roster?.connectors?.connectors?.find(entry => entry.mcp === true && entry.id === detailPlugin.id),
         bots,
         managerAvailable: view?.managerAvailable === true,
         busyId,
         readOnly,
-        onBack: () => setSubview(null),
+        onBack: () => setSubview(subview.back ?? null),
         onActivateSlot: handleActivateSlot,
         onInstall: handleInstall,
         onToggle: handleToggle,
@@ -898,6 +920,8 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
         onBotToggle: handleBotToggle,
         onCopy: handleCopy,
         onConsent: handleConsent,
+        dsh,
+        openExtensionSettings,
         Section,
         Row,
       }))
@@ -920,6 +944,26 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
         Section,
         Row,
       }))
+  }
+
+  if (subview === 'mcp') {
+    const servers = (roster?.connectors?.connectors ?? []).filter(entry => entry.mcp === true && (entry.custom || entry.state !== 'off'))
+    const pluginServers = installedAll.filter(plugin => plugin.kind === 'mcp')
+    return h('div', { className: 'bt-plugins-page' },
+      banners,
+      h(Subview, { title: t('MCP services'), onBack: () => setSubview(null) },
+        h(Section, { title: t('Connectors') },
+          servers.map(server => h('button', {
+            key: server.id, type: 'button', className: 'bt-set-row',
+            onClick: () => openExtensionSettings?.({ page: 'connectors', id: server.id }),
+          }, h('span', null, server.name), h(ChevronRightIcon))),
+          h('button', { type: 'button', className: 'bt-set-row', onClick: () => openExtensionSettings?.({ page: 'connectors' }) },
+            h('span', null, t('Open Connectors')), h(ChevronRightIcon))),
+        pluginServers.length > 0 ? h(Section, { title: t('Installed plugins') },
+          pluginServers.map(plugin => h('button', {
+            key: plugin.id, type: 'button', className: 'bt-set-row',
+            onClick: () => setSubview({ plugin: plugin.id, back: 'mcp' }),
+          }, h('span', null, localizedField(plugin, 'name') || plugin.name), h(ChevronRightIcon)))) : null))
   }
 
   // Subview: Installed plugins summary
@@ -1011,6 +1055,7 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
           'aria-pressed': category === id,
           onClick: () => { setCategory(id); setShowAllDiscover(false) },
         }, t(label)))),
+      openExtensionSettings ? h('button', { type: 'button', className: 'bt-plg-engine-link', onClick: () => setSubview('mcp') }, t('MCP services'), h(ChevronRightIcon)) : null,
       openEnginePlugins ? h('button', {
         type: 'button',
         className: 'bt-plg-engine-link',

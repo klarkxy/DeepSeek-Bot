@@ -1,7 +1,7 @@
 // Bridges UI plugin slot registrations (`settings.section`, `settings.section.icon`,
 // `settings.general.item`, `settings.action`) into `SettingsDialog`'s `dsh` prop, and
 // registers the built-in Engine settings pages and Language control through the plugin runtime.
-import { Suspense, createElement as h, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, createElement as h, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { call } from '../../../ds-bot/src/client/api.js'
 import { t } from '../../../ds-bot/src/client/i18n.js'
 import { PAGE_LOADING } from '../../../ds-bot/src/client/motion.js'
@@ -10,12 +10,14 @@ import { pluginRuntime, usePlugins } from './plugin-runtime.js'
 import { createChunkLoader, createRetryableLazy } from './retryable-lazy.js'
 export { createRetryableLazy }
 import {
+  PLUGINS_BUNDLE_CONFIG_SLOT,
   SETTINGS_GENERAL_ITEM_SLOT,
   SETTINGS_SECTION_ICON_SLOT,
   SETTINGS_SECTION_SLOT,
   SlotComponent,
   SlotErrorBoundary,
   slots as defaultSlots,
+  settingsChildAnchor,
   useSlotEntries,
 } from './slots.js'
 
@@ -40,11 +42,13 @@ const LazyFallback = () => h('div', { className: 'dsb-engine-loading', role: 'st
 function renderSlotComponent(entry, props, slotName, isLazy = true, registry = defaultSlots) {
   const Component = entry.component
   const needsAdapter = Boolean(entry.inject || entry.locale || entry.store || entry.children)
-  const inner = needsAdapter
-    ? h(SlotComponent, { entry, owner: props, registry })
-    : h(Component, props)
   const isExternalSection = slotName.startsWith(`${SETTINGS_SECTION_SLOT}:`) && entry.pluginId !== 'ds-bot.engine-settings'
-  const child = isExternalSection ? h('div', { className: 'dsb-dsh-plugin-surface' }, inner) : inner
+  const inner = needsAdapter
+    ? h(SlotComponent, { entry, owner: props, registry, settingsSection: isExternalSection })
+    : h(Component, props)
+  const child = isExternalSection
+    ? h(PluginSettingsSurface, { anchor: props.subTarget }, inner)
+    : inner
   return h(SlotErrorBoundary, {
     slotName,
     resetKey: slotName,
@@ -55,6 +59,97 @@ function renderSlotComponent(entry, props, slotName, isLazy = true, registry = d
       entry.onRetry?.()
     },
   }, isLazy ? h(Suspense, { fallback: h(LazyFallback) }, child) : child)
+}
+
+function PluginSettingsSurface({ anchor, children }) {
+  const surface = useRef(null)
+  useEffect(() => {
+    if (typeof anchor !== 'string' || !anchor.startsWith('dsh-row-')) return
+    const target = [...(surface.current?.querySelectorAll('[data-dsh-settings-anchor]') ?? [])]
+      .find(node => node.dataset.dshSettingsAnchor === anchor)
+    target?.scrollIntoView?.({ block: 'nearest' })
+    target?.focus?.({ preventScroll: true })
+  }, [anchor, children])
+  return h('div', { ref: surface, className: 'dsb-dsh-plugin-surface' }, children)
+}
+
+export function createExtensionSettingsDirectory({ registry, sectionEntries, itemEntries, bundleEntries, plugins, readOnly }) {
+  const byId = new Map(plugins.map(plugin => [plugin.id, plugin]))
+  const records = new Map()
+
+  const add = (entry, name, kind, destination, parentLabel) => {
+    const owner = byId.get(entry.pluginId)
+    if (!owner || owner.id === 'ds-bot.engine-settings' || typeof entry.id !== 'string' || !entry.id) return
+    // A keyed bundle seat belongs only to its package, never a matching prefix
+    // or label declared by some other installed package.
+    if (kind === 'bundle' && entry.key !== (owner.packageName ?? owner.id)) return
+    const id = JSON.stringify([kind, owner.id, destination?.page ?? null, name, entry.id])
+    if (records.has(id)) return
+    const descriptor = Object.freeze({
+      id,
+      kind,
+      label: sectionLabel(entry),
+      pluginId: owner.id,
+      packageName: owner.packageName,
+      ...(parentLabel ? { parentLabel } : {}),
+      ...(destination ? { destination: Object.freeze(destination) } : {}),
+    })
+    records.set(id, { descriptor, entry, name })
+  }
+
+  if (!readOnly) {
+    for (const section of sectionEntries) {
+      add(section, SETTINGS_SECTION_SLOT, 'section', { page: section.id })
+      for (const childName of Object.keys(section.children ?? {})) {
+        for (const child of registry.list(childName)) {
+          const anchor = settingsChildAnchor(section, childName, child)
+          add(child, childName, 'section', { page: section.id, id: anchor, anchor }, sectionLabel(section))
+        }
+      }
+    }
+    const seenItems = new Set()
+    for (const item of itemEntries) {
+      if (seenItems.has(item.id)) continue
+      seenItems.add(item.id)
+      // The active first entry is what General/Appearance actually displays.
+      // Some contributions intentionally override native rows with a null view.
+      if (item.id === 'font-size' && sectionEntries.some(section => section.id === 'font' && section.pluginId === item.pluginId)) continue
+      const page = ['appearance', 'font-size'].includes(item.id) ? 'appearance' : 'general'
+      const destination = item.id === 'session-log-deepseek' ? undefined : { page, id: item.id, anchor: item.id }
+      add(item, SETTINGS_GENERAL_ITEM_SLOT, 'general', destination)
+    }
+    for (const bundle of bundleEntries) add(bundle, PLUGINS_BUNDLE_CONFIG_SLOT, 'bundle')
+  }
+
+  const settingsDirectory = Object.freeze([...records.values()].map(record => record.descriptor))
+  return {
+    settingsDirectory,
+    extensionSettings(plugin) {
+      // Engine bundle records identify their package by name; Window
+      // plugin records carry runtime id and packageName separately.
+      const { id, packageName = id ? undefined : plugin?.name } = plugin ?? {}
+      const owned = settingsDirectory.filter(entry => (id && entry.pluginId === id)
+        || (packageName && entry.packageName === packageName)
+        || (id && entry.packageName === id))
+      const shortcutPackage = '@klarkxy/dsh-shortcuts'
+      if (!readOnly && owned.length === 0 && (packageName === shortcutPackage || id === shortcutPackage)) {
+        return [{
+          id: 'ds-bot.native-shortcuts',
+          kind: 'section',
+          label: t('DS Bot Shortcuts (native fallback)'),
+          destination: { page: 'shortcuts' },
+        }]
+      }
+      return owned
+    },
+    renderExtensionSetting(descriptor, props = {}) {
+      const record = records.get(descriptor?.id)
+      if (readOnly || props.readOnly || !record || record.descriptor !== descriptor || descriptor.destination
+        || !registry.list(record.name).includes(record.entry)) return null
+      return h('div', { className: 'dsb-dsh-plugin-surface' }, renderSlotComponent(
+        record.entry, props, `${record.name}:${record.entry.id}`, record.entry.meta?.sync !== true, registry))
+    },
+  }
 }
 
 function sectionLabel(entry) {
@@ -200,6 +295,8 @@ export function useDshSettingsBridge(registry = defaultSlots, extraProps = {}) {
   const iconEntries = useSlotEntries(registry, SETTINGS_SECTION_ICON_SLOT)
   const itemEntries = useSlotEntries(registry, SETTINGS_GENERAL_ITEM_SLOT)
   const actionEntries = useSlotEntries(registry, SETTINGS_ACTION_SLOT)
+  const bundleEntries = useSlotEntries(registry, PLUGINS_BUNDLE_CONFIG_SLOT)
+  const settingsVersion = useSyncExternalStore(registry.subscribeSettings, registry.getSettingsVersion, registry.getSettingsVersion)
   const runtime = extraProps.runtime ?? pluginRuntime
   const plugins = usePlugins(runtime)
 
@@ -212,8 +309,19 @@ export function useDshSettingsBridge(registry = defaultSlots, extraProps = {}) {
 
   return useMemo(() => {
     void localeVersion
-    const visibleSectionEntries = sectionEntries.filter(entry =>
-      typeof entry.id === 'string' && entry.id !== '' && (!entry.meta?.surface || entry.meta.surface === surfaceMode))
+    void settingsVersion
+    const canShowEntry = entry => !readOnly || entry.pluginId === 'ds-bot.engine-settings'
+    const effectiveEntries = (entries, show) => {
+      const seen = new Set()
+      return entries.filter(entry => {
+        if (typeof entry.id !== 'string' || !entry.id || seen.has(entry.id) || !show(entry)) return false
+        seen.add(entry.id)
+        return true
+      })
+    }
+    const visibleSectionEntries = effectiveEntries(sectionEntries, entry =>
+      canShowEntry(entry) && (!entry.meta?.surface || entry.meta.surface === surfaceMode))
+    const visibleItemEntries = effectiveEntries(itemEntries, canShowEntry)
     const failedEnginePlugin = plugins.find(p => p.id === 'ds-bot.engine-settings' && p.status === 'error')
     const sections = visibleSectionEntries.map(entry => ({
       id: entry.id,
@@ -222,14 +330,16 @@ export function useDshSettingsBridge(registry = defaultSlots, extraProps = {}) {
     if (failedEnginePlugin && !sections.some(s => s.id === 'plugins')) {
       sections.push({ id: 'plugins', label: t('Plugins') })
     }
-    const items = itemEntries
-      .filter(entry => typeof entry.id === 'string' && entry.id !== '')
-      .map(entry => ({ id: entry.id }))
+    const items = visibleItemEntries.map(entry => ({ id: entry.id }))
+
+    const directory = createExtensionSettingsDirectory({
+      registry, sectionEntries: visibleSectionEntries, itemEntries: visibleItemEntries, bundleEntries, plugins, readOnly,
+    })
 
     const byName = {
       [SETTINGS_SECTION_SLOT]: visibleSectionEntries,
       [SETTINGS_SECTION_ICON_SLOT]: iconEntries,
-      [SETTINGS_GENERAL_ITEM_SLOT]: itemEntries,
+      [SETTINGS_GENERAL_ITEM_SLOT]: visibleItemEntries,
       [SETTINGS_ACTION_SLOT]: actionEntries,
     }
 
@@ -239,6 +349,7 @@ export function useDshSettingsBridge(registry = defaultSlots, extraProps = {}) {
       surfaceMode,
       sections,
       items,
+      ...directory,
       renderSlot(name, props = {}, options = {}) {
         const list = byName[name] ?? []
         const { only, fallback = null } = options
@@ -256,7 +367,8 @@ export function useDshSettingsBridge(registry = defaultSlots, extraProps = {}) {
             }
             return fallback
           }
-          const merged = { ...props, readOnly, surfaceMode, runtime, onRestoredSession, onOpenClassicSession, onStartPresetCreator }
+          const isPluginManager = name === SETTINGS_SECTION_SLOT && match.pluginId === 'ds-bot.engine-settings' && only === 'plugins'
+          const merged = { ...props, readOnly, surfaceMode, runtime, onRestoredSession, onOpenClassicSession, onStartPresetCreator, ...(isPluginManager ? directory : {}) }
           return renderSlotComponent(match, merged, `${name}:${only}`, match.meta?.sync !== true, registry)
         }
         if (list.length === 0) return fallback
@@ -264,5 +376,5 @@ export function useDshSettingsBridge(registry = defaultSlots, extraProps = {}) {
           renderSlotComponent(entry, { ...props, readOnly, surfaceMode, runtime, onRestoredSession, onOpenClassicSession, onStartPresetCreator }, `${name}:${entry.id ?? idx}`, entry.meta?.sync !== true, registry)))
       },
     }
-  }, [sectionEntries, iconEntries, itemEntries, actionEntries, plugins, registry, runtime, readOnly, surfaceMode, localeVersion, onRestoredSession, onOpenClassicSession, onStartPresetCreator])
+  }, [sectionEntries, iconEntries, itemEntries, actionEntries, bundleEntries, settingsVersion, plugins, registry, runtime, readOnly, surfaceMode, localeVersion, onRestoredSession, onOpenClassicSession, onStartPresetCreator])
 }

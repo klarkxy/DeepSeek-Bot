@@ -8,6 +8,7 @@ import * as ReactDomClient from 'react-dom/client'
 import * as Cordis from '@deepseek-ai/cordis'
 import * as DshClientStore from './dsh-client-store-compat.js'
 import * as DshClientUiSlots from '@deepseek-ai/dsh-client-ui-slots'
+import { DEFAULT_FONT_PREFERENCES } from './dsh-font-preferences.js'
 import { noteClientError } from '../../../ds-bot/src/client/diagnostics.js'
 import { getAppLocale } from './locale.js'
 import * as OwnPrimitives from './primitives.js'
@@ -309,7 +310,7 @@ export function createDshRemote(rpc) {
         : (Array.isArray(contribution?.descriptors) ? contribution.descriptors : [])
       const mounted = []
       for (const desc of descriptors) {
-        if (!desc?.namespace || !desc?.method) continue
+        if (!desc?.namespace || !desc?.method || desc.mode === 'stream') continue
         const ns = getNamespaceProxy(desc.namespace)
         const fn = (payload, options) => invoke(
           desc.namespace,
@@ -320,11 +321,15 @@ export function createDshRemote(rpc) {
         ns[desc.method] = fn
         mounted.push([ns, desc.method, fn])
       }
-      return () => {
+      const dispose = () => {
         for (const [ns, method, fn] of mounted) {
           if (ns[method] === fn) delete ns[method]
         }
       }
+      // DSH-generated contribution mounts are async. Older DS Bot manifests
+      // only passed descriptor arrays, which keep their synchronous disposer.
+      // The current transport is request/response only, not a DSH stream.
+      return Array.isArray(contribution) ? dispose : Promise.resolve(dispose)
     },
   }
 
@@ -548,6 +553,91 @@ export function createDshClientLoader({
     removeOwnedPluginStyles(normalized)
   }
 
+  // The shared settings page and its rows have independent lifetimes. Real DSH
+  // plugins use root.get/provide to share a settings page without making any
+  // business plugin its owner. Keep that state per window runtime, not per
+  // package or per activation.
+  const runtimeRoots = new WeakMap()
+  const rootFor = (runtime, registry) => {
+    const key = runtime ?? registry
+    const existing = runtimeRoots.get(key)
+    if (existing) return existing
+    const rootSlots = Object.freeze({
+      register(spec, component) {
+        const name = typeof spec === 'string' ? spec : spec?.name
+        if (!registry.isSettingsSlot(name)) throw new TypeError('Root slot registration is limited to settings')
+        if (typeof spec === 'string') return registry.register(spec, component)
+        // Root-owned infrastructure is deliberately not attributed to the
+        // first plugin to retain it. Child rows use their plugin-owned seats.
+        return registry.register({ ...spec, pluginId: undefined, runtime: undefined, onRetry: undefined }, component)
+      },
+      inject(name, callback) {
+        if (!registry.isSettingsSlot(name)) return () => {}
+        return registry.inject(name, callback)
+      },
+    })
+    const rpc = createDshConnectionRpc(fetchImpl)
+    const services = new Map([
+      ['slots', rootSlots],
+      ['locale', getAppLocale()],
+      ['connection', Object.freeze({ rpc, state: createStaticObservable('connected'), on: () => () => {} })],
+      ['remote', createDshRemote(rpc)],
+    ])
+    const providers = new Map()
+    const root = {
+      slots: rootSlots,
+      get root() { return root },
+      get locale() { return services.get('locale') },
+      get remote() { return services.get('remote') },
+      get connection() { return services.get('connection') },
+      get: name => services.get(name),
+      provide(name, value) {
+        if (['slots', 'locale', 'remote', 'connection'].includes(name)) throw new TypeError('Cannot replace a built-in root service')
+        const token = { value }
+        const stack = providers.get(name) ?? []
+        if (!stack.length) providers.set(name, stack)
+        stack.push(token)
+        services.set(name, value)
+        return () => {
+          const at = stack.indexOf(token)
+          if (at < 0) return
+          stack.splice(at, 1)
+          if (at !== stack.length) return
+          if (stack.length) services.set(name, stack.at(-1).value)
+          else {
+            providers.delete(name)
+            services.delete(name)
+          }
+        }
+      },
+      inject(dependencies, callback) {
+        const fn = typeof dependencies === 'function' ? dependencies : callback
+        if (typeof fn !== 'function' || (Array.isArray(dependencies) && dependencies.some(name => !services.has(name)))) return { dispose() {} }
+        const cleanups = []
+        const dispose = () => Promise.allSettled(cleanups.splice(0).reverse().map(cleanup => Promise.resolve().then(cleanup)))
+        const scope = Object.create(root, {
+          effect: { value(setup) {
+            const cleanup = setup()
+            if (typeof cleanup === 'function') cleanups.push(cleanup)
+            return cleanup
+          } },
+        })
+        try {
+          const result = fn(scope)
+          if (typeof result === 'function') cleanups.push(result)
+          else if (typeof result?.dispose === 'function') cleanups.push(() => result.dispose())
+        } catch (error) {
+          void dispose()
+          throw error
+        }
+        return { dispose }
+      },
+    }
+    Object.freeze(root)
+    runtimeRoots.set(key, root)
+    return root
+  }
+
   const createDshContext = (ctx, runtime, ownerId) => {
     const rpc = createDshConnectionRpc(fetchImpl)
     const connectionState = createStaticObservable('connected')
@@ -558,6 +648,13 @@ export function createDshClientLoader({
     }
     const remote = createDshRemote(rpc)
     const themeBridge = createThemeBridge()
+    const fontPreferences = runtime?.get?.('settings.fontPreferences')
+    const theme = Object.freeze({
+      ...themeBridge.service,
+      getTheme: fontPreferences?.getTheme ?? (() => DEFAULT_FONT_PREFERENCES),
+      setFontSize: fontPreferences?.setFontSize ?? (() => { throw new Error('Desktop font preferences are unavailable') }),
+      setFontFamily: fontPreferences?.setFontFamily ?? (() => { throw new Error('Desktop font preferences are unavailable') }),
+    })
     ctx.effect(() => () => themeBridge.dispose())
 
     const locale = getAppLocale()
@@ -567,7 +664,7 @@ export function createDshClientLoader({
       ['locale', locale],
       ['connection', connection],
       ['remote', remote],
-      ['theme', themeBridge.service],
+      ['theme', theme],
     ])
 
     const fallbackLayout = {
@@ -607,11 +704,12 @@ export function createDshClientLoader({
 
     const dshCtx = {
       id: ctx.id,
+      root: rootFor(runtime, runtime?.slots ?? ctx.slots),
       slots: ctx.slots,
       locale,
       connection,
       remote,
-      theme: themeBridge.service,
+      theme,
       get layout() { return resolveLayout() },
       logger,
       get: resolveService,
@@ -686,6 +784,7 @@ export function createDshClientLoader({
       },
     }
 
+    if (fontPreferences) ctx.effect(() => fontPreferences.subscribe(next => dshCtx.emit('theme/change', next)))
     return dshCtx
   }
 

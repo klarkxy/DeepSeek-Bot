@@ -40,6 +40,9 @@ const entryCode = `
   } from './ui/src/slots.js'
   export { createLocale, setAppLocaleService } from './ui/src/locale.js'
   export { useDshSettingsBridge } from './ui/src/engine-settings-bridge.js'
+  export { createDshFontPreferences } from './ui/src/dsh-font-preferences.js'
+  export { appearanceCss } from '../ds-bot/src/client/appearance.js'
+  export { patchAppearance, COMPUTER_APPEARANCE_FIELDS } from '../ds-bot/src/shared/appearance.js'
   export { SidebarFooterActions, SidebarMainPanel, SidebarSlotRows, useSidebarPanel } from './ui/src/sidebar-slots.js'
   export { MarkdownText } from './ui/src/primitives.js'
   export {
@@ -638,4 +641,149 @@ test('dsh-client-bridge RPC & remote facade speaks DSH client-request / server-r
     () => remote.ssh.fail({}),
     err => err.message === 'Permission denied' && err.code === 'E_DENIED',
   )
+})
+
+test('DSH shared settings remain after their first plugin leaves; bundles stay scoped to their owner', async () => {
+  const { mod, sandbox } = loadBundleModule()
+  const registry = mod.createSlotRegistry()
+  const runtime = mod.createPluginRuntime({ slots: registry })
+  const h = mod.React.createElement
+  const render = tree => mod.renderToStaticMarkup(tree)
+  const a = '@settings/first'
+  const b = '@settings/second'
+  const childSlot = 'fixture.session.settings.item'
+  const feature = (packageName, label) => ({
+    apply(ctx) {
+      const { root } = ctx
+      assert.strictEqual(root, root.root)
+      let page = root.get('fixtureSessionSettings', false)
+      if (!page) {
+        const stop = root.slots.inject('settings.section', () => root.slots.register({
+          name: 'settings.section', id: 'fixture-session', label: 'Session management',
+          children: { [childSlot]: { kind: 'list', scope: 'root' } },
+        }, ({ renderSlot }) => renderSlot(childSlot, {})))
+        page = { count: 0, cleanup() { stop(); unprovide() } }
+        const unprovide = root.provide('fixtureSessionSettings', page)
+      }
+      page.count += 1
+      const row = ctx.slots.inject(childSlot, () => ctx.slots.register({
+        name: childSlot, id: 'same-id', label,
+      }, () => h('p', null, label)))
+      const bundle = ctx.slots.inject('plugins.bundle.config', () => [
+        ctx.slots.register({ name: 'plugins.bundle.config', key: packageName, label: 'Bundle config' }, () => h('p', null, label + ' config')),
+        ...(packageName === a ? [ctx.slots.register({ name: 'plugins.bundle.config', key: b, label: 'Wrong package' }, () => h('p', null, 'Wrong package'))] : []),
+      ])
+      return () => {
+        row()
+        bundle()
+        if (--page.count === 0) page.cleanup()
+      }
+    },
+  })
+  const loader = mod.createDshClientLoader({
+    targetGlobal: sandbox,
+    scriptLoader: async url => {
+      const name = url.endsWith('/a') ? a : b
+      sandbox.__ModuleLoader__.load({ id: name, factory: () => feature(name, name === a ? 'Auto title' : 'Safe auto') })
+    },
+  })
+  const add = async (id, packageName, url) => runtime.use(
+    { id, packageName },
+    await loader.loadDshClientPlugin({ packageName }, { url, runtime }),
+  )
+  const removeA = await add('first', a, '/a')
+  const removeB = await add('second', b, '/b')
+  function Page({ readOnly = false } = {}) {
+    const dsh = mod.useDshSettingsBridge(registry, { runtime, readOnly })
+    const cards = dsh.extensionSettings({ name: b })
+    const [fallback] = dsh.extensionSettings({ name: '@klarkxy/dsh-shortcuts' })
+    assert.equal(fallback?.destination?.page, readOnly ? undefined : 'shortcuts')
+    assert.equal(dsh.extensionSettings({ name: '@klarkxy/dsh-shortcuts-lookalike' }).length, 0)
+    const section = cards.find(entry => entry.kind === 'section')
+    const bundle = cards.find(entry => entry.kind === 'bundle')
+    return h('main', null,
+      h('div', { 'data-anchor': section?.destination?.anchor }, cards.map(entry => entry.label).join(', ')),
+      dsh.renderSlot('settings.section', { subTarget: section?.destination?.id }, { only: section ? section.destination.page : 'bogus' }),
+      bundle && dsh.renderExtensionSetting({ ...bundle }),
+      bundle && dsh.renderExtensionSetting(bundle),
+    )
+  }
+  let html = render(h(Page))
+  assert.match(html, /Auto title/)
+  assert.match(html, /Safe auto config/)
+  assert.doesNotMatch(html, /Wrong package/)
+  const anchor = html.match(/ data-anchor="([^"]+)"/)?.[1]
+  assert.ok(anchor?.startsWith('dsh-row-') && !anchor.includes(':'))
+  assert.ok(html.includes('data-dsh-settings-anchor="' + anchor + '"'))
+  assert.equal((html.match(/Safe auto config/g) || []).length, 1, 'a forged descriptor must not mount a live view')
+  const before = registry.getSettingsVersion()
+  removeA()
+  assert.ok(registry.getSettingsVersion() > before)
+  html = render(h(Page))
+  assert.doesNotMatch(html, /Auto title/)
+  assert.match(html, /Safe auto config/)
+  assert.doesNotMatch(render(h(Page, { readOnly: true })), /Safe auto/)
+  removeB()
+  assert.equal(registry.list('settings.section').length, 0)
+  assert.equal(registry.list(childSlot).length, 0)
+  assert.equal(registry.list('plugins.bundle.config').length, 0)
+})
+
+test('DSH font preferences update canonical DS Bot appearance, notify and respect readonly', async () => {
+  const { mod, sandbox } = loadBundleModule()
+  const runtime = mod.createPluginRuntime({ slots: mod.createSlotRegistry() })
+  const roster = { prefs: { appearance: { uiFont: 'Inter', fontSize: 17 } }, readOnly: false }
+  const subscriptions = new Set()
+  const fontPreferences = mod.createDshFontPreferences({
+    getRoster: () => roster,
+    subscribeRoster: (fn) => { subscriptions.add(fn); return () => subscriptions.delete(fn) },
+    setPrefs(change) {
+      roster.prefs.appearance = mod.patchAppearance(roster.prefs.appearance, change.appearance)
+      for (const listener of subscriptions) listener()
+    },
+  })
+  runtime.provide('settings.fontPreferences', fontPreferences)
+  const received = []
+  let theme
+  const loader = mod.createDshClientLoader({
+    targetGlobal: sandbox,
+    scriptLoader: async () => {
+      sandbox.__ModuleLoader__.load({
+        id: '@settings/font',
+        factory: () => ({ apply(ctx) {
+          theme = ctx.theme
+          ctx.on('theme/change', snapshot => received.push(snapshot))
+        } }),
+      })
+    },
+  })
+  const remove = runtime.use({ id: '@settings/font' }, await loader.loadDshClientPlugin(
+    { packageName: '@settings/font' }, { url: '/font.js', runtime },
+  ))
+  const initial = theme.getTheme()
+  assert.equal(initial.fontFamilies.text, 'Inter')
+  assert.equal(initial.fontSizes.text, 17)
+  assert.strictEqual(theme.getTheme(), initial)
+  theme.setFontSize('terminal', 19)
+  theme.setFontSize('code', 16)
+  theme.setFontFamily('terminal', 'JetBrains Mono')
+  await Promise.resolve()
+  assert.equal(received.length, 3)
+  assert.equal(theme.getTheme().fontSizes.terminal, 19)
+  assert.equal(theme.getTheme().fontSizes.code, 16)
+  assert.equal(theme.getTheme().fontFamilies.terminal, 'JetBrains Mono')
+  assert.equal(theme.getTheme().fontSizes.text, 17)
+  const css = mod.appearanceCss({ appearance: roster.prefs.appearance, fonts: true, user: false })
+  assert.match(css, /--bt-terminal-font-family:"JetBrains Mono"/)
+  assert.match(css, /--bt-terminal-font-size:19px/)
+  assert.match(css, /--bt-message-code-fs:16px/)
+  assert.throws(() => mod.patchAppearance({}, { terminalFont: 'bad; property' }), /list of font/)
+  assert.ok(['codeFontSize', 'terminalFont', 'terminalFontSize'].every(field => mod.COMPUTER_APPEARANCE_FIELDS.has(field)))
+  roster.readOnly = true
+  theme.setFontSize('terminal', 15)
+  await Promise.resolve()
+  assert.equal(theme.getTheme().fontSizes.terminal, 19)
+  assert.equal(received.length, 3)
+  remove()
+  assert.equal(subscriptions.size, 0)
 })
