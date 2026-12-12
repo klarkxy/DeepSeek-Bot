@@ -265,6 +265,44 @@ test('a custom API is refused before anything is written when it cannot serve', 
   assert.deepEqual(writes, [])
 })
 
+test('provider settings refuse explicit native audio and video without writing a route or key', async () => {
+  const { rt, writes } = dsh({ user: { providers: {
+    relay: { api: 'openai-responses', baseURL: 'https://relay.example/v1', compat: { supportsDeveloperRole: false }, models: [{ id: 'm' }] },
+    anthropic: {},
+  } } })
+  const detail = await rt.providerDetail('relay')
+  const catalog = await rt.providerDetail('anthropic')
+  for (const kind of ['audio', 'video']) {
+    const model = { id: 'm', input: ['text', kind] }
+    const unsupported = { code: 'bot/invalid', message: /Audio and video input is not supported/ }
+    await assert.rejects(rt.addProvider({
+      custom: true, provider: 'media', api: 'openai-responses', baseURL: 'https://relay.example/v1',
+      key: 'mock-media-key', models: [model],
+    }), unsupported)
+    await assert.rejects(rt.saveProvider({
+      provider: 'relay', revision: detail.revision, patch: { models: [model] },
+    }), unsupported)
+    await assert.rejects(rt.saveProvider({
+      provider: 'anthropic', revision: catalog.revision,
+      patch: { modelOverrides: { 'claude-a': { inputModalities: ['text', kind] } } },
+    }), unsupported)
+  }
+  assert.deepEqual(writes, [])
+})
+
+test('provider discovery keeps models without advertising native input DSH cannot send', async () => {
+  const { rt, writes } = dsh()
+  const baseURL = 'https://relay.example/v1'
+  rt.ctx.llm.discoverModels = async () => [
+    { id: 'm', inputModalities: ['text', 'image', 'audio', 'video'] },
+    { id: 'unknown-input', inputModalities: ['audio', 'video'] },
+  ]
+  const models = await rt.discoverModels({ baseURL, api: 'openai-responses' })
+  assert.deepEqual(models, [{ id: 'm', inputModalities: ['text', 'image'] }, { id: 'unknown-input' }])
+  await rt.addProvider({ custom: true, provider: 'media', api: 'openai-responses', baseURL, models: [models[0]] })
+  assert.deepEqual(writes[0][1][0].value.models, [{ id: 'm', input: ['text', 'image'] }])
+})
+
 test('fetching models asks DSH about the endpoint, with the typed key for that question only', async () => {
   const { rt, discovered, store } = dsh()
   const models = await rt.discoverModels({ baseURL: 'https://relay.example/v1', api: 'openai-completions', key: 'sk-relay' })

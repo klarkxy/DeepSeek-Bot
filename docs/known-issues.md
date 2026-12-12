@@ -2,6 +2,12 @@
 
 English | [中文](known-issues.zh.md)
 
+## Model settings offer text and images, not native audio or video
+
+**Settings → Models → Providers → Model → Input** shows what DS Bot's bundled DeepSeek Harness can send to the selected provider, not every modality supported by the model itself. In the bundled DSH, non-image attachments are saved as generic files; the model receives a text reference to the stored file, not the media bytes. This also applies to a model such as GPT-6.3 Astra on an OpenAI Responses route. Selecting **Images** does not change how an audio or video attachment is sent. Voice dictation sends transcribed text, not the recording itself.
+
+Native support is blocked on [dedicated audio and video attachment and provider contracts in DSH](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/attachment/attachment/README.md#future-audio-video-and-assistant-side-output). In the upstream adapter, OpenAI Responses [audio](https://developers.openai.com/api/docs/guides/audio-understanding) uses an `input_audio` part; [server-managed video](https://developers.openai.com/api/docs/guides/tools-video-understanding#analyze-an-uploaded-video) uploads via the Files API and requires an `input_video_reference` part and the `video_read` tool. A future setting should only be enabled once DSH can advertise and carry the modality end to end, including after resuming a session. Video uploads also need a defined size limit and file-expiry policy.
+
 ## Kiro CLI models are missing behind a local proxy (macOS)
 
 If `kiro-cli chat --list-models` shows the expected models only when you set a proxy in the terminal, configure DS Bot to start Kiro with that same proxy ([#3032](https://github.com/Fei-Craft/DS-Bot/issues/3032)).

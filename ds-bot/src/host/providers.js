@@ -174,6 +174,7 @@ function fallbackChatGPTReasoningEfforts(rawId) {
 function modelEntry(model, known) {
   const id = typeof model === 'string' ? model.trim() : typeof model?.id === 'string' ? model.id.trim() : ''
   if (id === '') throw invalid('Every model needs an id')
+  checkNativeMediaInput(model)
   const match = lookupKnownModel(known, id)
   const whole = value => (Number.isInteger(value) && value > 0 ? value : undefined)
   const contextWindow = whole(model?.contextWindow) ?? whole(match?.contextWindow)
@@ -183,7 +184,7 @@ function modelEntry(model, known) {
     : Array.isArray(model?.input) && model.input.length > 0
       ? model.input
       : match?.inputModalities
-  const input = Array.isArray(rawInput) ? rawInput.filter(kind => typeof kind === 'string') : []
+  const input = Array.isArray(rawInput) ? MODALITIES.filter(kind => rawInput.includes(kind)) : []
   const reasoningEfforts = normalizeReasoningEfforts(model?.reasoningEfforts)
   const compat = isRecord(model?.compat) && Object.keys(model.compat).length > 0 ? { ...model.compat } : undefined
   return {
@@ -213,6 +214,13 @@ const stale = () => Object.assign(new Error('The provider settings changed in an
 const whole = value => (Number.isInteger(value) && value > 0 ? value : undefined)
 const isRecord = value => typeof value === 'object' && value !== null && !Array.isArray(value)
 const MODALITIES = ['text', 'image']
+function checkNativeMediaInput(model) {
+  if ([model?.input, model?.inputModalities].some(input =>
+    Array.isArray(input) && input.some(kind => kind === 'audio' || kind === 'video')
+  )) {
+    throw invalid('The current DeepSeek Harness sends only text and images directly to model providers. Audio and video input is not supported.')
+  }
+}
 const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 // Path writes that turn `before` into `after` leaf by leaf, as DSH's own Models page
 // writes them: an object field the page did not restate keeps what it holds. Arrays
@@ -256,6 +264,7 @@ function cleanModel(raw, family, { withId = true } = {}) {
     if (out[field] === undefined) continue
     if (whole(out[field]) === undefined) throw invalid(`${field === 'contextWindow' ? 'Context window' : 'Max output'} must be a whole number above zero`)
   }
+  checkNativeMediaInput(out)
   // pi-ai names its input types `input`, DeepSeek `inputModalities`.
   const inputField = family === 'deepseek' ? 'inputModalities' : 'input'
   const otherField = family === 'deepseek' ? 'input' : 'inputModalities'
@@ -872,14 +881,16 @@ export function install(rt, { fetchImpl = globalThis.fetch } = {}) {
     const name = typeof model.name === 'string' && model.name.trim() !== '' ? model.name : starter?.name
     const contextWindow = model.contextWindow ?? starter?.contextWindow ?? match?.contextWindow
     const maxTokens = model.maxTokens ?? starter?.maxTokens
-    const inputModalities = model.inputModalities ?? starter?.input ?? match?.inputModalities
+    // An endpoint's native capabilities can exceed what the installed DSH sends.
+    const providerInput = model.inputModalities ?? starter?.input ?? match?.inputModalities
+    const inputModalities = Array.isArray(providerInput) ? providerInput.filter(kind => MODALITIES.includes(kind)) : []
     const reasoningEfforts = model.reasoningEfforts !== undefined ? model.reasoningEfforts : starter?.reasoningEfforts
     return {
       id: model.id,
       ...(name ? { name } : {}),
       ...(contextWindow ? { contextWindow } : {}),
       ...(maxTokens ? { maxTokens } : {}),
-      ...(inputModalities ? { inputModalities: [...inputModalities] } : {}),
+      ...(inputModalities.length > 0 ? { inputModalities } : {}),
       ...(reasoningEfforts !== undefined
         ? { reasoningEfforts: reasoningEfforts === false ? false : { ...reasoningEfforts } }
         : {}),
