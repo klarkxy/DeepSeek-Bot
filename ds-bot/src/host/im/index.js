@@ -2436,7 +2436,6 @@ export function install(rt) {
         // commands above are read from the reply alone.
         const quoted = msg.quote === undefined ? undefined : await quotedText(conn, msg.chat.key, msg.quote)
         const said = quoted === undefined ? effectiveBody : composeQuoted(effectiveBody, quoted)
-        if (said !== '') content.push({ type: 'text', text: said })
         for (const image of msg.images ?? []) content.push({ type: 'image', mediaType: image.mediaType, data: image.data })
         const env = await envFor(conn)
         for (const file of msg.files ?? []) {
@@ -2447,10 +2446,17 @@ export function install(rt) {
             await sendText(conn, msg.chat, text('noFile'))
           }
         }
-        if (content.length === 0) {
+        if (said === '' && content.length === 0) {
           releaseInboundSeen()
           return
         }
+        const label = (name) => String(name ?? '').replace(/\s+/g, ' ').trim()
+        const sender = JSON.stringify(label(msg.sender.name) || label(msg.sender.id) || 'Unknown')
+        const conversation = msg.chat.kind === 'group'
+          ? `group chat: ${JSON.stringify(label(chat.title) || label(msg.chat.key))}`
+          : 'direct chat'
+        const attribution = `[IM sender: ${sender}; ${conversation}]`
+        content.unshift({ type: 'text', text: said === '' ? attribution : `${attribution}\n${said}` })
         requestId = inboundKey !== ''
           ? `im:${conn.platform}:${inboundKey}`
           : `im:${conn.platform}:${randomUUID()}`

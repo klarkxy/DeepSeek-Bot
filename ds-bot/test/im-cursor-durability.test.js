@@ -16,6 +16,8 @@ import { fakeContext } from './fake-ctx.js'
 import { fakeWsServer } from './fake-ws.js'
 import { EIO, createCleanup, skipOnWindows, spyFs } from './fs-durability-spy.js'
 
+const promptBody = prompt => prompt.content[0]?.text?.replace(/^\[IM sender: [^\n]*\]\n/, '')
+
 const until = async (fn, tries = 200) => {
   for (let at = 0; at < tries; at += 1) {
     const value = await fn()
@@ -603,14 +605,14 @@ test('host+weixin: a mid-batch delivery failure re-polls the batch, the earlier 
   assert.equal(one.paired.length, 1, 'the scanning owner is paired')
   await until(() => s.prompts.length >= 2, 300)
   assert.equal(s.prompts.length, 2, 'both messages land exactly once')
-  assert.deepEqual(s.prompts.map(prompt => prompt.content[0].text), ['first', 'second'], 'no prompt is duplicated by the redelivered batch')
+  assert.deepEqual(s.prompts.map(promptBody), ['first', 'second'], 'no prompt is duplicated by the redelivered batch')
   const landed = await until(() => {
     try {
       return JSON.parse(readFileSync(join(s.home, 'im', `${done.id}.json`), 'utf8')).runtime?.cursor === 'c2'
     } catch { return false }
   })
   assert.ok(landed, 'the cursor advances past the batch only once every message was admitted')
-  const texts = s.prompts.map(prompt => prompt.content[0].text)
+  const texts = s.prompts.map(promptBody)
   assert.equal(texts.filter(text => text === 'first').length, 1, 'the message admitted before the failure is deduped on re-poll')
   assert.equal(explosions, 1, 'the mid-batch failure really fired — the second message only landed through the retry')
 })
@@ -647,7 +649,7 @@ test('host: a redelivered batch message is deduped while the rest of the batch s
   assert.equal(s.prompts.length, 1, 'the redelivery of the already-admitted message is deduped')
   await dm(s, 'u1', 'second', { messageId: 'wx-2' })
   assert.equal(s.prompts.length, 2, 'the message behind it still lands')
-  assert.equal(s.prompts[1].content[0].text, 'second')
+  assert.equal(promptBody(s.prompts[1]), 'second')
   assert.ok(one.seenInbound.some(key => key.endsWith(':dm-u1:wx-1')))
   assert.ok(one.seenInbound.some(key => key.endsWith(':dm-u1:wx-2')))
 })
@@ -1283,12 +1285,12 @@ test('host R2 P1-1: an unconfirmed prior admission rejects retryably instead of 
   await assert.rejects(dm(s, 'u1', '1', { messageId: 'num-1' }), error => error?.durable === false,
     'an admitted-but-unconfirmed prior receipt still rejects retryably — it must never resolve as a duplicate')
   assert.equal(s.rt.state.questions.a?.id, 'q-r1', 'the unconfirmed redelivery never answered the open card')
-  assert.equal(s.prompts.filter(prompt => prompt.content[0].text === '1').length, 1,
+  assert.equal(s.prompts.filter(prompt => promptBody(prompt) === '1').length, 1,
     'no duplicate prompt was ever admitted through the redeliveries')
   // Once the flush confirms, the redelivery is a clean dedupe no-op.
   s.rt.confirmSessionFlushed = realConfirm
   await dm(s, 'u1', '1', { messageId: 'num-1' })
-  assert.equal(s.prompts.filter(prompt => prompt.content[0].text === '1').length, 1, 'the confirmed redelivery stays a dedupe no-op')
+  assert.equal(s.prompts.filter(prompt => promptBody(prompt) === '1').length, 1, 'the confirmed redelivery stays a dedupe no-op')
 })
 
 // R2 P1-2: a failure in the first chat-recording save (before the inner
@@ -1318,7 +1320,7 @@ test('host R2 P1-2: a first-save failure releases the dedupe key and the redeliv
   s.rt.save = originalSave
   await dm(s, 'u1', 'hi', { messageId: 'first-1' })
   assert.equal(s.prompts.length, 1, 'the redelivery is processed for real — the key was released')
-  assert.equal(s.prompts[0].content[0].text, 'hi')
+  assert.equal(promptBody(s.prompts[0]), 'hi')
   // And again with a throw one step later: the title-update save.
   const conn2conn = one
   conn2conn.chats['dm-u1'].title = 'old-title'
@@ -1374,7 +1376,7 @@ test('host R2 P1-3: an account swap durably resets the cursor and clears dedupe 
   // bots count from 1): the redelivery-shaped ids must be delivered, not dropped.
   await dm(s, 'u1', 'after swap', { messageId: 'm-1' })
   assert.equal(s.prompts.length, 2, 'the new account\'s message with a colliding id is delivered, not dropped as a phantom redelivery')
-  assert.equal(s.prompts[1].content[0].text, 'after swap')
+  assert.equal(promptBody(s.prompts[1]), 'after swap')
 })
 
 // R2 P1-4: telegram frames with null/non-object nested payloads are skipped
@@ -1584,7 +1586,7 @@ test('host R2 P1-7: an unrelated corrupt archive never blocks or poisons a healt
   // (including Bot B's corrupt cold archive), yet delivery must succeed —
   // the sweep's read failure is outside the target scope and never throws.
   await dm(s, 'u1', 'ordinary', { messageId: 'ord-1' })
-  assert.equal(s.prompts.filter(prompt => prompt.content[0].text === 'ordinary').length, 1,
+  assert.equal(s.prompts.filter(prompt => promptBody(prompt) === 'ordinary').length, 1,
     "the healthy Bot's message is delivered despite the unrelated corrupt archive")
   // The scan itself must not throw for sweep-scope failures…
   await assert.doesNotReject(
@@ -1914,7 +1916,7 @@ test('host R3 P1-2: a failed cursor reset parks the committed swap until the rec
   // The new account polls fresh and its first messages land.
   await dm(s, 'u1', 'after recovery', { messageId: 'm-rec' })
   await until(() => s.prompts.length >= 1)
-  assert.equal(s.prompts[0].content[0].text, 'after recovery')
+  assert.equal(promptBody(s.prompts[0]), 'after recovery')
 })
 
 // R3 P1-3: epoch-0 connections still match pre-upgrade unqualified dedupe keys,
@@ -1937,7 +1939,7 @@ test('host R3 P1-3: pre-upgrade legacy dedupe keys and receipts still match on e
   one.accountEpoch = 1
   await dm(s, 'u1', 'same id on the new epoch', { messageId: 'legacy-1' })
   assert.equal(s.prompts.length, 1, 'epoch >= 1 no longer consults the legacy unqualified key')
-  assert.equal(s.prompts[0].content[0].text, 'same id on the new epoch')
+  assert.equal(promptBody(s.prompts[0]), 'same id on the new epoch')
 })
 
 test('host R3 P1-3: a legacy unqualified receipt confirms the redelivery of a pre-upgrade message', async (t) => {
@@ -1957,9 +1959,9 @@ test('host R3 P1-3: a legacy unqualified receipt confirms the redelivery of a pr
     type: 'user/message',
     data: { content: [{ type: 'text', text: '1' }], source: { kind: 'user', rpcId: `im:telegram:${legacyKey}` } },
   })
-  const promptsBefore = s.prompts.filter(prompt => prompt.content[0].text === '1').length
+  const promptsBefore = s.prompts.filter(prompt => promptBody(prompt) === '1').length
   await dm(s, 'u1', '1', { messageId: 'num-legacy' })
-  assert.equal(s.prompts.filter(prompt => prompt.content[0].text === '1').length, promptsBefore,
+  assert.equal(s.prompts.filter(prompt => promptBody(prompt) === '1').length, promptsBefore,
     'the legacy receipt confirms the redelivery — no duplicate prompt, no card answered twice')
   assert.equal(s.rt.state.questions.a?.id, 'q-legacy', 'the confirmed redelivery never re-answers the open card')
 })
@@ -2305,7 +2307,7 @@ test('host R4 P1-4: a legacy receipt on the ordinary message path confirms the r
   // A genuinely new ordinary message on the same connection still lands.
   await dm(s, 'u1', 'fresh hello', { messageId: 'ord-fresh' })
   assert.equal(s.prompts.length, 1, 'the scan never swallows fresh messages')
-  assert.equal(s.prompts[0].content[0].text, 'fresh hello')
+  assert.equal(promptBody(s.prompts[0]), 'fresh hello')
 })
 
 // R4 P1-5: the forward-fill redelivery of the SAME token must never lower the
@@ -2482,19 +2484,19 @@ test('host R5 P1-1: a redelivered numeric answer never becomes a duplicate ordin
   // prompt may be enqueued under any circumstance.
   await assert.rejects(dm(s, 'u1', '1', { messageId: 'r5num-1' }), error => error?.durable === false,
     'the redelivery still rejects retryably instead of falling through to the ordinary path')
-  assert.equal(s.prompts.filter(prompt => prompt.content?.[0]?.text === '1').length, 0,
+  assert.equal(s.prompts.filter(prompt => promptBody(prompt) === '1').length, 0,
     'the bare number NEVER lands as a duplicate ordinary message')
   failFlush = false
   await dm(s, 'u1', '1', { messageId: 'r5num-1' })
   assert.equal(answerCount(), 1, 'once durable the redelivery confirms through the typed-action receipt — still no duplicate')
-  assert.equal(s.prompts.filter(prompt => prompt.content?.[0]?.text === '1').length, 0,
+  assert.equal(s.prompts.filter(prompt => promptBody(prompt) === '1').length, 0,
     'no ordinary message at any point of the retry sequence')
   const conn = Object.values(s.rt.state.im.connections)[0]
   assert.ok((conn.seenInbound ?? []).some(key => key.includes('r5num-1')),
     'seenInbound persists once the typed receipt is durable')
   // A genuinely fresh bare number on the same connection still lands as a prompt.
   await dm(s, 'u1', '1', { messageId: 'r5num-fresh' })
-  assert.equal(s.prompts.filter(prompt => prompt.content?.[0]?.text === '1').length, 1,
+  assert.equal(s.prompts.filter(prompt => promptBody(prompt) === '1').length, 1,
     'the typed-receipt scan never swallows fresh numeric messages')
 })
 
@@ -3027,7 +3029,7 @@ test('host R6 P1-1: an interrupted committed swap finishes its cursor reset befo
   // acked away by the old account's offset.
   await dm(s, 'u1', 'after crash recovery', { messageId: 'm-crash' })
   await until(() => s.prompts.length >= 1)
-  assert.equal(s.prompts[0].content[0].text, 'after crash recovery')
+  assert.equal(promptBody(s.prompts[0]), 'after crash recovery')
 })
 
 // R6 P1-1c: crash inside the credential window — the intent marker survived
@@ -3084,7 +3086,7 @@ test('host R6 P1-1: a swap interrupted inside the credential window fences the c
   assert.equal(live.pendingAccountSwap, undefined, 'the markers completed with the swap')
   await dm(s, 'u1', 'after re-entry', { messageId: 'm-reentry' })
   await until(() => s.prompts.length >= 1)
-  assert.equal(s.prompts[0].content[0].text, 'after re-entry')
+  assert.equal(promptBody(s.prompts[0]), 'after re-entry')
 })
 
 // R6 P1-2: a numeric answer admitted while its group was bound, redelivered
@@ -3141,7 +3143,7 @@ test('host R6 P1-2: an unbound redelivered numeric answer checks its receipt bef
   assert.equal(answerCount(), 1, 'the confirmed redelivery never re-answers the card')
   assert.ok((one.seenInbound ?? []).some(key => key.includes('r6num-1')),
     'seenInbound persists once the typed receipt is durable')
-  assert.equal(s.prompts.filter(prompt => prompt.content?.[0]?.text === '1').length, 0,
+  assert.equal(s.prompts.filter(prompt => promptBody(prompt) === '1').length, 0,
     'the bare number never lands as an ordinary message at any point')
 })
 
@@ -3178,7 +3180,7 @@ test('host R6 P1-3: one removed chat’s corrupt archive never poisons another c
   })
   await groupMsg('grp-b', 'healthy delivery', { messageId: 'r6grp-b1' })
   assert.equal(s.prompts.length, 1, 'the healthy group delivers — the corrupt archive of the removed chat never throws into its scan')
-  assert.equal(s.prompts[0].content[0].text, 'healthy delivery')
+  assert.equal(promptBody(s.prompts[0]), 'healthy delivery')
   assert.equal(s.prompts[0].sessionId, 'a', 'the message reached the healthy group’s own bot')
   // The delivery itself is the proof: before the isolation, group B's scoped
   // receipt scan (targetOnly) inherited the removed chat's target and the
@@ -3543,7 +3545,7 @@ test('host R6 P1-1: a failed marker-completion save keeps the swap recoverable i
   assert.equal(one.pendingAccountSwap, undefined)
   await dm(s, 'u1', 'after completion recovery', { messageId: 'm-comp' })
   await until(() => s.prompts.length >= 1)
-  assert.equal(s.prompts[0].content[0].text, 'after completion recovery')
+  assert.equal(promptBody(s.prompts[0]), 'after completion recovery')
 })
 
 // ---------------------------------------------------------------------------
@@ -3898,7 +3900,7 @@ test('host R7 P1-6: a corrupt historical segment never drops or blocks new messa
     'the first new message is never a permanent failure or a retryable wedge')
   await assert.doesNotReject(dm(s, 'u1', 'second new message', { messageId: 'r7-new-2' }),
     'the second new message lands too — no head-of-line blocking behind the corrupt segment')
-  const texts = s.prompts.map(prompt => prompt.content[0]?.text)
+  const texts = s.prompts.map(promptBody)
   assert.ok(texts.includes('first new message'), 'the first message was enqueued into the healthy current part')
   assert.ok(texts.includes('second new message'), 'the second message was enqueued into the healthy current part')
   // A redelivery still dedupes through the durable evidence that DOES survive:

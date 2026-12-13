@@ -1082,7 +1082,10 @@ test('IM runtime forwards captionless video and notifies Bot when >20MB Telegram
   assert.equal(uploads.length, 1)
   assert.equal(uploads[0].name, 'demo.mp4')
   assert.deepEqual(uploads[0].bytes, Buffer.from('mp4-payload'))
-  assert.deepEqual(prompts[0].content, [{ type: 'file', receiptId: 'rcpt-1' }])
+  assert.deepEqual(prompts[0].content, [
+    { type: 'text', text: '[IM sender: "@ann"; direct chat]' },
+    { type: 'file', receiptId: 'rcpt-1' },
+  ])
   assert.equal(prompts[1].content.length, 1)
   assert.equal(prompts[1].content[0].type, 'text')
   assert.match(prompts[1].content[0].text, /huge\.tar\.gz/)
