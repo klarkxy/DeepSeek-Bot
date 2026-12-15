@@ -70,7 +70,7 @@ const REVIEW_KEYS = ['risk_level', 'user_authorization', 'outcome', 'rationale']
 
 // Strips a standalone Markdown ```json ... ``` fence when the entire reply is one fenced
 // JSON object, while still rejecting any leading/trailing prose outside the fence.
-function stripStandaloneFence(text) {
+export function stripStandaloneFence(text) {
   const trimmed = String(text ?? '').trim()
   if (!trimmed.startsWith('```') || !trimmed.endsWith('```')) return trimmed
   const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$/i.exec(trimmed)

@@ -1016,7 +1016,7 @@ test('App unmounts .dsb-mobile-menu while narrow drawer is open and restores foc
     'appearance.js': 'export const appearanceCss = () => ""; export const backgroundShown = () => false; export const effectiveBackground = () => undefined; export const onSafeAppearance = () => () => {}; export const pictureUrl = () => ""; export const safeAppearance = () => false; export const setPinnedPicture = () => {}; export const watchSafeAppearance = () => () => {}',
     'computer.js': 'export const ComputerIndicator = () => null',
     'api.js': 'export const call = async () => ({})',
-    'shared-appearance.js': 'export const readAppearance = () => ({})',
+    'shared-appearance.js': 'export const readAppearance = () => ({}); export const FONT_SIZE = { initial: 14 }; export const CODE_FONT_SIZE = { initial: 11 }; export const TERMINAL_FONT_SIZE = { initial: 13 }',
     'mode.js': 'export const paintMode = () => {}',
     'chat.js': 'export const Chat = () => null',
     'classic-sidebar.js': 'export const AgentEmptyHero = () => null; export const ClassicHeader = () => null; export const ClassicSidebar = (props) => ({ type: "classic-sidebar", props })',

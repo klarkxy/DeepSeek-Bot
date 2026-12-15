@@ -27,6 +27,7 @@ import { localAgentAccountRoutes } from './local-agents/index.js'
 import { xaiPlanRoutes } from './xai-plan.js'
 import { scheduleScriptRoutes } from './script-schedules.js'
 import { inboxRoutes } from './inbox.js'
+import { extensionReviewRoutes } from './extension-review.js'
 
 // Remaining inline `switch (endpoint)` cases in `handle()` below. Kept in exact parity with
 // the AST of `switch (endpoint)` (guarded by `test/channel-registry.test.js`) and ratcheted
@@ -809,6 +810,7 @@ export function install(rt) {
   registerChannelRoutes('parts', partsRoutes(rt))
   registerChannelRoutes('script-schedules', scheduleScriptRoutes(rt))
   registerChannelRoutes('inbox', inboxRoutes(rt))
+  registerChannelRoutes('extension-review', extensionReviewRoutes(rt))
 
   const modelRequests = { approvalModel: 0, defaultBotModel: 0, memoryReviewModel: 0 }
 

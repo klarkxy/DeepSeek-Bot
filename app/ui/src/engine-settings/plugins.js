@@ -14,7 +14,8 @@ import { EXPERIMENTAL_BUNDLES, EXTENSION_BUNDLES, MORE_BUNDLES, MORE_BUNDLE_SET,
 import { engineCaches } from './state.js'
 import { SubagentDetailForm } from './subagent.js'
 
-export function PluginsSettingsPage({ readOnly = false, subTarget = null, jump = 0, surfaceMode = 'bot', runtime = pluginRuntime, onlyWindowPlugins = false }) {
+export function PluginsSettingsPage({ readOnly = false, subTarget = null, jump = 0, surfaceMode = 'bot', runtime = pluginRuntime, onlyWindowPlugins = false, extensionSettings, renderExtensionSetting, openExtensionSettings, detailComponents }) {
+  const { ExtensionDetail, ExtensionSettings } = detailComponents ?? {}
   const uiPlugins = usePlugins(runtime)
   const [data, setData] = useState(() => engineCaches.plugins)
   const [settingsData, setSettingsData] = useState(() => engineCaches.settings)
@@ -22,6 +23,7 @@ export function PluginsSettingsPage({ readOnly = false, subTarget = null, jump =
   const [installOpen, setInstallOpen] = useState(false)
   const [spec, setSpec] = useState('')
   const [showMoreOptional, setShowMoreOptional] = useState(false)
+  const [bundleDetail, setBundleDetail] = useState('')
   const [detailId, setDetailId] = useState(() => normalizeDetailTarget(subTarget, surfaceMode))
   const [busyKey, setBusyKey] = useState('')
   const [armedRemove, setArmedRemove] = useState('')
@@ -39,6 +41,7 @@ export function PluginsSettingsPage({ readOnly = false, subTarget = null, jump =
   useEffect(() => {
     if (prevNav.current.subTarget !== subTarget || prevNav.current.jump !== jump) {
       prevNav.current = { subTarget, jump }
+      setBundleDetail('')
       setDetailId(normalizeDetailTarget(subTarget, surfaceMode))
     } else if (detailId && isBannedNamespace(detailId, surfaceMode)) {
       setDetailId('')
@@ -424,7 +427,7 @@ export function PluginsSettingsPage({ readOnly = false, subTarget = null, jump =
     return typeof err.diagnostic === 'string' ? err.diagnostic : ''
   }
 
-  const renderBundleRow = (bundle, { showExperimentalBadge = false } = {}) => {
+  const renderBundleRow = (bundle, { showExperimentalBadge = false, displayDetail = false } = {}) => {
     const core = isCoreDsBotEntry(bundle)
     const { title, description } = bundleDisplayMeta(bundle, activeLang)
     const armed = armedRemove === bundle.name
@@ -447,7 +450,9 @@ export function PluginsSettingsPage({ readOnly = false, subTarget = null, jump =
       }),
       h('div', { className: 'dsb-plug-copy' },
         h('div', { className: 'dsb-plug-title-row' },
-          h('span', { className: 'dsb-plug-name' }, title),
+          ExtensionDetail && ExtensionSettings && bundle.installed && !displayDetail && !core
+            ? h('button', { type: 'button', className: 'dsb-plug-name-button', onClick: () => setBundleDetail(bundle.name) }, h('span', { className: 'dsb-plug-name' }, title))
+            : h('span', { className: 'dsb-plug-name' }, title),
           bundle.version ? h('span', { className: 'dsb-plug-ver' }, `v${bundle.version}`) : null,
           experimental && !core && showExperimentalBadge ? h('span', { className: 'dsb-preset-badge' }, t('Experimental')) : null,
           hasDesktopUi ? h('span', { className: 'dsb-ui-plug-status', 'data-status': 'active' }, t('Desktop UI')) : null,
@@ -547,6 +552,34 @@ export function PluginsSettingsPage({ readOnly = false, subTarget = null, jump =
     } finally {
       if (mounted.current) setBusyKey('')
     }
+  }
+
+  const selectedBundle = ExtensionDetail && ExtensionSettings && !onlyWindowPlugins && bundleDetail
+    ? data?.bundles?.find(bundle => bundle.name === bundleDetail && bundle.installed && !isExcludedBundle(bundle))
+    : null
+  if (selectedBundle) {
+    const { title } = bundleDisplayMeta(selectedBundle, activeLang)
+    const entries = extensionSettings?.({ packageName: selectedBundle.name })
+    const schemaItem = configItems.find(item => item.entries.some(entry => entry.descriptor.ns === selectedBundle.name))
+    const settings = h(ExtensionSettings, {
+      entries,
+      render: entry => renderExtensionSetting?.(entry, { readOnly, bundle: selectedBundle }),
+      open: openExtensionSettings,
+      fallback: schemaItem ? h(EngineSection, { title: schemaItem.title },
+        h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => { setBundleDetail(''); setDetailId(schemaItem.id) } }, t('Open settings'))) : null,
+    })
+    return h('div', { className: 'dsb-engine-page', 'data-engine-section': 'plugins', 'data-extension-detail': selectedBundle.name },
+      h('div', { className: 'dsb-plug-detail-sticky' },
+        h('button', { type: 'button', className: 'dsb-plug-back', onClick: () => setBundleDetail('') }, h(ChevronLeftIcon), t('Back to plugins')),
+        h('h3', { className: 'dsb-plug-detail-title' }, title)),
+      h(StatusAlert, { error, notice }),
+      h(ExtensionDetail, {
+        key: selectedBundle.name,
+        overview: h(EngineSection, null, renderBundleRow(selectedBundle, { displayDetail: true })),
+        settings,
+        review: { kind: 'bundle', id: selectedBundle.name },
+        readOnly,
+      }))
   }
 
   const showWindowPluginsSection = windowPluginRows.length > 0 || (!onlyWindowPlugins && Boolean(data?.uiPluginsDir))

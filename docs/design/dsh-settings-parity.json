@@ -53,7 +53,7 @@
           "pattern": "export function WebSearchSettingsPage"
         },
         {
-          "file": "ds-bot/src/client/settings.js",
+          "file": "ds-bot/src/client/settings-directory.js",
           "pattern": "['web-search', 'Web search']"
         }
       ]
@@ -242,7 +242,7 @@
           "pattern": "export function AccountSettingsPage"
         },
         {
-          "file": "ds-bot/src/client/settings.js",
+          "file": "ds-bot/src/client/settings-directory.js",
           "pattern": "{ id: 'account', label: 'Account', icon: 'account', pages: [['account', 'Account']], section: 'main' }"
         }
       ]
@@ -835,7 +835,7 @@
       "location": "Settings -> Tools -> Web search",
       "anchors": [
         {
-          "file": "ds-bot/src/client/settings.js",
+          "file": "ds-bot/src/client/settings-directory.js",
           "pattern": "['web-search', 'Web search']"
         },
         {
@@ -857,7 +857,7 @@
       "location": "Settings -> Account",
       "anchors": [
         {
-          "file": "ds-bot/src/client/settings.js",
+          "file": "ds-bot/src/client/settings-directory.js",
           "pattern": "{ id: 'account', label: 'Account', icon: 'account', pages: [['account', 'Account']], section: 'main' }"
         },
         {

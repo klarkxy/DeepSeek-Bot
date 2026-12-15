@@ -97,7 +97,7 @@ test('a theme file carries the theme, the appearance and its picture, but no sty
   assert.equal(read.image, PNG)
   // Read in, every field the file can carry is named: what it leaves out goes back to its
   // default instead of staying as the team had it.
-  assert.deepEqual(read.appearance, { radius: 40, background: { kind: 'image', image: 'a'.repeat(64), dim: 30 }, density: null, uiFont: null, codeFont: null, fontSize: null, lineHeight: null })
+  assert.deepEqual(read.appearance, { radius: 40, background: { kind: 'image', image: 'a'.repeat(64), dim: 30 }, density: null, uiFont: null, codeFont: null, terminalFont: null, codeFontSize: null, terminalFontSize: null, fontSize: null, lineHeight: null })
   assert.deepEqual(patchAppearance({ radius: 140, density: 'roomy', uiFont: 'Georgia', css: 'a{}', mode: 'dark' }, readThemeFile(JSON.stringify(themeFile(THEME, {}))).appearance), { css: 'a{}', mode: 'dark' })
   // Without its picture, an image background is not carried: the team has none then.
   assert.equal(readThemeFile(JSON.stringify({ ...file, image: undefined })).appearance.background, null)

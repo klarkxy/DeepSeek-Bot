@@ -929,6 +929,14 @@ button.bt-set-row:hover .bt-chevron{transform:translateX(2px);color:var(--bt-ink
 .bt-plg-sub-head{display:flex;align-items:center;gap:6px;margin-left:-6px}
 .bt-plg-sub-head h3{margin:0;font-size:15px;line-height:20px;font-weight:600;color:var(--bt-ink)}
 .bt-plg-sub-end{margin-left:auto;display:flex;align-items:center;gap:8px}
+.dsb-plug-name-button{border:0;padding:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.dsb-plug-name-button:hover{text-decoration:underline}
+.bt-plg-detail-tabs,.bt-plg-detail-overview{display:flex;flex-direction:column;gap:14px;min-width:0}
+.bt-plg-detail-tabs>.bt-look-seg{align-self:flex-start;max-width:100%;flex-wrap:wrap}
+.bt-plg-review-preview{padding:8px 12px}
+.bt-plg-review-payload{max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bt-tag-bg);border-radius:8px;padding:10px;font-size:12px}
+.bt-plg-review-report{display:block;border-top:1px solid var(--bt-line);padding:9px 0;overflow-wrap:anywhere}
+.bt-plg-review-report summary{cursor:pointer}
 .bt-plg-detail-hero{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
 .bt-plg-detail-top{display:flex;align-items:center;gap:12px}
 .bt-plg-detail-top .bt-plg-icon svg{width:26px;height:26px}

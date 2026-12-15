@@ -270,6 +270,8 @@ test('PluginsPage renders borderless tiles with switch knobs, switches browser s
   notesBtn.props.onClick()
   tree = draw()
   assert.equal(findAll(tree, n => n.type === 'a').length, 0)
+  findAll(tree, n => n.type === 'button' && textOf(n) === 'Settings')[0].props.onClick()
+  tree = draw()
   const writerSwitch = findAll(tree, n => n.type === 'button' && n.props?.role === 'switch' && String(n.props['aria-label']).includes('Writer'))[0]
   assert.ok(writerSwitch)
   assert.ok(findAll(writerSwitch, n => n.type === 'span' && n.props?.className === 'bt-switch-knob').length === 1)
@@ -278,6 +280,8 @@ test('PluginsPage renders borderless tiles with switch knobs, switches browser s
   assert.deepEqual(calls[2], ['bot', 'mcp:notes', 'writer', false])
 
   // Two-step remove confirmation executes removal.
+  tree = draw()
+  findAll(tree, n => n.type === 'button' && textOf(n) === 'Overview')[0].props.onClick()
   tree = draw()
   findAll(tree, n => n.type === 'button' && textOf(n) === 'Remove')[0].props.onClick()
   tree = draw()

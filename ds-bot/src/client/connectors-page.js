@@ -1,10 +1,11 @@
+import { ExtensionDetail } from './extension-detail.js'
 // Settings → Connectors. The catalog is a two-column grid of apps grouped by
 // category, with search and category chips on top and the connected count at the
 // right. A tile connects in place when nothing more is needed, and shows the
 // sign-in it started; anything that needs a form or a choice opens the app's own
 // view, which reuses the rows in connectors.js. Connected apps and the mailbox
 // accounts have their own view.
-import { createElement as h, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, createElement as h, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cliSetupText, ConnectorMark, ConnectorRow, MailAccount, MailCatalogRow, MailPending, MailRules, AddMenu, openSignIn, SignInPanel, useAutoOpenCliSignIn } from './connectors.js'
 import { useMorph } from './motion.js'
 import { reserveWindow } from './open-window.js'
@@ -157,11 +158,11 @@ function ConnectedSummary({ apps, count, onClick }) {
     t('{count} connected', { count }), h(ChevronRightIcon))
 }
 
-export function ConnectorsPage({ roster, actions }) {
+export function ConnectorsPage({ roster, actions, start }) {
   const readOnly = Boolean(roster?.readOnly)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
-  const [view, setView] = useState(null)
+  const [view, setView] = useState(() => typeof start === 'string' && start ? { app: start } : null)
   const [error, setError] = useState(null)
   const signInPlaces = useRef({})
   const rootRef = useRef(null)
@@ -224,9 +225,20 @@ export function ConnectorsPage({ roster, actions }) {
   }
   const shown = view?.app ? apps.find(app => app.id === view.app) : null
   if (shown) {
+    const description = shown.about ? h('p', { className: 'bt-app-about' }, t(shown.about)) : null
+    const settings = h('div', { className: 'bt-set-card bt-connectors-card bt-app-detail' },
+      h(ConnectorRow, { connector: shown, actions, readOnly, initialError: view.initialError ?? null }))
     return h(Subview, { title: shown.name, onBack: back, rootRef },
-      h('div', { className: 'bt-set-card bt-connectors-card bt-app-detail' }, h(ConnectorRow, { connector: shown, actions, readOnly, initialError: view.initialError ?? null })),
-      shown.about && shown.state !== 'off' ? h('p', { className: 'bt-app-about' }, t(shown.about)) : null)
+      shown.mcp === true ? h(ExtensionDetail, {
+        key: shown.id,
+        initialTab: shown.state === 'ready' && !view.initialError ? 'overview' : 'settings',
+        overview: h('div', { className: 'bt-plg-detail-overview' },
+          description,
+          h('span', { className: 'bt-plg-note' }, t(shown.state === 'ready' ? 'Connected' : shown.state === 'off' ? 'Not connected' : shown.state === 'connecting' ? 'Connecting…' : 'Unavailable'))),
+        settings,
+        review: shown.custom || shown.state !== 'off' ? { kind: 'mcp', id: shown.id } : null,
+        readOnly,
+      }) : h(Fragment, null, settings, shown.state !== 'off' ? description : null))
   }
   if (view === 'connected') {
     const rows = connected.filter(app => app.id !== 'mail')
