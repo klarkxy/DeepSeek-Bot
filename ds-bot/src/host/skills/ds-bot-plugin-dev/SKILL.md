@@ -14,11 +14,14 @@ Always pick the simplest extension layer that satisfies the user's requirement:
 1. **Live Team Capability (`save_capability` + `attach_capability`) — default first choice:**
    - Best for reusable prompts/workflows (`kind: 'skill'`), external or Bot-authored MCP tool servers (`kind: 'mcp'`), or bundles (`kind: 'pack'`).
    - Takes effect live with zero host restart and survives upgrades cleanly inside team state. Feature-pack states can be set per Bot to `Always`, `Catalog` (one-line prompt index loaded/unloaded per session via `use_pack` / `drop_pack`), or `Off`.
-2. **Team Connector (`list_connectors` / `request_connector` / `Settings → Connect → Connectors`):**
+2. **Agent Plugins package (`plugin.json` under `$DSH_HOME/bot/agent-plugins/`):**
+   - Best when the user already has a portable Agent Plugins 1.0 / 1.1 directory (bundled `skills/`, `mcp.json`, and 1.1 `hooks.json`) that should load as a team package.
+   - Drop the directory into `bot/agent-plugins/<name>/`. Packages that run hooks or local stdio MCP servers stay off until the user enables them in **Settings → Plugins → Agent Plugins** (content-hash consent). `PreToolUse` `allow` never skips DS Bot approval, privacy, or sandbox. Portable hooks apply to model Bots only in Phase 1; local CLI/ACP Bots are out of scope.
+3. **Team Connector (`list_connectors` / `request_connector` / `Settings → Connect → Connectors`):**
    - Best when integrating one of the built-in catalog services (OAuth, API key, or keyless) or a user-managed HTTP MCP server routed through DS Bot's loopback connector gateway (`readOnly` policy, OAuth token refresh, per-Bot `offFor`).
-3. **Custom Local Agent CLI (`local-acp-<id>`):**
+4. **Custom Local Agent CLI (`local-acp-<id>`):**
    - Best when connecting an external ACP-compatible coding CLI (`Settings → Models → Local agents`, validated via `validateCustom`) that should receive DS Bot team tools over `LoopbackMcp` / `mcp-stdio.js`.
-4. **DSH Plugins (`plugin_manager`) or Core `ds-bot` Change:**
+5. **DSH Plugins (`plugin_manager`) or Core `ds-bot` Change:**
    - To list, install, remove (uninstall), or enable/disable DSH plugin bundles live, call DSH's `plugin_manager` (`action: 'list_bundles' | 'install_bundle' | 'remove_bundle' | 'set_bundle'`) — available on both Model Bots and Local-Agent Bots. DS Bot intercepts bundle mutations behind an inline human approval card, enforces kill-list/consent checks, and keeps team slots and state in sync without editing `profiles/` files directly.
    - Authoring a new standalone DSH plugin or core `ds-bot` change is a last resort (only for new DSH kernel/Cordis services, client UI views, HTTP endpoints, or IM platform adapters) and requires explicit user confirmation.
 
@@ -38,6 +41,7 @@ Load **only** the reference matching the chosen extension layer before writing c
 | Extension layer | Load reference | Covers |
 |---|---|---|
 | Capabilities, MCP servers, Skills, Packs | `references/capabilities-and-mcp.md` | `save_capability`, `attach_capability`, `$DSH_SECRET_<NAME>`, `stdio` approval, `plainToolSchema`, Node MCP skeleton, skill structure |
+| Agent Plugins 1.0 / 1.1 packages | `references/agent-plugins.md` | `plugin.json`, bundled skills, `mcp.json`, portable hooks, consent, model-Bot-only Phase 1 |
 | Connectors & Standalone DSH Plugins | `references/dsh-plugins-and-connectors.md` | Loopback gateway, OAuth/CIMD, peerDependencies, official DSH docs (`llms.txt` / `dsh_docs`), `dsh_plugins`, `cordis_inspect_*`, `dsh-v*` alignment |
 | Custom Local ACP Agents & Core `ds-bot` | `references/local-agents-and-core.md` | `local-acp-<id>`, `LoopbackMcp`, `mcp-stdio.js`, `MODULES` order, `/api/bot`, IM adapters, `style-debt.test.js`, `docs/plugin-development.md` |
 

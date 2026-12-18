@@ -1095,6 +1095,85 @@ export function PluginsPage({ roster, actions, Section, Row, initialFilter = nul
         !showBrowserSection && generalInstalled.length === 0 && visibleDiscover.length === 0
           ? h('p', { key: 'empty', className: 'bt-plg-empty' }, t('No matching plugins'))
           : null,
+        !searching && category === 'all' && actions.agentPluginsList
+          ? h(AgentPluginsSection, {
+            key: 'agent-plugins',
+            actions,
+            readOnly,
+            busyId,
+            exec,
+            bots,
+            Section,
+            Row,
+          })
+          : null,
       ],
     engineDiagnostics)
+}
+
+function AgentPluginsSection({ actions, readOnly, busyId, exec, bots, Section, Row }) {
+  const [pack, setPack] = useState(null)
+  const [error, setError] = useState('')
+  const load = useCallback(() => {
+    if (!actions.agentPluginsList) return Promise.resolve()
+    return Promise.resolve(actions.agentPluginsList())
+      .then(next => { setPack(next); setError('') })
+      .catch(failure => setError(hostText(failure?.message ?? String(failure))))
+  }, [actions])
+  useEffect(() => { void load() }, [load])
+  if (!pack && !error) return null
+  const plugins = pack?.plugins ?? []
+  if (plugins.length === 0 && !error) return null
+  return h('section', { className: 'bt-plg-section' },
+    h('div', { className: 'bt-plg-sec-head' },
+      h('h3', null, t('Agent Plugins')),
+      pack?.dir ? h('span', { className: 'bt-plg-sec-meta' }, pack.dir) : null),
+    error ? h('div', { className: 'bt-error', role: 'alert' }, error) : null,
+    h('p', { className: 'bt-plg-note' },
+      t('Drop Agent Plugins 1.0 or 1.1 packages into this folder. Packages that run hooks or local MCP servers stay off until you enable them. PreToolUse allow never skips DS Bot approval, privacy, or sandbox checks. Portable hooks apply to model Bots in Phase 1; local CLI and ACP Bots are not included.')),
+    plugins.map(plugin => {
+      const disabled = readOnly || busyId !== null
+      const toggle = (on) => {
+        const run = on ? actions.agentPluginsEnable : actions.agentPluginsDisable
+        if (!run) return
+        void exec(plugin.name, run(plugin.name)).then(load).catch(() => {})
+      }
+      return h('div', { key: plugin.name, className: 'bt-set-card' },
+        h('div', { className: 'bt-set-row' },
+          h('div', { className: 'bt-plg-detail-title' },
+            h('span', { className: 'bt-plg-detail-name' }, plugin.displayName || plugin.name),
+            h('span', { className: 'bt-plg-detail-meta' },
+              [plugin.version, plugin.schemaVersion, plugin.rejected ? t('Invalid package') : plugin.needsConsent && !plugin.enabled ? t('Needs approval') : plugin.enabled ? t('Enabled') : t('Off')].filter(Boolean).join(' · '))),
+          plugin.rejected
+            ? null
+            : h(Switch, {
+              on: plugin.enabled === true,
+              label: plugin.displayName || plugin.name,
+              disabled,
+              onChange: toggle,
+            })),
+        plugin.description ? h('p', { className: 'bt-plg-about' }, plugin.description) : null,
+        plugin.error ? h('div', { className: 'bt-plg-detail-err', role: 'alert' }, hostText(plugin.error)) : null,
+        plugin.needsConsent && !plugin.enabled && !plugin.rejected
+          ? h('p', { className: 'bt-plg-note' }, t('This package runs code (hooks or a local MCP server). Enable it only if you trust the files on disk; enablement is bound to a content hash.'))
+          : null,
+        plugin.supportsPerBot === undefined && Array.isArray(bots) && bots.length > 0 && plugin.enabled
+          ? h(Section, { title: t('Bot access') },
+            bots.map(bot => h('div', { key: bot.id, className: 'bt-set-row bt-plg-bot-row' },
+              h('span', { className: 'bt-plg-bot-who' }, h(BotAvatar, { bot, size: 24, badge: false, live: false }), h('span', null, bot.name)),
+              h(Switch, {
+                on: !(plugin.offFor ?? []).includes(bot.id),
+                label: `${bot.name} — ${plugin.displayName || plugin.name}`,
+                disabled,
+                onChange: next => {
+                  if (!actions.agentPluginsBotToggle) return
+                  void exec(plugin.name, actions.agentPluginsBotToggle(plugin.name, bot.id, next)).then(load).catch(() => {})
+                },
+              }))))
+          : plugin.enabled && Row
+            ? h(Row, { label: t('Components') },
+              h('span', { className: 'bt-chip' }, t('{count} skills', { count: plugin.skills?.length ?? 0 })),
+              h('span', { className: 'bt-chip' }, t('{count} MCP', { count: plugin.mcp?.length ?? 0 })))
+            : null)
+    }))
 }

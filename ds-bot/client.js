@@ -40949,6 +40949,10 @@ function teamActions({ call: call2, after, partFor, roster, ui, live: live2, car
     pluginsSourceSave: (body) => after(call2("plugins-source-save", body)),
     pluginsSourceRemove: (id) => after(call2("plugins-source-remove", { id })),
     pluginsRetry: () => after(call2("plugins-retry", {})),
+    agentPluginsList: () => call2("agent-plugins-list", {}),
+    agentPluginsEnable: (name) => after(call2("agent-plugins-enable", { name })),
+    agentPluginsDisable: (name) => after(call2("agent-plugins-disable", { name })),
+    agentPluginsBotToggle: (name, botId, enabled) => after(call2("agent-plugins-bot-toggle", { name, botId, enabled })),
     schedules: () => call2("schedules"),
     scheduleEnable: () => call2("schedule-enable"),
     scheduleCreate: (task) => call2("schedule-create", task),
@@ -97740,9 +97744,112 @@ function PluginsPage({ roster, actions, Section: Section2, Row: Row4, initialFil
           }, (0, import_react93.createElement)(PlusIcon), t("Add plugin"))
         )
       ) : null,
-      !showBrowserSection && generalInstalled.length === 0 && visibleDiscover.length === 0 ? (0, import_react93.createElement)("p", { key: "empty", className: "bt-plg-empty" }, t("No matching plugins")) : null
+      !showBrowserSection && generalInstalled.length === 0 && visibleDiscover.length === 0 ? (0, import_react93.createElement)("p", { key: "empty", className: "bt-plg-empty" }, t("No matching plugins")) : null,
+      !searching && category === "all" && actions.agentPluginsList ? (0, import_react93.createElement)(AgentPluginsSection, {
+        key: "agent-plugins",
+        actions,
+        readOnly,
+        busyId,
+        exec,
+        bots,
+        Section: Section2,
+        Row: Row4
+      }) : null
     ],
     engineDiagnostics
+  );
+}
+function AgentPluginsSection({ actions, readOnly, busyId, exec, bots, Section: Section2, Row: Row4 }) {
+  const [pack, setPack] = (0, import_react93.useState)(null);
+  const [error, setError] = (0, import_react93.useState)("");
+  const load = (0, import_react93.useCallback)(() => {
+    if (!actions.agentPluginsList) return Promise.resolve();
+    return Promise.resolve(actions.agentPluginsList()).then((next) => {
+      setPack(next);
+      setError("");
+    }).catch((failure) => setError(hostText(failure?.message ?? String(failure))));
+  }, [actions]);
+  (0, import_react93.useEffect)(() => {
+    void load();
+  }, [load]);
+  if (!pack && !error) return null;
+  const plugins = pack?.plugins ?? [];
+  if (plugins.length === 0 && !error) return null;
+  return (0, import_react93.createElement)(
+    "section",
+    { className: "bt-plg-section" },
+    (0, import_react93.createElement)(
+      "div",
+      { className: "bt-plg-sec-head" },
+      (0, import_react93.createElement)("h3", null, t("Agent Plugins")),
+      pack?.dir ? (0, import_react93.createElement)("span", { className: "bt-plg-sec-meta" }, pack.dir) : null
+    ),
+    error ? (0, import_react93.createElement)("div", { className: "bt-error", role: "alert" }, error) : null,
+    (0, import_react93.createElement)(
+      "p",
+      { className: "bt-plg-note" },
+      t("Drop Agent Plugins 1.0 or 1.1 packages into this folder. Packages that run hooks or local MCP servers stay off until you enable them. PreToolUse allow never skips DS Bot approval, privacy, or sandbox checks. Portable hooks apply to model Bots in Phase 1; local CLI and ACP Bots are not included.")
+    ),
+    plugins.map((plugin) => {
+      const disabled = readOnly || busyId !== null;
+      const toggle = (on2) => {
+        const run2 = on2 ? actions.agentPluginsEnable : actions.agentPluginsDisable;
+        if (!run2) return;
+        void exec(plugin.name, run2(plugin.name)).then(load).catch(() => {
+        });
+      };
+      return (0, import_react93.createElement)(
+        "div",
+        { key: plugin.name, className: "bt-set-card" },
+        (0, import_react93.createElement)(
+          "div",
+          { className: "bt-set-row" },
+          (0, import_react93.createElement)(
+            "div",
+            { className: "bt-plg-detail-title" },
+            (0, import_react93.createElement)("span", { className: "bt-plg-detail-name" }, plugin.displayName || plugin.name),
+            (0, import_react93.createElement)(
+              "span",
+              { className: "bt-plg-detail-meta" },
+              [plugin.version, plugin.schemaVersion, plugin.rejected ? t("Invalid package") : plugin.needsConsent && !plugin.enabled ? t("Needs approval") : plugin.enabled ? t("Enabled") : t("Off")].filter(Boolean).join(" · ")
+            )
+          ),
+          plugin.rejected ? null : (0, import_react93.createElement)(Switch, {
+            on: plugin.enabled === true,
+            label: plugin.displayName || plugin.name,
+            disabled,
+            onChange: toggle
+          })
+        ),
+        plugin.description ? (0, import_react93.createElement)("p", { className: "bt-plg-about" }, plugin.description) : null,
+        plugin.error ? (0, import_react93.createElement)("div", { className: "bt-plg-detail-err", role: "alert" }, hostText(plugin.error)) : null,
+        plugin.needsConsent && !plugin.enabled && !plugin.rejected ? (0, import_react93.createElement)("p", { className: "bt-plg-note" }, t("This package runs code (hooks or a local MCP server). Enable it only if you trust the files on disk; enablement is bound to a content hash.")) : null,
+        plugin.supportsPerBot === void 0 && Array.isArray(bots) && bots.length > 0 && plugin.enabled ? (0, import_react93.createElement)(
+          Section2,
+          { title: t("Bot access") },
+          bots.map((bot) => (0, import_react93.createElement)(
+            "div",
+            { key: bot.id, className: "bt-set-row bt-plg-bot-row" },
+            (0, import_react93.createElement)("span", { className: "bt-plg-bot-who" }, (0, import_react93.createElement)(BotAvatar, { bot, size: 24, badge: false, live: false }), (0, import_react93.createElement)("span", null, bot.name)),
+            (0, import_react93.createElement)(Switch, {
+              on: !(plugin.offFor ?? []).includes(bot.id),
+              label: `${bot.name} — ${plugin.displayName || plugin.name}`,
+              disabled,
+              onChange: (next) => {
+                if (!actions.agentPluginsBotToggle) return;
+                void exec(plugin.name, actions.agentPluginsBotToggle(plugin.name, bot.id, next)).then(load).catch(() => {
+                });
+              }
+            })
+          ))
+        ) : plugin.enabled && Row4 ? (0, import_react93.createElement)(
+          Row4,
+          { label: t("Components") },
+          (0, import_react93.createElement)("span", { className: "bt-chip" }, t("{count} skills", { count: plugin.skills?.length ?? 0 })),
+          (0, import_react93.createElement)("span", { className: "bt-chip" }, t("{count} MCP", { count: plugin.mcp?.length ?? 0 }))
+        ) : null
+      );
+    })
   );
 }
 

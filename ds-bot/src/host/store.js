@@ -625,6 +625,12 @@ export function install(rt) {
       if (!Array.isArray(state.plugins.sources)) state.plugins.sources = []
       if (state.plugins.knownPrefixes === null || typeof state.plugins.knownPrefixes !== 'object' || Array.isArray(state.plugins.knownPrefixes)) state.plugins.knownPrefixes = {}
     }
+    if (state.agentPlugins === null || typeof state.agentPlugins !== 'object' || Array.isArray(state.agentPlugins)) {
+      state.agentPlugins = { consent: {}, offFor: {} }
+    } else {
+      if (state.agentPlugins.consent === null || typeof state.agentPlugins.consent !== 'object' || Array.isArray(state.agentPlugins.consent)) state.agentPlugins.consent = {}
+      if (state.agentPlugins.offFor === null || typeof state.agentPlugins.offFor !== 'object' || Array.isArray(state.agentPlugins.offFor)) state.agentPlugins.offFor = {}
+    }
     // Migrate legacy `state.browser.active` if present and no slot value is saved yet.
     if (!state.plugins.slots.browser && typeof state.browser?.active === 'string' && state.browser.active.trim()) {
       const legacyActive = state.browser.active.trim()

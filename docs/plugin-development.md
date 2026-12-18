@@ -4,6 +4,7 @@ Machine-oriented engineering reference for extending **DS Bot** across all suppo
 
 - **Bundled runtime skill:** [`ds-bot/src/host/skills/ds-bot-plugin-dev/SKILL.md`](../ds-bot/src/host/skills/ds-bot-plugin-dev/SKILL.md) with progressive-disclosure references:
   - [`capabilities-and-mcp.md`](../ds-bot/src/host/skills/ds-bot-plugin-dev/references/capabilities-and-mcp.md)
+  - [`agent-plugins.md`](../ds-bot/src/host/skills/ds-bot-plugin-dev/references/agent-plugins.md)
   - [`dsh-plugins-and-connectors.md`](../ds-bot/src/host/skills/ds-bot-plugin-dev/references/dsh-plugins-and-connectors.md)
   - [`local-agents-and-core.md`](../ds-bot/src/host/skills/ds-bot-plugin-dev/references/local-agents-and-core.md)
 - **Operations & recovery counterpart:** [Self-Maintenance & Operations Reference](self-maintenance.md) (`ds-bot-maintenance`).
@@ -19,6 +20,7 @@ Choose the narrowest layer whose scope, lifecycle, and approval model satisfy th
 | Layer | Mechanism | Scope | Live vs Restart | Approval / Security Gate | Persistence | When to Pick |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **1. Live Team Capabilities** | `save_capability`, `attach_capability` (`capabilities.js`) | Per-Bot attachment (`bot.capabilities`); shared definitions | Live hot-reconcile before turn | `stdio` starts `approved: false` (allow in `Settings > Capabilities`); `streamable-http`, `skill`, `pack` start `approved: true` | `state.capabilities` in `state.json`; local code under `<workspace>/plugins/<name>` | New domain skill, local CLI/API MCP wrapper, or pack authored at runtime |
+| **1b. Agent Plugins packages** | `plugin.json` + `skills/` + `mcp.json` + `hooks.json` (`src/host/agent-plugins/`) | Team-wide; per-Bot `offFor` mask | Live discovery from `$DSH_HOME/bot/agent-plugins/` (or `config.agentPluginsDir`) | Packages that contain `hooks.json` or stdio MCP servers stay off until **Settings → Plugins → Agent Plugins** enablement, bound to a content-hash fingerprint. `PreToolUse` `allow` never bypasses DS Bot approval, privacy, or sandbox. | `state.agentPlugins` in `state.json`; packages under `bot/agent-plugins/`; `PLUGIN_DATA` under `bot/agent-plugin-data/<name>` | Portable Agent Plugins 1.0.0 / 1.1.0 packages (bundled skills, MCP servers, portable hooks) |
 | **2. Team Connectors** | Built-in catalog & `connector-add` (`connectors/`) | Team-wide upstream; per-Bot `offFor` mask | Live hot-reconcile via loopback gateway | User signs in / saves secret (`request_connector` or Settings); optional `readOnly` gate | `state.connectors` in `state.json`; credentials in `secrets.json` | OAuth 2.0 / API-key SaaS MCPs (GitHub, Mail, Slack, Notion, custom HTTP/stdio) shared across Bots |
 | **3. Standalone DSH Plugins** | Cordis plugin in `profiles/<profile>` (`plugin.js`) | Host / DSH profile wide | Requires DSH restart / profile reload | Explicit profile package install (`dsh plugin --profile <p> add ...`) or bundle claim | `<DSH_HOME>/profiles/<profile>/` (`package.json`, `node_modules`) | Cross-cutting DSH services (`web`, `skills`, browser tools, UI views) usable alongside or outside `ds-bot` |
 | **4. Custom Local Agent CLIs** | `local-acp-<id>` (`local-agents/`) | Any Bot routed to that CLI | Immediate via `local-agent-add`; active next turn | User-configured executable; `cleanEnv` strips host env; `approve_agent_action` gates host actions | `state.localAgents.custom` in `state.json` | Delegating a Bot's turns to an external ACP CLI binary while keeping `rt.teamTools` |
@@ -127,6 +129,20 @@ http.createServer(async (req, res) => {
 ```
 
 When writing skills (inline or bundled), follow **progressive disclosure**: keep `SKILL.md` concise (trigger conditions, non-negotiable invariants, concise tool/file routing) and offload schemas, templates, and troubleshooting guides to `references/*.md` loaded only when needed.
+
+### 2.6 Agent Plugins 1.0 / 1.1 packages (`src/host/agent-plugins/`)
+
+DS Bot loads [Agent Plugins](https://agent-plugins.org/specification) packages from `$DSH_HOME/bot/agent-plugins/<name>/` (override with `config.agentPluginsDir`). Each package is a directory with a required `plugin.json` and optional `skills/<skill>/SKILL.md`, `mcp.json`, and (1.1) `hooks.json`. Component paths cannot be relocated by the manifest.
+
+- **Schema validation** uses bundled copies of the 1.0.0 and 1.1.0 schemas under `src/host/agent-plugins/schemas/`. Schemas are never fetched at runtime. Unknown top-level `plugin.json` fields are reported and ignored; other schema violations reject that package. A broken `mcp.json` or `hooks.json` disables only that component. One broken package does not block the others.
+- **Root containment:** every package path must stay inside `PLUGIN_ROOT` after symlink resolution. Plugin-relative paths start with `./`. `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` expand once in the listed MCP/hook fields; subprocesses receive `PLUGIN_ROOT` and `PLUGIN_DATA` in their environment (`PLUGIN_DATA` is `bot/agent-plugin-data/<name>/`).
+- **Skills** register through `skills.registerProvider` (`ds-bot-agent-plugins`) so model Bots can use them like other runtime skills.
+- **MCP:** `stdio`, `streamable-http`, and `sse` map into the DSH MCP client. Skills-only packages and HTTP MCP servers load without extra approval. stdio MCP servers execute local code: the whole package stays disabled until the user enables it. Enabling the package is the stdio consent (the same content-hash fingerprint used by Bot plugins). Isolated MCP startup failures do not unload skills or hooks from that package.
+- **Portable hooks (1.1):** `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, and `Stop` run as a fresh subprocess in `PLUGIN_ROOT` with one JSON object on stdin. Empty stdout is no opinion; one JSON object on exit 0 is a decision. A nonzero exit is a failure, not a decision. `deny` wins over `allow` for `PreToolUse`. `tool_profile` is projected for `mcp`, `shell`, `file.read`, `file.modify`, `web.fetch`, and `web.search` from the tool's defined operation. Hook timeout is 10 seconds; stdout is capped at 64 KiB. `Stop` continuations are capped at 5 consecutive follow-ups per user turn.
+- **`PreToolUse` `allow`:** the hook itself does not block. DS Bot still runs approval, privacy, and sandbox checks.
+- **Phase 1 scope:** portable hooks run on model Bots only. Local CLI / ACP Bots keep their tool loop inside the CLI, so host hooks cannot see those calls.
+
+Channel endpoints: `agent-plugins-list` (read-only), `agent-plugins-enable`, `agent-plugins-disable`, `agent-plugins-bot-toggle`.
 
 ---
 
