@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { setTimeout as delay } from 'node:timers/promises'
+import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises'
 import { Context } from '@deepseek-ai/cordis'
 import { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import PermissionPresetService from '@deepseek-ai/dsh-permission-presets'
@@ -2189,15 +2189,16 @@ test('Code Mode foreground timer pauses while waiting on a directLocal approval 
   // Register two tools callable from Code Mode:
   // 1) `slow_no_approval`: holds until released after the foreground timeout trips.
   // 2) `plugin_manager`: triggers a real `directLocal` approval under Full access.
-  let releaseSlow = null
-  const slowWait = new Promise(resolve => { releaseSlow = resolve })
+  const slowStarted = Promise.withResolvers()
+  const slowRelease = Promise.withResolvers()
   const disposeSlow = ctx.tools.register(defineTool({
     name: 'slow_no_approval',
     description: 'Waits without approval to verify foreground timer works',
     parameters: {},
     output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: String(v) }] },
     async execute() {
-      await Promise.race([slowWait, delay(cmTiming.slowToolMs * 4)])
+      slowStarted.resolve()
+      await slowRelease.promise
       return 'slow-finished'
     },
   }))
@@ -2228,7 +2229,8 @@ test('Code Mode foreground timer pauses while waiting on a directLocal approval 
     },
     dispose() {},
   }
-  const manager = new ScriptRunManager({ foregroundWaitMs: cmTiming.foregroundWaitMs })
+  const foregroundWaitMs = 80
+  const manager = new ScriptRunManager({ foregroundWaitMs })
   let agentScope
   let executor
   const cmFiber = ctx.plugin({
@@ -2247,7 +2249,7 @@ test('Code Mode foreground timer pauses while waiting on a directLocal approval 
   await cmFiber
 
   t.after(async () => {
-    releaseSlow?.()
+    slowRelease.resolve()
     executor?.dispose()
     manager.disposeAll()
     disposeGate()
@@ -2267,29 +2269,35 @@ test('Code Mode foreground timer pauses while waiting on a directLocal approval 
   })
   const textOf = res => res.results[0].result.content.filter(b => b.type === 'text').map(b => b.text).join('\n')
 
+  // Advance foreground time only after dispatch reaches the tool or opens the approval.
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+
   // 1. Control: without any approval pause, a slow call exceeds foregroundWaitMs and backgrounds.
-  const controlText = textOf(await runCode('return await tools.slow_no_approval({})', 'cm-control-1'))
+  const controlResult = runCode('return await tools.slow_no_approval({})', 'cm-control-1')
+  await Promise.race([slowStarted.promise, controlResult])
+  t.mock.timers.tick(foregroundWaitMs + 1)
+  const controlText = textOf(await controlResult)
   assert.match(controlText, /\[Script running \(cm-control-1\)/, 'control run without approval must hit foreground timeout')
   const controlRun = manager.runs.get(manager.runKey(agent.id, 'cm-control-1'))
-  releaseSlow?.()
+  slowRelease.resolve()
   await controlRun?.donePromise
 
   // 2. A directLocal approval held open well past foregroundWaitMs MUST pause
   //    Code Mode's foreground timer and complete INLINE once answered, without entering DSH waterfall.
   dshWaterfallHits = 0
-  let openedCard = null
+  const approvalOpened = Promise.withResolvers()
   const offApproval = rt.onApproval((kind, entry) => {
-    if (kind !== 'open' || openedCard !== null) return
-    openedCard = entry
-    setTimeout(() => {
-      rt.answerApproval(entry.id, 'allow')
-    }, cmTiming.approvalHoldMs)
+    if (kind === 'open') approvalOpened.resolve(entry)
   })
-  const directRes = await runCode('return await tools.direct_local_gate({ action: "install" })', 'cm-direct-1')
-  offApproval()
-
-  const directText = textOf(directRes)
+  t.after(offApproval)
+  const directResult = runCode('return await tools.direct_local_gate({ action: "install" })', 'cm-direct-1')
+  const openedCard = await Promise.race([approvalOpened.promise, directResult.then(() => null)])
   assert.ok(openedCard, 'directLocal approval card must open')
+  t.mock.timers.tick(foregroundWaitMs * 2)
+  await nextTurn()
+  rt.answerApproval(openedCard.id, 'allow')
+
+  const directText = textOf(await directResult)
   assert.equal(dshWaterfallHits, 0, 'directLocal approval must not re-enter DSH approval/request waterfall')
   assert.doesNotMatch(directText, /\[Script running/, 'directLocal wait must pause foreground timer instead of backgrounding')
   assert.match(directText, /plugin-outcome:allowed-once/, 'script must complete inline after directLocal approval')
