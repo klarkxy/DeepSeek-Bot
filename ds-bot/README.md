@@ -79,7 +79,10 @@ All options are optional and live under the `bot` entry in the profile's `cordis
     updateCheck: true                 # check npm/GitHub for newer ds-bot on window open
     # updateRegistry: https://...     # restrict npm update checks to one registry
     github: false                     # hide the built-in GitHub connector
+    recycleBin: false                 # true moves a Bot's deletes into <home>/trash; default deletes directly
 ```
+
+**Recycle bin**: leave `recycleBin` unset, or set it to `false`, and a Bot deletes files the way it does today. Set `recycleBin: true` and restart. A Bot's `rm`, `rmdir`, `unlink`, `del`, `Remove-Item`, and an `apply_patch` line `*** Delete File:` then move the file into `<home>/trash` instead of unlinking it. Only explicit paths inside the Bot's working folder or one of its extra folders can be moved. Deletes outside the working folder but inside an extra folder require user approval. A wildcard, `find -delete`, `git clean`, `git rm`, a delete mixed with other commands, or a path outside those folders is refused and nothing is deleted. Use `bash`, `pwsh`, or `vault_shell` for supported shell deletes. `terminal_open` and `terminal_send` refuse detected deletes. In `apply_patch`, put `Delete File` sections in a patch of their own. They apply only to files. The folder `<home>/trash/<time>-<id>/` holds `entry.json` (the original path) and `payload/` (the file or directory). Removing that folder yourself deletes it for good. This does not change overwriting a file with `write` or `edit`, and it does not see a delete that a local-agent CLI or a program run by the Bot performs on its own.
 
 **Plugin updates**: on window open, DS Bot checks npm (or GitHub Releases for `github:…#vX.Y.Z` installs) and offers in-place updates via the DSH plugin manager (never offered for `link:` checkouts). If `package.json` sets `dsBot.verifiedDsh` (and optional `dsBot.minBot`), the same update card can also offer the verified DSH version.
 
@@ -168,6 +171,7 @@ Team data lives in `config.home` (default `$DSH_HOME/bot`, i.e. `~/.dsh/bot/` on
 | `api-*.json`, `api-audit.jsonl` | Local API config, salted Bearer token hashes, usage, audit log, and runtime endpoint |
 | `browser-profiles/`, `browser-downloads/` | Per-Bot browser profiles and downloads |
 | `workspace`, `logs/diagnostics.jsonl` | Default team workspace and redacted rolling error log (`1 MB` rotation) |
+| `trash/` | Recycle bin when `recycleBin: true` (see [Configuration](#configuration)); each moved file keeps its original path in `entry.json`; safe to delete when you want it gone |
 
 Chats themselves live in `$DSH_HOME/sessions/` (with DSH profiles in `$DSH_HOME/profiles/` and workspaces in `$DSH_HOME/storages/`). Quit DSH completely and back up all of `$DSH_HOME` (`bot/`, `sessions/`, `storages/`).
 

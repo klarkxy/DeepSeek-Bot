@@ -49,6 +49,8 @@ See [`docker/README.md`](docker/README.md).
 
 The easiest way to set up other bots and group chats is to just talk to your Main Bot.
 
+**Recycle bin (off by default)**: Set `recycleBin: true` in the `bot` plugin config and restart. Supported explicit shell deletes and delete-only patches move files to `trash/` in the data directory. See [configuration](ds-bot/README.md#configuration).
+
 **Settings** opens the full settings view starting on **Overview** (items needing attention, your team, and last 7 days' usage), with an input bar at the top where you can search or say what you want to change in your own words, see every change listed, and apply or undo them together. Prefer a minimal bar? Turn off **Always open full settings** under **Settings → General**, or press `⌘K` / `Ctrl+K` from any page to jump straight to a setting, bot, group chat, or model. **General** switches between **General** and **Shortcuts** tabs, while other multi-section domains scroll as one page with top anchors:
 
 - **Account**: DS Bot Cloud Account and DSH account
