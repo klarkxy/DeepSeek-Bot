@@ -389,6 +389,8 @@ test('anti-secret hard gate blocks looksSecret(), vault plaintext, and secret re
     'facts.ssh.private_key',
     'facts.vault.secret_key',
     'facts.wifi_password',
+    'facts.wifi_password_backup',
+    'facts.otp_code',
     'facts.gh_token',
     'facts.ssh_key',
     'facts.server.passphrase',

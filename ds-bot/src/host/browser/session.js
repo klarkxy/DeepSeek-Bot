@@ -1088,10 +1088,16 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
   const crashedPages = new WeakSet()
   const secretMaskedPages = new WeakSet()
   const setupPages = new WeakSet()
+  const setupPaths = new Set()
+  function documentPath(target) {
+    const url = URL.parse(target.url())
+    return url ? url.origin + url.pathname : ''
+  }
   function protectSetupPage(target) {
-    // Setup QR codes and recovery lists may be rendered on canvas. CSS input
-    // masks cannot safely cover their pixels or a cached pre-capture image.
+    // Canvas and QR pixels cannot be safely masked. Remember the successful
+    // setup route across reloads, and the document across same-page URL changes.
     lastImage = ''
+    setupPaths.add(documentPath(target))
     if (setupPages.has(target)) return
     setupPages.add(target)
     target.once?.('domcontentloaded', () => setupPages.delete(target))
@@ -1100,6 +1106,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
   // numbers would redact unrelated order numbers in other Bots' chats.
   const recentOtps = new Set()
   const groupIdentifiers = new Set()
+  const shortIdentifier = id => new RegExp(`(?<![\\p{L}\\p{N}_])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'gu')
   const downloadNotices = new WeakMap()
   const snapshotRefs = new WeakMap()
   const snapshotRefUrls = new WeakMap()
@@ -1373,7 +1380,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
     if (typeof text !== 'string' || text === '') return text
     for (const code of recentOtps) text = scrubSecretText(text, code)
     for (const id of groupIdentifiers) {
-      text = id.length < 4 ? text.replaceAll(id, '[redacted]') : scrubSecretText(text, id)
+      text = id.length < 4 ? text.replace(shortIdentifier(id), '[redacted]') : scrubSecretText(text, id)
     }
     if (typeof redactScriptText !== 'function') return text
     if (!always && inScriptDepth <= 0) return text
@@ -2638,11 +2645,18 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
   }
 
   async function maskedScreenshot(target, quality) {
-    if (setupPages.has(target)) throw new Error('Screenshots are unavailable on a credential setup page. Navigate away first.')
-    return withMaskedScreenshotCss(target, () => {
+    if (setupPages.has(target) || (setupPaths.size && setupPaths.has(documentPath(target)))) throw new Error('Screenshots are unavailable on a credential setup page. Navigate away first.')
+    return withMaskedScreenshotCss(target, async () => {
       const mask = []
       for (const frame of framesOf(target)) {
         if (frame.isDetached?.()) continue
+        if (groupIdentifiers.size && frame.evaluate) {
+          // Compare in the worker so identifiers are never sent into other frames.
+          const visible = await bounded(frame.evaluate(() => document.body?.innerText ?? ''))
+          if (typeof visible !== 'string' || [...groupIdentifiers].some(id => id.length < 4 ? shortIdentifier(id).test(visible) : visible.includes(id))) {
+            throw new Error('Screenshot blocked because a vault identifier may be visible.')
+          }
+        }
         if (secretMaskedPages.has(target) && frame.locator) mask.push(frame.locator('[data-dsbot-blind-secret="1"]'))
         // Never pass a literal OTP to a page or to Playwright diagnostics.
         if (recentOtps.size && frame.getByText) mask.push(frame.getByText(/\d{6,8}/))
@@ -3080,9 +3094,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
       let secretValue = resolved.value
       let fillSucceeded = false
       let finalizeWarning = ''
-      const isSensitiveSecret = field !== 'username' || resolved.maskIdentifier === true
       const scrub = value => {
-        if (!isSensitiveSecret) return value
         if (typeof value === 'string') return scrubSecretText(value, secretValue)
         if (value && typeof value.text === 'string') return { ...value, text: scrubSecretText(value.text, secretValue) }
         return value
@@ -3104,12 +3116,11 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
           if (el?.getAttribute?.('data-dsbot-cred-nonce') !== nonce) throw new Error('Credential target changed before masking.')
           el.removeAttribute('data-dsbot-cred-nonce')
           if (markSecret) el.setAttribute('data-dsbot-blind-secret', '1')
-        }, { nonce: fillNonce, markSecret: isSensitiveSecret }))
-        if (isSensitiveSecret) secretMaskedPages.add(target)
-        if (resolved.maskIdentifier && secretValue) {
+        }, { nonce: fillNonce, markSecret: true }))
+        secretMaskedPages.add(target)
+        if (field === 'username' && secretValue) {
           groupIdentifiers.add(secretValue)
           if (groupIdentifiers.size > 32) groupIdentifiers.delete(groupIdentifiers.values().next().value)
-          protectSetupPage(target)
         }
         if (field === 'totp') {
           recentOtps.add(secretValue)
@@ -3172,10 +3183,10 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
           return finishAction(async () => {}, target, false, { allowDiff: inScriptDepth === 0 })
         })
         const scrubbed = scrub(result)
-        if (isSensitiveSecret && scrubbed !== result) lastSnapshots.delete(target)
+        if (scrubbed !== result) lastSnapshots.delete(target)
         return appendWarning(scrubbed)
       } catch (error) {
-        const scrubbedErr = isSensitiveSecret ? scrubSecretError(error, secretValue) : error
+        const scrubbedErr = scrubSecretError(error, secretValue)
         if (finalizeWarning && scrubbedErr instanceof Error && !scrubbedErr.message.includes(finalizeWarning)) {
           scrubbedErr.message = `${scrubbedErr.message}\n\n${finalizeWarning}`
         }
@@ -3194,7 +3205,6 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
       if (signal?.aborted) return { ok: false, message: 'Browser capture was cancelled.' }
       const target = activePage()
       if (!target) return { ok: false, message: 'The browser has no open tabs.' }
-      protectSetupPage(target)
       try {
         await waitForPageReady(target, signal)
       } catch (error) {
@@ -3282,6 +3292,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
           } catch (error) {
             return { ok: false, message: String(error?.message ?? error) }
           }
+          protectSetupPage(target)
           return { ok: true, ...candidate, pageOrigin, frameOrigin }
         } finally {
           await bounded(locator.evaluate((el, nonce) => {
@@ -3359,6 +3370,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
             return { ok: false, message: 'The page or frame origin changed during TOTP capture. Inspect the page and retry.' }
           }
           if (signal?.aborted) return { ok: false, message: 'Browser capture was cancelled.' }
+          protectSetupPage(target)
           return { ok: true, ...candidate, pageOrigin, frameOrigin: pageOrigin }
         }
       }
@@ -3371,7 +3383,6 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
       if (signal?.aborted) return { ok: false, message: 'Browser capture was cancelled.' }
       const target = activePage()
       if (!target) return { ok: false, message: 'The browser has no open tabs.' }
-      protectSetupPage(target)
       try {
         await waitForPageReady(target, signal)
       } catch (error) {
@@ -3425,6 +3436,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
           } catch (error) {
             return { ok: false, message: String(error?.message ?? error) }
           }
+          protectSetupPage(target)
           return { ok: true, codes, pageOrigin, frameOrigin }
         } finally {
           await bounded(locator.evaluate((el, nonce) => {
@@ -3451,6 +3463,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
               return { ok: false, message: 'The page or frame origin changed during recovery code capture. Inspect the page and retry.' }
             }
             if (signal?.aborted) return { ok: false, message: 'Browser capture was cancelled.' }
+            protectSetupPage(target)
             return { ok: true, codes, pageOrigin, frameOrigin: pageOrigin }
           }
         }

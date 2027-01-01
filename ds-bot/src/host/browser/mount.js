@@ -436,12 +436,7 @@ export function mountBrowserPlugin(ctx, { toolDefs, defineTool, keyOf, profileRo
                   uploadRoots: uploadRoots ? () => uploadRoots(botId) : undefined,
                   // Always bind botId on the Host side so the worker process cannot spoof another Bot.
                   resolveCredential: resolveCredential
-                    ? async (req, cbSignal, callCtx) => {
-                        const result = await resolveCredential({ ...req, botId, ...(cbSignal ? { signal: cbSignal } : {}) })
-                        return result?.ok && req.field === 'username' && (callCtx ?? callContextScope.getStore())?.isGroup
-                          ? { ...result, maskIdentifier: true }
-                          : result
-                      }
+                    ? (req, cbSignal) => resolveCredential({ ...req, botId, ...(cbSignal ? { signal: cbSignal } : {}) })
                     : undefined,
                   finalizeCredential: finalizeCredential
                     ? req => finalizeCredential(botId, req?.reservationId, { committed: req?.committed === true })

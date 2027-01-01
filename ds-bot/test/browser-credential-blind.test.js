@@ -438,12 +438,12 @@ test('OTP and group username echoes stay masked in subsequent snapshots', async 
     const { page, context } = mockCredentialPage({ yaml: `- textbox "Login" [ref=e1]: ${value}` })
     const session = createSession({
       context, page, botId: 'b1', downloadGraceMs: 10,
-      resolveCredential: async () => ({ ok: true, value, field, maskIdentifier: field === 'username' }),
+      resolveCredential: async () => ({ ok: true, value, field }),
     })
     try {
       await session.fillCredential('e1', { accountId: 'acct_1', field })
       assert.equal((await session.snapshotText()).includes(value), false)
-      if (field === 'username') await assert.rejects(session.shot(), /credential setup page/)
+      if (field === 'username') await assert.rejects(session.shot(), /vault identifier/)
     } finally {
       await session.close()
     }
@@ -1497,7 +1497,9 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   const shot = await session.shot()
   assert.ok(shot.image && shot.image.length > 100)
   const afterSignIn = await session.click(signInRef)
-  assert.match(afterSignIn, /submitted:e2e-user:len=17:styles=0/, 'real password value must be preserved for form submit and temp screenshot style must be removed')
+  assert.match(afterSignIn, /submitted:\[redacted\]:len=17:styles=0/, 'submit must preserve the DOM values and hide the echoed identifier')
+  assert.equal((await session.snapshotText()).includes('e2e-user'), false)
+  await assert.rejects(session.shot(), /vault identifier/)
   assert.doesNotMatch(afterSignIn, /E2E-Blind-Pw!8842/)
 
   const otpPage = await session.open(`${mainOrigin}/otp-csp`)
@@ -1522,6 +1524,8 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   assert.deepEqual(recoveryAuto, { ok: true, codes: ['ab12c-de34f', '99887-66554', 'cafe1-babe2'], pageOrigin: mainOrigin, frameOrigin: mainOrigin })
   assert.equal(totpSvg.pageOrigin, mainOrigin)
   assert.equal(totpSvg.frameOrigin, mainOrigin)
+  await session.open(`${mainOrigin}/2fa-svg?reload=1`)
+  await assert.rejects(session.shot(), /credential setup page/)
 
   // 7. Blind 2FA capture on PNG <img> QR (auto-scan).
   await session.open(`${mainOrigin}/2fa-img`)

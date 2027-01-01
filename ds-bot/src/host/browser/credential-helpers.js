@@ -758,8 +758,8 @@ export async function scanPageForTotp() {
   }
   for (const el of document.querySelectorAll('code, pre, kbd, samp, input[readonly], input[type="text"]')) {
     const val = el.value || el.innerText || el.textContent || ''
-    const near = (el.parentElement?.innerText || '').slice(0, 200)
-    pushText(val, hintRe.test(near))
+    const near = [el.getAttribute('aria-label'), el.previousElementSibling?.innerText?.slice(0, 120), el.parentElement?.innerText?.slice(0, 200)].join(' ')
+    pushText(val, hintRe.test(near) || /setup[ _-]?key|secret[ _-]?key|设置密钥/i.test(near))
   }
 
   return { uris, qrCandidates, secretTexts }

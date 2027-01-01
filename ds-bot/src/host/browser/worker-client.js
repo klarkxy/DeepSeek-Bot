@@ -461,7 +461,7 @@ export async function openIsolatedBotBrowser({
             } else {
               cbAbort = new AbortController()
               pendingCbAborts.set(cbId, { callId, controller: cbAbort })
-              value = await resolveCredential(args[0], cbAbort.signal, activeCallContexts.get(callId))
+              value = await resolveCredential(args[0], cbAbort.signal)
               const stillLive = pending.get(callId)
               if (cbAbort.signal.aborted || !stillLive || stillLive.abortError) {
                 const abortedResId = value?.ok === true && typeof value.reservationId === 'string' && value.reservationId !== ''

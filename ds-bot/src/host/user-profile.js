@@ -141,6 +141,7 @@ const SECRET_KEY_SEGMENTS = new Set([
   'secret_key', 'client_secret', 'passphrase', 'password', 'passwd',
   'pwd', 'pin', 'cvv', 'cvc', 'ssn', 'token', 'ssh_key',
 ])
+const SECRET_KEY_WORDS = new RegExp(`(?:^|_)(?:${[...SECRET_KEY_SEGMENTS].join('|')})(?:_|$)`)
 const OTPAUTH_URI_RE = /otpauth:\/\/(?:totp|hotp)\//i
 const TOTP_RECOVERY_GIVEN_RE = /(?:\b(?:totp|hotp|2fa|mfa|otp)(?:\s+(?:secret|seed|key|uri))?\b|\b(?:recovery|backup)\s+codes?\b|恢复码|备用码|两步验证(?:密钥|种子))[^\n.。;；,，]{0,30}?(?:is|are|=|:|：|为|是)\s*\S/i
 
@@ -634,8 +635,10 @@ export function install(rt) {
     if (typeof key === 'string' && key !== '') {
       const segments = key.toLowerCase().split('.')
       if (segments.some(seg => {
-        const words = seg.replace(/-/g, '_').split('_')
-        return words.some((_, index) => SECRET_KEY_SEGMENTS.has(words.slice(index).join('_')))
+        const normalized = seg.replace(/-/g, '_')
+        // Security preferences can name the manager or policy itself.
+        if (segments[0] === 'prefs' && /^(?:password_manager|2fa_policy)$/.test(normalized)) return false
+        return SECRET_KEY_WORDS.test(normalized)
       })) {
         throw invalid('Refused: User Profile never stores passwords, API keys, tokens, TOTP secrets, recovery codes, or credentials. Use Account Vault / Secrets instead.', 'user-profile/secret-refused')
       }
