@@ -267,6 +267,7 @@ test('apply registers listeners and effects in a fixed order', (t) => {
     'on workspace/session-archived',
     'effect ds-bot: computer use',
     'effect ds-bot: inbox',
+    'effect ds-bot: account vault',
     'on llm/adapters-updated',
     'on settings/document-updated',
     'on loader/volatile-update',

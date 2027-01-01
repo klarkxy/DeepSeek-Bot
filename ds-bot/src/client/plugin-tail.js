@@ -5,7 +5,7 @@
 // so `conversation.input.dock` shrinks to 2 entries (`bot-tail`, `queue`)
 // and `conversation.composer` never mounts business UI above the composer.
 import { createElement as h } from 'react'
-import { ToolApprovalCard } from './approval-card.js'
+import { AccountSignupTail, ToolApprovalCard } from './approval-card.js'
 import {
   interactionApprovalOf,
   interactionQuestionOf,
@@ -113,6 +113,12 @@ export const PLUGIN_REQUEST_KINDS = defineRequestKinds([
     order: TAIL_ORDER.REQUEST_SECRET,
     scope: 'dm',
     render: ctx => h(SecretTail, { ctx }),
+  },
+  {
+    kind: 'vault-signup',
+    order: TAIL_ORDER.VAULT_SIGNUP,
+    scope: 'dm',
+    render: ctx => h(AccountSignupTail, { ctx }),
   },
   {
     kind: 'request_connector',

@@ -404,6 +404,8 @@ export function install(rt) {
 
   /** @type {Map<string, {name:string, value?:string, kind?:'external', providerId?:string, reference?:string, purpose:string, scope:'all'|string[], requestedBy:string|null, groupPrivate?:boolean, approvedRequesters?:string[], createdAt:number, updatedAt:number, lastUsedAt?:number}>} */
   const secrets = createTrackedMap(() => rt.bumpLive?.('secrets'))
+  let accounts = []
+  let accountSignupRules = []
   let groupTombstones = []
   const providerRegistry = createDefaultProviderRegistry({
     ...rt.config?.secretProviders,
@@ -418,6 +420,8 @@ export function install(rt) {
   // deduplicated by value, never written to disk, and cleared when the host disposes.
   /** @type {Map<string, string>} */
   const retiredExternalRedactions = new Map()
+  /** @type {Map<string, string>} */
+  const retiredAccountRedactions = new Map()
   /** @type {Map<string, { name: string, value: string, expiresAt: number }>} */
   const ephemeralRedactions = new Map()
   let hasRedactions = false
@@ -475,21 +479,112 @@ export function install(rt) {
   let writingPreviousPlaintext
   let redactionEntries = []
   let redactAnonymous = text => text
+  let livePlaintextMask = null
+  let liveCompactSecrets = []
   const activeShellRedactions = new Set()
+  const collectAccountRedactions = (accountList) => {
+    const out = []
+    for (const account of accountList) {
+      const creds = account?.credentials
+      if (!creds || typeof creds !== 'object') continue
+      if (typeof creds.password === 'string' && creds.password.length >= MIN_VALUE) {
+        out.push({ name: 'VAULT_PASSWORD', value: creds.password })
+      }
+      if (Array.isArray(creds.passwordHistory)) {
+        for (const hist of creds.passwordHistory) {
+          if (typeof hist?.password === 'string' && hist.password.length >= MIN_VALUE) {
+            out.push({ name: 'VAULT_PASSWORD', value: hist.password })
+          }
+        }
+      }
+      if (typeof creds.totp?.secret === 'string' && creds.totp.secret.length >= MIN_VALUE) {
+        const secret = creds.totp.secret
+        const addTotpVariant = (variant) => {
+          out.push({ name: 'VAULT_TOTP_SECRET', value: variant })
+          const lower = variant.toLowerCase()
+          if (lower !== variant) out.push({ name: 'VAULT_TOTP_SECRET', value: lower })
+        }
+        addTotpVariant(secret)
+        // Standard 2FA setup screens display Base32 seeds in 4-char space- or hyphen-grouped chunks.
+        if (secret.length >= WHOLE_VALUE) {
+          const groups = secret.match(/.{1,4}/g)
+          if (groups !== null && groups.length > 1) {
+            addTotpVariant(groups.join(' '))
+            addTotpVariant(groups.join('-'))
+          }
+        }
+      }
+      const pushRecoveryCodes = (codes) => {
+        if (!Array.isArray(codes)) return
+        for (const item of codes) {
+          const code = typeof item === 'string' ? item : item?.code
+          if (typeof code === 'string' && code.length >= MIN_VALUE) {
+            out.push({ name: 'VAULT_RECOVERY', value: code })
+            const compact = code.replace(/[\s-]+/g, '')
+            if (compact !== code && compact.length >= WHOLE_VALUE) {
+              out.push({ name: 'VAULT_RECOVERY', value: compact })
+            }
+          }
+        }
+      }
+      pushRecoveryCodes(creds.recoveryCodes)
+      pushRecoveryCodes(creds.usedRecoveryCodes)
+    }
+    return out
+  }
+  const collectCompactAccountSecrets = (accountList) => {
+    const out = new Set()
+    for (const account of accountList) {
+      const creds = account?.credentials
+      if (!creds || typeof creds !== 'object') continue
+      if (typeof creds.totp?.secret === 'string') {
+        const compact = creds.totp.secret.replace(/[\s-]+/g, '').toUpperCase().replace(/=+$/, '')
+        if (compact.length >= WHOLE_VALUE) out.add(compact)
+      }
+      const pushCompactRecovery = (codes) => {
+        if (!Array.isArray(codes)) return
+        for (const item of codes) {
+          const code = typeof item === 'string' ? item : item?.code
+          if (typeof code !== 'string') continue
+          const compact = code.replace(/[\s-]+/g, '').toUpperCase()
+          if (compact.length >= WHOLE_VALUE) out.add(compact)
+        }
+      }
+      pushCompactRecovery(creds.recoveryCodes)
+      pushCompactRecovery(creds.usedRecoveryCodes)
+    }
+    return [...out]
+  }
+  const retireAccountCredentials = (accountList) => {
+    for (const { name, value } of collectAccountRedactions(accountList)) {
+      if (typeof value === 'string' && value.length >= MIN_VALUE) {
+        retiredAccountRedactions.set(value, name)
+      }
+    }
+  }
   const rebuildRedactor = () => {
     pruneExpiredEphemeral()
-    const entries = []
+    const liveEntries = []
     hasExternalSecrets = false
     for (const secret of secrets.values()) {
       if (secret.kind === 'external') hasExternalSecrets = true
       const value = resolvedValueOf(secret)
       if (typeof value === 'string' && value.length > 0) {
-        entries.push({ name: secret.name, value })
+        liveEntries.push({ name: secret.name, value })
       }
     }
+    for (const entry of collectAccountRedactions(accounts)) {
+      liveEntries.push(entry)
+    }
+    const entries = [...liveEntries]
     if (writingPreviousPlaintext !== undefined) entries.push(writingPreviousPlaintext)
     for (const [value, name] of retiredExternalRedactions.entries()) {
       if (typeof value === 'string' && value.length > 0) {
+        entries.push({ name, value })
+      }
+    }
+    for (const [value, name] of retiredAccountRedactions.entries()) {
+      if (typeof value === 'string' && value.length >= MIN_VALUE) {
         entries.push({ name, value })
       }
     }
@@ -507,6 +602,8 @@ export function install(rt) {
     redactionEntries = entries
     redact = redactor(entries)
     redactAnonymous = redactor(entries, { anonymous: true })
+    livePlaintextMask = liveEntries.length > 0 ? redactor(liveEntries) : null
+    liveCompactSecrets = collectCompactAccountSecrets(accounts)
     redactedMessages = new WeakMap()
     vaultMaskCache.clear()
     vaultNameMaskCache.clear()
@@ -704,9 +801,23 @@ export function install(rt) {
     return loaded ??= readSecrets()
   }
   // The parsed body becomes the map. Only entries that name a key are kept.
+  const clearLoadedVault = () => {
+    secrets.clear()
+    accounts = []
+    accountSignupRules = []
+  }
   const fillSecrets = (parsed) => {
     rt.bumpLive?.('secrets', 'secretStore')
     secrets.clear()
+    accounts = Array.isArray(parsed.accounts)
+      ? structuredClone(parsed.accounts.filter(entry => entry !== null && typeof entry === 'object' && typeof entry.id === 'string' && entry.id !== ''))
+      : []
+    accountSignupRules = Array.isArray(parsed.accountSignupRules)
+      ? structuredClone(parsed.accountSignupRules.filter(entry => entry !== null && typeof entry === 'object'
+        && typeof entry.botId === 'string' && entry.botId !== ''
+        && typeof entry.site === 'string' && entry.site !== ''
+        && (entry.decision === 'allow' || entry.decision === 'deny')))
+      : []
     groupTombstones = (Array.isArray(parsed.groupTombstones) ? parsed.groupTombstones : [])
       .filter(entry => SECRET_NAME.test(entry?.name ?? '') && typeof entry.purpose === 'string'
         && (entry.value === undefined || typeof entry.value === 'string') && Array.isArray(entry.bots)
@@ -774,7 +885,7 @@ export function install(rt) {
         } else {
           setPlaintext()
         }
-        secrets.clear()
+        clearLoadedVault()
       } else {
         blocked = reason(error)
         rt.warn('ds-bot: unreadable secrets file %s (%s)', path, blocked)
@@ -802,7 +913,7 @@ export function install(rt) {
         } else if (fromEnv?.error !== undefined) {
           store.locked = true
           store.reason = 'passphrase-source'
-          secrets.clear()
+          clearLoadedVault()
           notify({ declare })
           rt.warn('ds-bot: %s Secrets stay locked until it is fixed.', fromEnv.error)
           return
@@ -811,7 +922,7 @@ export function install(rt) {
       if (passphrase === null) {
         store.locked = true
         store.reason = 'missing-passphrase'
-        secrets.clear()
+        clearLoadedVault()
         notify({ declare })
         rt.warn('ds-bot: secrets are encrypted and locked. Unlock them in Settings → Secrets, or set DS_BOT_SECRETS_PASSPHRASE_FILE.')
         return
@@ -823,7 +934,7 @@ export function install(rt) {
         store.locked = true
         store.reason = 'wrong-passphrase'
         store.passphrase = null
-        secrets.clear()
+        clearLoadedVault()
         notify({ declare })
         rt.warn('ds-bot: the secrets file could not be unlocked (%s). Unlock it in Settings → Secrets or fix the passphrase source.', error?.message ?? error)
         return
@@ -842,7 +953,7 @@ export function install(rt) {
       store.mode = 'encrypted'
       store.locked = true
       store.reason = 'format'
-      secrets.clear()
+      clearLoadedVault()
       notify({ declare })
       return
     }
@@ -850,7 +961,7 @@ export function install(rt) {
       if (loadedReadOnly) {
         blocked = 'secrets/format'
         setPlaintext()
-        secrets.clear()
+        clearLoadedVault()
         rt.warn('ds-bot: unreadable secrets file %s (read-only mode)', path)
         notify({ declare })
         return
@@ -862,7 +973,7 @@ export function install(rt) {
         copyFileSync(path, backup)
         blocked = undefined
         setPlaintext()
-        secrets.clear()
+        clearLoadedVault()
         rt.warn('ds-bot: unreadable secrets file %s; backed up as %s', path, backup)
       } catch (error) {
         blocked = reason(error)
@@ -934,7 +1045,13 @@ export function install(rt) {
         if (currentReadOnly !== undefined) throw Object.assign(new Error(currentReadOnly), { code: 'bot/read-only' })
       }
     }
-    const payload = { version: 1, secrets: [...secrets.values()], ...(groupTombstones.length > 0 ? { groupTombstones } : {}) }
+    const payload = {
+      version: 1,
+      secrets: [...secrets.values()],
+      ...(groupTombstones.length > 0 ? { groupTombstones } : {}),
+      ...(accounts.length > 0 ? { accounts } : {}),
+      ...(accountSignupRules.length > 0 ? { accountSignupRules } : {}),
+    }
     let snapshot
     try {
       snapshot = JSON.stringify(store.mode === 'encrypted' ? encryptSecrets(payload, store.passphrase) : payload, null, 2)
@@ -1870,6 +1987,8 @@ export function install(rt) {
       const payload = decryptSecrets(readEnvelope(), passphrase)
       const previous = { ...store }
       const before = [...secrets.values()]
+      const beforeAccounts = structuredClone(accounts)
+      const beforeSignupRules = structuredClone(accountSignupRules)
       const priorTombstones = groupTombstones
       fillSecrets(payload)
       store.mode = 'plaintext'
@@ -1894,6 +2013,8 @@ export function install(rt) {
           groupTombstones = priorTombstones
           secrets.clear()
           for (const secret of before) secrets.set(secret.name, secret)
+          accounts = beforeAccounts
+          accountSignupRules = beforeSignupRules
           if (persisted) await persist().catch(() => {})
         }
         changed()
@@ -2203,6 +2324,17 @@ export function install(rt) {
           secret.scope = secret.scope.filter(id => id !== botId)
           touched = true
         }
+      }
+      for (const account of accounts) {
+        if (Array.isArray(account.scope) && account.scope.includes(botId)) {
+          account.scope = account.scope.filter(id => id !== botId)
+          touched = true
+        }
+      }
+      const nextSignupRules = accountSignupRules.filter(rule => rule.botId !== botId)
+      if (nextSignupRules.length !== accountSignupRules.length) {
+        accountSignupRules = nextSignupRules
+        touched = true
       }
       pruneGroupSecretRefs(entry => entry.botId === botId)
       pruneShellFiles(botId)
@@ -2966,10 +3098,67 @@ export function install(rt) {
       clearGroupSecretRefs()
       secretsChangedListeners.clear()
       retiredExternalRedactions.clear()
+      retiredAccountRedactions.clear()
       ephemeralRedactions.clear()
       secretRefs.dispose()
     }
   }, 'ds-bot: load secrets')
+
+  // Host-only anti-secret gate (used by User Profile writes): returns true when `input`
+  // contains any unlocked API secret or Account Vault plaintext (password, passwordHistory,
+  // TOTP seed, or recovery code). Live 6-digit TOTP codes are intentionally excluded.
+  const containsVaultPlaintextString = (text) => {
+    if (typeof text !== 'string' || text.length < MIN_VALUE) return false
+    if (livePlaintextMask !== null && livePlaintextMask(text) !== text) return true
+    if (liveCompactSecrets.length > 0) {
+      const compact = text.replace(/[\s-]+/g, '').toUpperCase()
+      for (const needle of liveCompactSecrets) {
+        if (compact.includes(needle)) return true
+      }
+    }
+    return false
+  }
+  const containsVaultPlaintext = (input, seen = new WeakSet()) => {
+    if (loaded === null || shouldReload()) {
+      readSecretsSync({ declare: false })
+      loaded = Promise.resolve()
+    }
+    if (store.locked || blocked !== undefined) return false
+    if (typeof input === 'string') return containsVaultPlaintextString(input)
+    if (input === null || typeof input !== 'object') return false
+    if (seen.has(input)) return false
+    seen.add(input)
+    if (Array.isArray(input)) return input.some(item => containsVaultPlaintext(item, seen))
+    return Object.values(input).some(value => containsVaultPlaintext(value, seen))
+  }
+
+  const vaultStorage = {
+    getAccounts: () => structuredClone(accounts),
+    setAccounts: (next) => {
+      if (!Array.isArray(next)) throw new TypeError('accounts must be an array')
+      retireAccountCredentials(accounts)
+      accounts = structuredClone(next)
+      rebuildRedactor()
+    },
+    getSignupRules: () => structuredClone(accountSignupRules),
+    setSignupRules: (next) => {
+      if (!Array.isArray(next)) throw new TypeError('accountSignupRules must be an array')
+      accountSignupRules = structuredClone(next)
+    },
+    persist: opts => persist(opts),
+    mutate: fn => mutate(fn),
+    isLocked: () => store.locked === true,
+    isBlocked: () => blocked !== undefined,
+    getStatus: () => secretStoreStatus(),
+    getGeneration: () => reloadGeneration,
+    load: () => loadSecrets(),
+    reload: async () => {
+      await writing
+      loaded = null
+      return loadSecrets()
+    },
+    rebuildRedactor: () => rebuildRedactor(),
+  }
 
   const secretsApi = {
     issueRef: opts => secretRefs.issueRef(opts),
@@ -2993,6 +3182,8 @@ export function install(rt) {
 
   Object.assign(rt, {
     secrets: secretsApi,
+    vaultStorage,
+    containsVaultPlaintext,
     secretsView,
     secretStoreStatus,
     secretValue: name => resolvedValueOf(secrets.get(name)),

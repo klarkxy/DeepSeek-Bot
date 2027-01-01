@@ -4,10 +4,10 @@
 // deduplication against any inline approval card.
 import { createElement as h } from 'react'
 import { alwaysAllowScopeLabel, cleanApprovalReason, resolveApprovalReason } from '../../../ds-bot/src/client/approval-helpers.js'
-import { InlineToolApprovals, matchApprovalShortcut, ToolApprovalCard } from '../../../ds-bot/src/client/approval-card.js'
+import { AccountSignupTail, InlineToolApprovals, matchApprovalShortcut, ToolApprovalCard } from '../../../ds-bot/src/client/approval-card.js'
 import { foregroundApprovalsOf, isApprovalDrawnInAny } from '../../../ds-bot/src/client/approval-match.js'
 
-export { alwaysAllowScopeLabel, cleanApprovalReason, foregroundApprovalsOf, InlineToolApprovals, matchApprovalShortcut, resolveApprovalReason }
+export { AccountSignupTail, alwaysAllowScopeLabel, cleanApprovalReason, foregroundApprovalsOf, InlineToolApprovals, matchApprovalShortcut, resolveApprovalReason }
 
 const EMPTY_APPROVALS = Object.freeze([])
 const EMPTY_BUCKET = Object.freeze({})

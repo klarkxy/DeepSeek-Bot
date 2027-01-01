@@ -452,11 +452,25 @@ function parseReviewJson(candidate) {
   } catch {
     return undefined
   }
-  if (value === null || typeof value !== 'object' || !Array.isArray(value.changes)) return undefined
+  if (value === null || typeof value !== 'object') return undefined
+  const hasChanges = Array.isArray(value.changes)
+  const hasProfilePatches = Array.isArray(value.profilePatches)
+  if (!hasChanges && !hasProfilePatches) return undefined
   const changes = []
   const leftOut = []
-  for (const change of value.changes) (wellFormed(change) ? changes : leftOut).push(change)
-  return { changes, leftOut }
+  if (hasChanges) {
+    for (const change of value.changes) (wellFormed(change) ? changes : leftOut).push(change)
+  }
+  if (!hasProfilePatches) return { changes, leftOut }
+  const profilePatches = []
+  const leftOutProfilePatches = []
+  for (const patch of value.profilePatches) (wellFormedProfilePatch(patch) ? profilePatches : leftOutProfilePatches).push(patch)
+  return {
+    changes,
+    leftOut,
+    profilePatches,
+    ...(leftOutProfilePatches.length > 0 ? { leftOutProfilePatches } : {}),
+  }
 }
 
 function extractJsonObjectAt(raw, start) {
@@ -519,7 +533,7 @@ export function* extractJsonCandidates(text) {
 // answer: the review says so and moves on — the same lines are not read again.
 export function parseReview(text) {
   for (const candidate of extractJsonCandidates(text)) {
-    if (!candidate.includes('"changes"')) continue
+    if (!candidate.includes('"changes"') && !candidate.includes('"profilePatches"')) continue
     const parsed = parseReviewJson(candidate)
     if (parsed !== undefined) return parsed
   }
@@ -618,4 +632,20 @@ const wellFormed = (change) => {
   if (change.op === 'add') return texted && (change.topic === undefined || typeof change.topic === 'string') && (change.team === undefined || typeof change.team === 'boolean') && (change.for === undefined || typeof change.for === 'string') && (change.group === undefined || typeof change.group === 'string') && validUntil
   if (change.op === 'edit') return texted && numbered && validUntil
   return change.op === 'remove' && numbered
+}
+
+const wellFormedProfilePatch = (patch) => {
+  if (patch === null || typeof patch !== 'object') return false
+  if (typeof patch.key !== 'string' || patch.key.trim() === '') return false
+  const op = patch.op === undefined ? 'set' : String(patch.op).trim().toLowerCase()
+  const validReason = patch.reason === undefined || typeof patch.reason === 'string'
+  if (op === 'delete' || op === 'remove') return validReason
+  if (op !== 'set' && op !== 'add' && op !== 'update') return false
+  const validValue = (typeof patch.value === 'string' && patch.value.trim() !== '')
+    || (Array.isArray(patch.value) && patch.value.length > 0 && patch.value.every(v => typeof v === 'string' && v.trim() !== ''))
+  const validKind = patch.kind === undefined || ['scalar', 'list', 'note'].includes(patch.kind)
+  const validTags = patch.tags === undefined || (Array.isArray(patch.tags) && patch.tags.every(t => typeof t === 'string'))
+  const validUntil = patch.until === undefined || patch.until === null || typeof patch.until === 'string'
+  const validConfidence = patch.confidence === undefined || (typeof patch.confidence === 'number' && Number.isFinite(patch.confidence))
+  return validValue && validKind && validTags && validUntil && validConfidence && validReason
 }

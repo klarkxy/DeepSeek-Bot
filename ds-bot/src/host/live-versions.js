@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 export const LIVE_DOMAINS = Object.freeze([
   'secretStore',
   'secrets',
+  'vaultSignupAsks',
   'activity',
   'work',
   'memoryNews',
@@ -65,6 +66,7 @@ export const LIVE_DOMAIN_DEPENDENTS = Object.freeze({
   computerLive: Object.freeze(['inbox']),
   browserHolds: Object.freeze(['inbox']),
   learning: Object.freeze(['inbox']),
+  vaultSignupAsks: Object.freeze(['inbox']),
 })
 
 const TRANSITIVE_DEPENDENTS = Object.create(null)

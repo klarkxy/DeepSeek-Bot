@@ -27,7 +27,7 @@ function hasNonTailRosterDiff(changed, prevTails) {
 // bumping `state.revision`. Each entry specifies its comparison mode and default.
 export const LIVE_ROSTER_FIELDS = [
   ['readOnly', null, 'nullable'],
-  'secretStore', ['secrets', []], ['connectors', []], 'capabilityStatuses',
+  'secretStore', ['secrets', []], 'vaultSignupAsks', ['connectors', []], 'capabilityStatuses',
   ['phone', null], ['cloudAuth', null], ['api', null], 'learning', 'learningSettled',
   'btwCards', 'sideChats', 'sideAppOpens', 'imStatus', 'imVia',
   'apiVia', 'memoryReviews', ['plugins', null], ['inbox', null], 'botTails',

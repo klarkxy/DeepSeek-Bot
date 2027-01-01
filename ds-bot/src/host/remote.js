@@ -167,6 +167,9 @@ export function createRemoteService(rt) {
       if (name === 'computer-app-answer' && payload?.answer === 'full') {
         return { ok: false, error: { code: 'bot/refused', message: 'Full access is available on the computer', details: {} } }
       }
+      if (name === 'vault-signup-answer' && (payload?.choice === 'always-allow' || payload?.choice === 'always-deny')) {
+        return { ok: false, error: { code: 'bot/refused', message: 'Persistent signup rules are set on the computer', details: {} } }
+      }
       const answer = plain(await rt.channelCall(name, payload ?? {}, signal, true))
       if (STATE_VIEW_ENDPOINTS.has(name) && answer?.ok === true && answer.value && typeof answer.value === 'object' && !Array.isArray(answer.value)) {
         return { ...answer, value: remoteState(answer.value) }

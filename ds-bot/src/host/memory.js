@@ -1937,11 +1937,12 @@ export function install(rt) {
   }
   async function ownMemoryBodyAsync(bot) {
     const own = ownScope(bot.id)
-    const [main, team, ownTopics, teamTopics] = await Promise.all([
+    const [main, team, ownTopics, teamTopics, profileAlways] = await Promise.all([
       sectionReadAsync(join(dirOf(own), MAIN)),
       sectionReadAsync(join(dirOf(TEAM), MAIN)),
       sectionTopicsAsync(own),
       sectionTopicsAsync(TEAM),
+      typeof rt.userProfileAlwaysBlock === 'function' ? rt.userProfileAlwaysBlock().catch(() => '') : '',
     ])
     const lines = [
       OWN_HEADING,
@@ -1949,6 +1950,7 @@ export function install(rt) {
       '',
       '## Team memory, shared by every Bot (team/MEMORY.md)',
       ...sectionEntries(team, teamTopics.lines, bot),
+      ...(typeof profileAlways === 'string' && profileAlways.trim() !== '' ? ['', profileAlways.trim()] : []),
     ]
     return { text: lines.join('\n'), failed: main.failed !== undefined || team.failed !== undefined || ownTopics.failed === true || teamTopics.failed === true }
   }
@@ -2567,6 +2569,7 @@ export function install(rt) {
     const own = ownScope(bot.id)
     const scopes = [own, ...(roomId === undefined ? [] : [groupScope(roomId)]), TEAM]
     let candidates
+    let ownSnap = ''
     try {
       const perScope = await Promise.all(scopes.map(async (scope) => {
         const tag = tagOf(scope, bot.id)
@@ -2576,7 +2579,7 @@ export function install(rt) {
       candidates = perScope.flat()
       // Also surface MEMORY.md entries that were omitted by the 2% resident window cap.
       const ownMsg = [...history, ...front, ...decision.messages].findLast(message => isOwnMemory(message) && message.source?.pending !== true && message.source?.failed !== true)
-      const ownSnap = ownMsg !== undefined
+      ownSnap = ownMsg !== undefined
         ? textOf(ownMsg.content)
         : ownSnapshots.get(agent.id) ?? frozen.get(agent.id) ?? (await existsAsync(snapshotPath(agent.id)) ? (await sectionReadAsync(snapshotPath(agent.id))).text : '')
       if (ownSnap.includes(OMITTED_ENTRIES_MARK)) {
@@ -2621,6 +2624,20 @@ export function install(rt) {
       used += line.length
       const id = entryId(entry)
       picked.push({ line, id, shownKey: shownKeyOf(entry.scopeKey, id, entry.text) })
+    }
+    if (typeof rt.userProfileRecall === 'function') {
+      const profileHits = await rt.userProfileRecall(query, { maxEntries: AUTO_RECALL_MAX, maxChars: 800, excludeAlways: true }).catch(() => [])
+      for (const hit of profileHits) {
+        const valueText = Array.isArray(hit.value) ? hit.value.join(', ') : String(hit.value ?? '')
+        if (ownSnap.includes(`- ${hit.key}: ${valueText}`)) continue
+        const shownKey = shownKeyOf('user-profile', hit.key, valueText)
+        if (shownKeys.has(shownKey)) continue
+        const line = `- (user-profile · ${hit.key}) ${valueText}`
+        if (used + line.length > AUTO_RECALL_TEXT_MAX) break
+        used += line.length
+        shownKeys.add(shownKey)
+        picked.push({ line, id: `profile:${hit.key}`, shownKey })
+      }
     }
     if (picked.length === 0) return undefined
     const text = [RECALL_HEADING, RECALL_NOTE, '', ...picked.map(item => item.line)].join('\n')

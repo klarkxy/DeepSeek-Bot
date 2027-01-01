@@ -155,8 +155,6 @@ const EAGER_IMPORTERS = new Set([
   'app/ui/src/session-chat.js',
   'app/ui/src/chat-transcript.js',
   'app/ui/src/tool-card.js',
-  'app/ui/src/delivered-image.js',
-  'app/ui/src/markdown-image.js',
   'app/ui/src/math-render.js',
   'app/ui/src/primitives.js',
   'app/ui/src/team.js',

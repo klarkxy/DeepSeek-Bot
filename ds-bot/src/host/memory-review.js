@@ -1225,7 +1225,9 @@ export function installReview(rt, memory) {
         ...(crossProviderRequest === undefined ? {} : { crossProviderText: mask?.(crossProviderRequest) ?? crossProviderRequest }),
         validate: raw => parseReview(raw) !== undefined,
       }
-      reply = await reviewShot(keeper, reviewSystem({ teamWrites: teamWrites(), group, routes: !group && rt.isMain(keeper.id), rooms: group || !teamWrites() ? [] : writableRoomsOf(keeper).map(room => inlineUntrusted(room.name, 60)) }), mask?.(request) ?? request, tag, signal, shotOptions)
+      const allowProfilePatches = rt.isPrivate?.(keeper.id) !== true && typeof rt.userProfileApplyReviewPatches === 'function'
+      const profileKeys = allowProfilePatches ? (rt.userProfileCanonicalKeys?.() ?? []) : []
+      reply = await reviewShot(keeper, reviewSystem({ teamWrites: teamWrites(), group, routes: !group && rt.isMain(keeper.id), rooms: group || !teamWrites() ? [] : writableRoomsOf(keeper).map(room => inlineUntrusted(room.name, 60)), profileKeys }), mask?.(request) ?? request, tag, signal, shotOptions)
       if (interrupted() || !alive()) return
       const parsed = parseReview(reply)
       // An unparseable answer must not advance reviewed.json and silently discard the
@@ -1235,15 +1237,24 @@ export function installReview(rt, memory) {
         noteFailure(key, attempt, retrySeen)
         return
       }
-      const { changes, leftOut } = parsed
+      const { changes, leftOut, profilePatches, leftOutProfilePatches } = parsed
       for (const change of leftOut) {
         const whole = JSON.stringify(change)
         rt.warn('ds-bot: memory review of %s left out a change: %s', name, secretEntry(whole) ? 'it looks like a key, token, password, or ID number, which memory never keeps' : `it is not a well-formed change: ${clip(whole, 160)}`)
       }
+      for (const patch of leftOutProfilePatches ?? []) {
+        const whole = JSON.stringify(patch)
+        rt.warn('ds-bot: memory review of %s left out a profilePatch: %s', name, secretEntry(whole) ? 'it looks like a secret, which User Profile never keeps' : `it is not a well-formed profilePatch: ${clip(whole, 160)}`)
+      }
       // The limit is what one answer may hold, not a cut of the one the model
       // gave: every change in it is kept or set aside, none is dropped.
-      const { kept, changed } = await applyReview({ keeper, name, home, numbered, changes, source: batch.source(read), teamWrites, signal })
+      const source = batch.source(read)
+      const { kept, changed } = await applyReview({ keeper, name, home, numbered, changes, source, teamWrites, signal })
       if (interrupted() || !alive()) return
+      if (allowProfilePatches && Array.isArray(profilePatches) && profilePatches.length > 0) {
+        await rt.userProfileApplyReviewPatches(keeper.id, profilePatches, { source })
+        if (interrupted() || !alive()) return
+      }
       // An answer that kept all one answer may hold may have left some out, so
       // the same lines are read again, a few times at most, while each pass
       // still changes something. What was set aside is no part of the limit: it

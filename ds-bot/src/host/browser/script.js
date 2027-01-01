@@ -21,7 +21,7 @@ export const toolDefs = [
   {
     name: 'browser_exec',
     needsBrowser: true,
-    description: 'Run a JavaScript function body in this Bot\'s browser. Async helpers in scope: goto, snapshot(opts?), items, findRef(text, role?), click, hover, type, fill, select, upload, press, scroll, wait(msOrText), tabs("list"|"select"|"close", index?), screenshot, handoff, resume, back, done. Batch multi-step actions into one script and return or call done(value).',
+    description: 'Run a JavaScript function body in this Bot\'s browser. Async helpers in scope: goto, snapshot(opts?), items, findRef(text, role?), click, hover, type(ref, text|{credential}, submit?), fill(ref, text|{credential}), select, upload, press, scroll, wait(msOrText), tabs("list"|"select"|"close", index?), screenshot, handoff, resume, back, done. Batch multi-step actions into one script and return or call done(value).',
     parameters: {
       script: { type: 'string', required: true, description: 'Async function body. Await helpers. No imports.' },
     },

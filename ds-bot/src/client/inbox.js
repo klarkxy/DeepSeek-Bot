@@ -14,6 +14,7 @@ import { Dialog } from './ui/dialog.js'
 import { CheckIcon, ChevronRightIcon, CloseIcon } from './icons.js'
 import { Elapsed } from './cells.js'
 import { ApprovalCard, ComputerAppApprovalCard } from './member-status.js'
+import { AccountSignupCard } from './approval-card.js'
 import { PendingQuestion } from './questions.js'
 import { PendingView } from './widget-cell.js'
 import { SecretCard } from './secret-card.js'
@@ -50,6 +51,11 @@ function outcomeOf(kind, choice) {
     if (choice === 'always' || choice === 'full') return { tone: 'ok', label: 'Approved' }
     if (choice === 'deny') return { tone: 'reject', label: 'Rejected' }
   }
+  if (kind === 'vault-signup') {
+    if (choice === 'allow-once') return { tone: 'ok', label: 'Approved once' }
+    if (choice === 'always-allow') return { tone: 'ok', label: 'Approved' }
+    if (choice === 'deny-once' || choice === 'always-deny') return { tone: 'reject', label: 'Rejected' }
+  }
   return DEFAULT_OUTCOME
 }
 
@@ -83,6 +89,7 @@ function resolvePayload(item, bot, roster, hooks) {
       return card && (card.id === undefined || String(card.id) === String(item.ref)) ? card : null
     }
     case 'secret': return bot ? (secretRequestOf(roster, item) ?? null) : null
+    case 'vault-signup': return bot ? (roster.vaultSignupAsks?.[item.ref] ?? null) : null
     case 'connector': return bot ? ((roster.connectorRequests?.[item.botId] ?? NONE).find(entry => entry.id === item.ref) ?? null) : null
     case 'mail': return bot ? ((roster.mailRequests?.[item.botId] ?? NONE).find(entry => entry.id === item.ref) ?? null) : null
     case 'handoff': {
@@ -170,6 +177,7 @@ function ItemBody({ item, bot, payload, locked, summary, roster, actions, hooks,
     ...actions,
     answerApproval: (id, choice) => run(() => actions.answerApproval(id, choice), { rethrow: true, outcome: outcomeOf('approval', choice) }),
     computerAppAnswer: (id, choice) => run(() => actions.computerAppAnswer(id, choice), { rethrow: true, outcome: outcomeOf('computer', choice) }),
+    vaultSignupAnswer: (id, choice) => run(() => actions.vaultSignupAnswer(id, choice), { rethrow: true, outcome: outcomeOf('vault-signup', choice) }),
     ...(bot ? {
       openBrowser: (id) => {
         actions.openSession?.(bot.id)
@@ -201,6 +209,8 @@ function ItemBody({ item, bot, payload, locked, summary, roster, actions, hooks,
       return payload ? h(PendingView, { sessionId: item.sessionId, view: payload, actions, inline: true }) : openFallback()
     case 'secret':
       return payload && bot ? h(SecretCard, { key: JSON.stringify([payload.id, payload.kind]), sessionId: payload.sessionId ?? currentPart(bot), bot, request: payload, roster, actions, inline: true }) : openFallback()
+    case 'vault-signup':
+      return payload && bot ? h(AccountSignupCard, { ask: { ...payload, botName: payload.botName ?? bot.name }, botName: bot.name, actions: guardedActions, readOnly }) : openFallback()
     case 'connector':
       return payload && bot ? h(ConnectorCard, { sessionId: payload.sessionId ?? currentPart(bot), bot, request: payload, actions, inline: true, onConnect: hooks.connect(payload.connectorId) }) : openFallback()
     case 'mail':

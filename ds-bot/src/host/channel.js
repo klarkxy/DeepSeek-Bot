@@ -34,6 +34,8 @@ import { sessionRecoveryRoutes } from './session-recovery.js'
 import { settingsIntentRoutes } from './settings-intent.js'
 import { inboxRoutes } from './inbox.js'
 import { changeWorkerConfig, normalizeWorkerConfig } from './worker-routing.js'
+import { accountVaultRoutes } from './account-vault.js'
+import { userProfileRoutes } from './user-profile.js'
 import { resolvedViewsRoutes } from './resolved-views.js'
 import { LIVE_DOMAINS, REMOTE_EXCLUDED_LIVE_DOMAINS, install as installLiveVersions } from './live-versions.js'
 import { initiativeRoutes } from './initiative.js'
@@ -670,7 +672,7 @@ export function install(rt) {
   // State-derived live domains that may change when `state.json` saves or adopts.
   const STATE_DERIVED_LIVE_DOMAINS = [
     'inbox', 'botTails', 'releaseNotes', 'work', 'activity', 'memoryNews',
-    'secrets', 'secretStore', 'connectors', 'capabilityStatuses',
+    'secrets', 'secretStore', 'vaultSignupAsks', 'connectors', 'capabilityStatuses',
     'phone', 'imStatus', 'imVia', 'plugins', 'learning', 'learningSettled',
     'api', 'apiVia', 'computerLive', 'resolvedViewsRev',
   ]
@@ -837,6 +839,7 @@ export function install(rt) {
   const DOMAIN_BUILDERS = {
     secretStore: () => rt.secretStoreStatus(),
     secrets: () => rt.secretsView(),
+    vaultSignupAsks: () => rt.vaultSignupAsksView?.() ?? {},
     activity: () => {
       const baseActivity = rt.activityView()
       if (!readOnlyCoord()) return baseActivity
@@ -1073,6 +1076,8 @@ export function install(rt) {
   registerChannelRoutes('parts', partsRoutes(rt))
   registerChannelRoutes('script-schedules', scheduleScriptRoutes(rt))
   registerChannelRoutes('inbox', inboxRoutes(rt))
+  registerChannelRoutes('account-vault', accountVaultRoutes(rt))
+  registerChannelRoutes('user-profile', userProfileRoutes(rt))
   registerChannelRoutes('resolved-views', resolvedViewsRoutes(rt))
   registerChannelRoutes('initiative', initiativeRoutes(rt))
   registerChannelRoutes('session-recovery', sessionRecoveryRoutes(rt))

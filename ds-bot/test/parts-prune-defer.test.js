@@ -167,9 +167,9 @@ async function bootRealBot(t, { contextWindow = 50_000, defaultMaxTokens = 4_000
 
 test('deferred idle-prune fires inside next open turn in the 80%-94% dead-zone when checkTokens is unset', async (t) => {
   // usable = 50,000 - 4,000 = 46,000 -> check = 36,800 (80%), hard = 43,700 (95%).
-  // Turn 1 tool output (~116k chars / ~29k tokens) + ~9k system/tools lands at ~38k–39k tokens
-  // (~84% usable: strictly inside the 80%-94% dead-zone between lines.check and lines.hard).
-  const hugeToolOutput = 'TRACE_LINE_0123456789_ABCDEF '.repeat(4_000)
+  // Turn 1 tool output (~98.6k chars / ~24.6k tokens) + ~15k system/tools lands at ~39.8k tokens
+  // (~86.5% usable: strictly inside the 80%-94% dead-zone between lines.check and lines.hard).
+  const hugeToolOutput = 'TRACE_LINE_0123456789_ABCDEF '.repeat(3_400)
   const { root, rt, agent, calls, runTurn } = await bootRealBot(t, {
     contextWindow: 50_000,
     defaultMaxTokens: 4_000,

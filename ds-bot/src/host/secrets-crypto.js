@@ -126,7 +126,13 @@ export function encryptSecrets(payload, passphrase) {
 
 export function decryptSecrets(envelope, passphrase) {
   const payload = decryptEnvelope(envelope, passphrase, AAD)
-  if (payload === null || typeof payload !== 'object' || !Array.isArray(payload.secrets)) {
+  if (
+    payload === null
+    || typeof payload !== 'object'
+    || !Array.isArray(payload.secrets)
+    || (payload.accounts !== undefined && !Array.isArray(payload.accounts))
+    || (payload.accountSignupRules !== undefined && !Array.isArray(payload.accountSignupRules))
+  ) {
     throw new SecretsFormatError('The secrets file decrypted to a form this DS Bot does not know.')
   }
   return payload

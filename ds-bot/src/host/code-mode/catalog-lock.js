@@ -12,6 +12,7 @@ export const CONTROL_PLANE_TOOLS = new Set([
   'show_view',
   'present',
   'request_secret',
+  'vault_account',
   'request_connector',
   'browser_handoff',
   'browser_resume',
@@ -77,6 +78,7 @@ export const HOT_DATA_PLANE_TOOLS = new Set([
   'bot_recall',
   'bot_remember',
   'bot_forget',
+  'user_profile',
   'list_bots',
   // Background job, goal and subagent polling
   'job_list',

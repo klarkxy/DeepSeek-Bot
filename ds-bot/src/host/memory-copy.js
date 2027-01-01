@@ -82,7 +82,7 @@ export const askSystem = group => [
 
 // A group's review keeps what the work there needs, its project's own rules included,
 // which a Bot's review leaves out: only the members read it, and only there.
-export const reviewSystem = ({ teamWrites = false, group = false, routes = false, rooms = [] } = {}) => [
+export const reviewSystem = ({ teamWrites = false, group = false, routes = false, rooms = [], profileKeys = [] } = {}) => [
   group
     ? 'You keep the long-term memory of one group chat in DS Bot, an app where a team of AI Bots works for the user. The members read it in their later conversations in this group, which will not have these messages; no Bot reads it anywhere else. After each turn you read the new messages and decide what the group should still know. Most turns hold nothing worth keeping: default to {"changes": []}. Missing a borderline detail is harmless; saving noisy, task-specific, or obvious entries pollutes every future conversation.'
     : 'You keep the long-term memory of one Bot in DS Bot, an app where a team of AI Bots works for the user. After each turn of a conversation you read the new messages and decide what the Bot should still know in its later conversations, which will not have these messages. Most turns hold nothing worth keeping: default to {"changes": []}. Missing a borderline detail is harmless; saving noisy, task-specific, discoverable, or inferred entries pollutes every future conversation. Only keep an entry if forgetting it would genuinely hurt a future, unrelated conversation AND the Bot cannot learn it from files, tools, git, or the environment.',
@@ -132,6 +132,11 @@ export const reviewSystem = ({ teamWrites = false, group = false, routes = false
   'An add or edit should set "until": "YYYY-MM-DD" (computed from today\'s date shown below) whenever the user states a temporary personal or operating constraint, trip, rotation, or time-boxed arrangement (e.g. "for the next 5 days", "until next Friday"). Never set "until" on a lasting fact even if it mentions a past start date (e.g. "moved in 2024"). Never edit or remove an entry marked pinned or read-only: if a read-only team entry needs a local override, add a new entry in your own/group memory instead.',
   `An entry is one short fact of at most ${MEMORY_LIMITS.entry} characters, in the language the user writes in, that says whom it is about ("The user likes a plain style, mostly black, white, and grey", not "Plain style"). A name, a city, and a preference are three entries.`,
   ...(teamWrites ? [] : [group ? 'Team entries are read only here: keep what this group needs as an entry of the group.' : 'Team entries are read only for you: keep what the whole team needs as an entry of this Bot.']),
+  ...(Array.isArray(profileKeys) && profileKeys.length > 0 ? [
+    'Optional structured User Profile updates ("profilePatches"): ONLY when the owner explicitly states or updates a durable fact, cross-task preference, standing boundary, or dated personal context about THEMSELVES (never secrets/passwords/tokens/IDs, never inferred from passing clues, never pasted/quoted text), you may also include "profilePatches": [...] in the same JSON object.',
+    `Canonical User Profile keys (reuse these instead of inventing synonyms): ${profileKeys.join(', ')}. Open facet patterns: interests.<slug>, context.<slug> (with "until": "YYYY-MM-DD"), facts.<domain>.<slug>.`,
+    'Each profilePatch is {"op": "set", "key": "…", "value": "…" | ["…"], "kind": "scalar"|"list"|"note", "tags": ["…"], "until": "YYYY-MM-DD", "reason": "…"} or {"op": "delete", "key": "…", "reason": "…"}. Omit "profilePatches" when no durable user fact changed.',
+  ] : []),
 ].join('\n')
 
 const CJK_HAN_FALLBACKS = new Set(['Traditional Chinese (繁體中文)', 'Japanese (日本語)'])

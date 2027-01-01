@@ -13,7 +13,8 @@ const IPC_CLOSE_CODES = new Set(['EPIPE', 'ERR_IPC_CHANNEL_CLOSED', 'ERR_IPC_DIS
 
 const ALLOWED_METHODS = new Set([
   'open', 'tabs', 'selectTab', 'closeTab', 'snapshotText', 'snapshotData',
-  'hover', 'click', 'clickWithOptions', 'type', 'fill', 'select', 'press',
+  'hover', 'click', 'clickWithOptions', 'type', 'fill', 'fillCredential',
+  'captureTotp', 'captureRecovery', 'select', 'press',
   'upload', 'scroll', 'back', 'shot', 'frame', 'runScript', 'close',
 ])
 
@@ -303,6 +304,18 @@ async function handleOpen(message) {
     uploadRoots: options.hasUploadRootsFn
       ? () => invokeHostCallback('uploadRoots', [], id)
       : undefined,
+    resolveCredential: options.hasResolveCredential
+      ? (req, cbSignal) => invokeHostCallback('resolveCredential', [req], callIdScope.getStore() ?? null, cbSignal)
+      : undefined,
+    finalizeCredential: options.hasFinalizeCredential
+      ? (req) => invokeHostCallback('finalizeCredential', [req], callIdScope.getStore() ?? null)
+      : undefined,
+    vaultHintForOrigin: options.hasVaultHintForOrigin
+      ? (origin) => invokeHostCallback('vaultHintForOrigin', [origin], callIdScope.getStore() ?? null)
+      : undefined,
+    redactScriptText: options.hasRedactScriptText
+      ? (text) => invokeHostCallback('redactScriptText', [text], callIdScope.getStore() ?? null)
+      : undefined,
     signal: controller.signal,
   })
   openingPromise = openTask
@@ -399,6 +412,14 @@ async function handleCall(message) {
     abortController = new AbortController()
     callAborts.set(id, abortController)
     callArgs[2] = abortController.signal
+  } else if (method === 'fillCredential') {
+    abortController = new AbortController()
+    callAborts.set(id, abortController)
+    callArgs[3] = abortController.signal
+  } else if (method === 'captureTotp' || method === 'captureRecovery') {
+    abortController = new AbortController()
+    callAborts.set(id, abortController)
+    callArgs[1] = abortController.signal
   }
   try {
     const value = await callIdScope.run(id, () => gateScope.run(remoteGate, () => session[method](...callArgs)))

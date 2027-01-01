@@ -15,6 +15,7 @@ export const SEARCH_ENTRIES = [
   { id: 'overview', label: 'Overview', group: 'Overview', page: 'overview', icon: 'overview', isPage: true, keywords: 'home status summary 概览 首页 状态 总览' },
   { id: 'account', label: 'Account', group: 'Account', page: 'account', icon: 'account', isPage: true, keywords: 'account profile login sign in sign out sync billing balance top up api keys deepseek 账户 账号 登录 退出 个人资料 余额 账单 充值' },
   { id: 'cloud-sign-in', label: 'Sign in', group: 'Account', page: 'account', icon: 'account', settingId: 'cloud-sign-in', keywords: 'login sign in sign out account sync cloud profile 登录 退出登录 账号同步 个人账号' },
+  { id: 'user-profile', label: 'User profile', group: 'User profile', page: 'user-profile', icon: 'user-profile', isPage: true, keywords: 'user profile preferences identity facts boundaries memory kv journal undo 用户画像 个人画像 偏好 身份 事实 红线 记忆' },
 
   // General
   { id: 'general', label: 'General', group: 'General', page: 'general', icon: 'general', isPage: true, keywords: 'basics language workspace 通用 基础 语言 工作区' },
@@ -140,7 +141,7 @@ export const SEARCH_ENTRIES = [
   { id: 'ws-fetch-provider', label: 'Fetch provider', group: 'Tools', section: 'Web search', page: 'web-search', icon: 'web-search', settingId: 'ws-fetch-provider', keywords: 'web fetch provider http scraper crawler 抓取提供方 网页抓取' },
   { id: 'ws-fetch-billing', label: 'Fetch billing', group: 'Tools', section: 'Web search', page: 'web-search', icon: 'web-search', settingId: 'ws-fetch-billing', keywords: 'fetch billing account api key 抓取计费 网页抓取计费' },
   { id: 'capabilities', label: 'Capabilities', group: 'Tools', page: 'capabilities', icon: 'capabilities', isPage: true, keywords: 'shared mcp skill pack 能力 技能 技能包' },
-  { id: 'secrets', label: 'Secrets', group: 'Tools', page: 'secrets', icon: 'secrets', isPage: true, keywords: 'encrypt passphrase password keys vault 密钥 加密 口令 密钥管理' },
+  { id: 'secrets', label: 'Secrets', group: 'Tools', page: 'secrets', icon: 'secrets', isPage: true, keywords: 'encrypt passphrase password keys vault accounts totp 2fa otpauth signup rules 密钥 账号 保管箱 加密 口令 密钥管理 验证码 注册规则' },
   { id: 'secret-encrypt', label: 'Encryption at rest', group: 'Tools', section: 'Secrets', page: 'secrets', icon: 'secrets', settingId: 'secret-encrypt', keywords: 'encrypt passphrase lock unlock vault password 静态加密 密钥加密 口令 密码保护' },
   { id: 'secret-providers', label: 'Shell & external providers', group: 'Tools', section: 'Secrets', page: 'secrets', icon: 'secrets', settingId: 'secret-providers', keywords: '1password op cli env shell external secret provider 外部密钥源 环境变量' },
 

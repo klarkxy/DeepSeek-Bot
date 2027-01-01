@@ -6,7 +6,7 @@
 export const INBOX_SECTIONS = [['decide', 'Your call'], ['fix', 'Needs a fix'], ['suggest', 'Suggestions']]
 
 const TAGS = {
-  approval: 'Approval', question: 'Question', view: 'Form', secret: 'Secret', connector: 'Connector', mail: 'Email',
+  approval: 'Approval', question: 'Question', view: 'Form', secret: 'Secret', 'vault-signup': 'Account signup', connector: 'Connector', mail: 'Email',
   computer: 'Computer', handoff: 'Hand-off', goal: 'Goal', blocked: 'Stopped', model: 'No model', paused: 'Paused',
   'room-paused': 'Paused', learning: 'Proposal', 'event-alert': 'Alert',
 }
@@ -29,6 +29,7 @@ export function inboxSummary(item, t, nameOf = () => undefined) {
       return item.taskTitle ? `${item.taskTitle} · ${what}` : what
     }
     case 'secret': return item.need === 'replace' ? t('Asks to update the secret {name}', { name: text }) : t('Asks for the secret {name}', { name: text })
+    case 'vault-signup': return t('Wants to create an account on {site}', { site: text })
     case 'connector': return t('Asks to connect {name}', { name: text })
     case 'mail': return item.to ? t('Wants to send “{subject}” to {to}', { subject: text, to: item.to }) : t('Wants to send “{subject}”', { subject: text })
     case 'computer': return t('Wants to use {app}', { app: text })

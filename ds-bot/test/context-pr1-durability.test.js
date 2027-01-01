@@ -1193,7 +1193,7 @@ test('B2-steer: mid-turn pruning uses turn/start so a mid-turn steer does not ex
   const { rt, agent, calls, runTurn } = await bootRealDshBot(t, {
     contextWindow: 50_000,
     defaultMaxTokens: 4_000,
-    checkRatio: 0.7, // usable=46k, check=32.2k, hard=43.7k
+    checkRatio: 0.78, // usable=46k, check=35.88k (above Turn 1's ~32.7k baseline+oldHugeOutput), hard=43.7k
     withPruner: true,
     toolExecute: async ({ path }) => {
       if (path === 't2-first.log') {
