@@ -1214,3 +1214,476 @@ test('P2-15/P1-20 review P2s: forkSession forwards abort signal to CodexEngine.f
     assert.deepEqual(calls, [false], 'beforeDispatch(true) must not run when peer disappeared before commit guard')
   }
 })
+
+test('CodexEngine streams item/agentMessage/delta incrementally without duplicating item/completed or replays', async () => {
+  const engine = makeCodexEngine([])
+  const thread = engine.threadFor('s-msg-stream')
+  thread.threadId = 'thr-msg'
+  const pushed = []
+  thread.push = event => pushed.push(event)
+
+  // Start snapshot with partial text is ignored; deltas stream incrementally.
+  engine.onNotice('item/started', { threadId: 'thr-msg', turnId: 'u1', item: { id: 'm1', type: 'agentMessage', text: 'Partial' } })
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-msg', turnId: 'u1', itemId: 'm1', delta: '' })
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-msg', turnId: 'u1', itemId: 'm1', delta: null })
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-msg', turnId: 'u1', itemId: 'm1', delta: 'Hello' })
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-msg', turnId: 'u1', itemId: 'm1', delta: ' world' })
+  assert.deepEqual(pushed, [
+    { type: 'text', text: 'Hello', turnId: 'u1' },
+    { type: 'text', text: ' world', turnId: 'u1' },
+  ])
+
+  // Matching completion, legacy replay, and late delta emit nothing.
+  engine.onNotice('item/completed', { threadId: 'thr-msg', turnId: 'u1', item: { id: 'm1', type: 'agentMessage', text: 'Hello world' } })
+  engine.onNotice('item/completed', { threadId: 'thr-msg', turnId: 'u1', item: { id: 'm1', type: 'agent_message', text: 'Hello world' } })
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-msg', turnId: 'u1', itemId: 'm1', delta: ' late' })
+  assert.equal(pushed.length, 2)
+  assert.equal(thread.streamedMessages.size, 0)
+
+  // Unstreamed suffix on item/completed is emitted cleanly without duplicating the streamed prefix.
+  pushed.length = 0
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-msg', turnId: 'u1', itemId: 'm2', delta: 'Hello' })
+  engine.onNotice('item/completed', { threadId: 'thr-msg', turnId: 'u1', item: { id: 'm2', type: 'agentMessage', text: 'Hello world!' } })
+  assert.deepEqual(pushed, [
+    { type: 'text', text: 'Hello', turnId: 'u1' },
+    { type: 'text', text: ' world!', turnId: 'u1' },
+  ])
+
+  // Divergent completed snapshot after deltas never duplicates already-streamed text.
+  pushed.length = 0
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-msg', turnId: 'u1', itemId: 'm3', delta: 'Streamed text' })
+  engine.onNotice('item/completed', { threadId: 'thr-msg', turnId: 'u1', item: { id: 'm3', type: 'agentMessage', text: 'Rewritten text' } })
+  engine.onNotice('item/completed', { threadId: 'thr-msg', turnId: 'u1', item: { id: 'm3', type: 'agentMessage', text: 'Rewritten text' } })
+  assert.deepEqual(pushed, [{ type: 'text', text: 'Streamed text', turnId: 'u1' }])
+
+  // Empty completion after deltas still closes the item against replays.
+  pushed.length = 0
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-msg', turnId: 'u1', itemId: 'm4', delta: 'Streamed only' })
+  engine.onNotice('item/completed', { threadId: 'thr-msg', turnId: 'u1', item: { id: 'm4', type: 'agentMessage', text: '' } })
+  engine.onNotice('item/completed', { threadId: 'thr-msg', turnId: 'u1', item: { id: 'm4', type: 'agentMessage', text: 'Streamed only' } })
+  assert.deepEqual(pushed, [{ type: 'text', text: 'Streamed only', turnId: 'u1' }])
+
+  // Numeric itemIds normalize consistently between deltas and item/completed (matching toolItemId).
+  pushed.length = 0
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-msg', turnId: 'u1', itemId: 42, delta: 'Num' })
+  engine.onNotice('item/completed', { threadId: 'thr-msg', turnId: 'u1', item: { id: 42, type: 'agentMessage', text: 'Num' } })
+  assert.deepEqual(pushed, [{ type: 'text', text: 'Num', turnId: 'u1' }])
+
+  // Deltas lacking a trackable (turnId, itemId) identity are deferred to item/completed to prevent duplication.
+  pushed.length = 0
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-msg', turnId: 'u1', delta: 'No id' })
+  engine.onNotice('item/completed', { threadId: 'thr-msg', turnId: 'u1', item: { type: 'agentMessage', text: 'No id' } })
+  assert.deepEqual(pushed, [{ type: 'text', text: 'No id', turnId: 'u1' }])
+})
+
+test('CodexEngine streams reasoning summary and raw content deltas with clean part separators and zero duplication', () => {
+  const engine = makeCodexEngine([])
+  const thread = engine.threadFor('s-reason-stream')
+  thread.threadId = 'thr-r'
+  const pushed = []
+  thread.push = event => pushed.push(event)
+
+  // 1. Summary parts with summaryPartAdded: no leading break, clean \n\n between parts, no trailing break on empty part.
+  engine.onNotice('item/started', { threadId: 'thr-r', turnId: 'u1', item: { id: 'r1', type: 'reasoning', summary: ['Ignore start'], content: [] } })
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-r', turnId: 'u1', itemId: 'r1', summaryIndex: 0 })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r1', summaryIndex: 0, delta: '' })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r1', summaryIndex: 0, delta: '**Step 1**\n' })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r1', summaryIndex: 0, delta: 'Checking schema.' })
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-r', turnId: 'u1', itemId: 'r1', summaryIndex: 1 })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r1', summaryIndex: 1, delta: '**Step 2**\nApplying fix.\n' })
+  // Duplicate summaryPartAdded for the active index must not inject an extra separator mid-part.
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-r', turnId: 'u1', itemId: 'r1', summaryIndex: 1 })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r1', summaryIndex: 1, delta: 'Done.' })
+  // Trailing empty summaryPartAdded with no subsequent delta must not emit trailing newlines.
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-r', turnId: 'u1', itemId: 'r1', summaryIndex: 2 })
+  engine.onNotice('item/completed', {
+    threadId: 'thr-r',
+    turnId: 'u1',
+    item: { id: 'r1', type: 'reasoning', summary: ['**Step 1**\nChecking schema.', '**Step 2**\nApplying fix.\nDone.', ''], content: [] },
+  })
+  // Replay completion and late delta must be ignored.
+  engine.onNotice('item/completed', {
+    threadId: 'thr-r',
+    turnId: 'u1',
+    item: { id: 'r1', type: 'reasoning', summary: ['**Step 1**\nChecking schema.', '**Step 2**\nApplying fix.\nDone.'], content: [] },
+  })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r1', summaryIndex: 2, delta: 'late' })
+
+  assert.deepEqual(pushed, [
+    { type: 'thought', text: '**Step 1**\n', turnId: 'u1' },
+    { type: 'thought', text: 'Checking schema.', turnId: 'u1' },
+    { type: 'thought', text: '\n\n**Step 2**\nApplying fix.\n', turnId: 'u1' },
+    { type: 'thought', text: 'Done.', turnId: 'u1' },
+  ])
+  assert.equal(pushed.map(ev => ev.text).join(''), '**Step 1**\nChecking schema.\n\n**Step 2**\nApplying fix.\nDone.')
+  assert.equal(thread.streamedReasonings.size, 0)
+
+  // 2. Separator avoids triple newlines when prior part ends with \n or \n\n or next starts with \n,
+  // and works even when summaryIndex advances without summaryPartAdded.
+  pushed.length = 0
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r2', summaryIndex: 0, delta: 'First\n' })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r2', summaryIndex: 1, delta: 'Second\n\n' })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r2', summaryIndex: 2, delta: 'Third' })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r2', summaryIndex: 3, delta: '\nFourth' })
+  engine.onNotice('item/completed', {
+    threadId: 'thr-r',
+    turnId: 'u1',
+    item: { id: 'r2', type: 'reasoning', summary: ['First\n', 'Second\n\n', 'Third', '\nFourth'], content: [] },
+  })
+  assert.equal(pushed.map(ev => ev.text).join(''), 'First\n\nSecond\n\nThird\n\nFourth')
+
+  // 3. Unstreamed trailing summary part is recovered cleanly on item/completed.
+  pushed.length = 0
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r3', summaryIndex: 0, delta: 'Part A' })
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-r', turnId: 'u1', itemId: 'r3', summaryIndex: 1 })
+  engine.onNotice('item/completed', {
+    threadId: 'thr-r',
+    turnId: 'u1',
+    item: { id: 'r3', type: 'reasoning', summary: ['Part A', 'Part B'], content: [] },
+  })
+  assert.deepEqual(pushed, [
+    { type: 'thought', text: 'Part A', turnId: 'u1' },
+    { type: 'thought', text: '\n\nPart B', turnId: 'u1' },
+  ])
+
+  // 4. Raw reasoning content deltas (item/reasoning/textDelta) stream, recover suffixes, and dedup on item/completed.
+  pushed.length = 0
+  engine.onNotice('item/reasoning/textDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r4', contentIndex: 0, delta: 'Raw ' })
+  engine.onNotice('item/reasoning/textDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r4', contentIndex: 0, delta: 'thought' })
+  engine.onNotice('item/completed', {
+    threadId: 'thr-r',
+    turnId: 'u1',
+    item: { id: 'r4', type: 'reasoning', summary: [], content: ['Raw thought!'] },
+  })
+  assert.deepEqual(pushed, [
+    { type: 'thought', text: 'Raw ', turnId: 'u1' },
+    { type: 'thought', text: 'thought', turnId: 'u1' },
+    { type: 'thought', text: '!', turnId: 'u1' },
+  ])
+
+  // 5. Streaming summary deltas then completing with BOTH summary and content must not duplicate content.
+  pushed.length = 0
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r5', summaryIndex: 0, delta: 'Summary only' })
+  engine.onNotice('item/completed', {
+    threadId: 'thr-r',
+    turnId: 'u1',
+    item: { id: 'r5', type: 'reasoning', summary: ['Summary only'], content: ['Raw copy of reasoning'] },
+  })
+  assert.deepEqual(pushed, [{ type: 'thought', text: 'Summary only', turnId: 'u1' }])
+
+  // 6. Interleaved summaryPartAdded must not inject a separator into an active content delta stream.
+  pushed.length = 0
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r6', summaryIndex: 0, delta: 'Sum 0' })
+  engine.onNotice('item/reasoning/textDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r6', contentIndex: 0, delta: 'Raw' })
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-r', turnId: 'u1', itemId: 'r6', summaryIndex: 1 })
+  engine.onNotice('item/reasoning/textDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r6', contentIndex: 0, delta: ' cont' })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r6', summaryIndex: 1, delta: 'Sum 1' })
+  engine.onNotice('item/completed', {
+    threadId: 'thr-r',
+    turnId: 'u1',
+    item: { id: 'r6', type: 'reasoning', summary: ['Sum 0', 'Sum 1'], content: ['Raw cont'] },
+  })
+  assert.equal(pushed.map(ev => ev.text).join(''), 'Sum 0\n\nRaw cont\n\nSum 1')
+
+  // 7. A late delta for the previous summaryIndex after summaryPartAdded(next) stays attached to its own part
+  // without consuming the pending break before the new part starts.
+  pushed.length = 0
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r7', summaryIndex: 0, delta: 'Part 0' })
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-r', turnId: 'u1', itemId: 'r7', summaryIndex: 1 })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r7', summaryIndex: 0, delta: ' tail' })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r7', summaryIndex: 1, delta: 'Part 1' })
+  engine.onNotice('item/completed', {
+    threadId: 'thr-r',
+    turnId: 'u1',
+    item: { id: 'r7', type: 'reasoning', summary: ['Part 0 tail', 'Part 1'], content: [] },
+  })
+  assert.deepEqual(pushed, [
+    { type: 'thought', text: 'Part 0', turnId: 'u1' },
+    { type: 'thought', text: ' tail', turnId: 'u1' },
+    { type: 'thought', text: '\n\nPart 1', turnId: 'u1' },
+  ])
+
+  // 8. When both summary and content streamed, item/completed still recovers an unstreamed suffix on the earlier channel.
+  pushed.length = 0
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r8', summaryIndex: 0, delta: 'Part A' })
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-r', turnId: 'u1', itemId: 'r8', summaryIndex: 1 })
+  engine.onNotice('item/reasoning/textDelta', { threadId: 'thr-r', turnId: 'u1', itemId: 'r8', contentIndex: 0, delta: 'Raw' })
+  engine.onNotice('item/completed', {
+    threadId: 'thr-r',
+    turnId: 'u1',
+    item: { id: 'r8', type: 'reasoning', summary: ['Part A', 'Part B'], content: ['Raw'] },
+  })
+  assert.deepEqual(pushed, [
+    { type: 'thought', text: 'Part A', turnId: 'u1' },
+    { type: 'thought', text: '\n\nRaw', turnId: 'u1' },
+    { type: 'thought', text: '\n\nPart B', turnId: 'u1' },
+  ])
+})
+
+test('CodexEngine falls back cleanly when item/completed arrives with no prior deltas', () => {
+  const engine = makeCodexEngine([])
+  const thread = engine.threadFor('s-fallback')
+  thread.threadId = 'thr-fb'
+  const pushed = []
+  thread.push = event => pushed.push(event)
+
+  // Agent message without deltas.
+  engine.onNotice('item/completed', { threadId: 'thr-fb', turnId: 'u1', item: { id: 'm1', type: 'agentMessage', text: 'Non-streamed reply' } })
+  // Reasoning with summary[] only (no content[], no deltas).
+  engine.onNotice('item/completed', { threadId: 'thr-fb', turnId: 'u1', item: { id: 'r1', type: 'reasoning', summary: ['Part 1', 'Part 2'], content: [] } })
+  // Replay of r1 is ignored.
+  engine.onNotice('item/completed', { threadId: 'thr-fb', turnId: 'u1', item: { id: 'r1', type: 'reasoning', summary: ['Part 1', 'Part 2'], content: [] } })
+  // Reasoning with content[] only.
+  engine.onNotice('item/completed', { threadId: 'thr-fb', turnId: 'u1', item: { id: 'r2', type: 'reasoning', content: ['Content thought'] } })
+  // Reasoning with legacy text field only.
+  engine.onNotice('item/completed', { threadId: 'thr-fb', turnId: 'u1', item: { id: 'r3', type: 'reasoning', text: 'Legacy thought' } })
+  // summaryPartAdded followed by zero deltas falls back to completed summary.
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-fb', turnId: 'u1', itemId: 'r4', summaryIndex: 0 })
+  engine.onNotice('item/completed', { threadId: 'thr-fb', turnId: 'u1', item: { id: 'r4', type: 'reasoning', summary: ['Fallback summary'], content: [] } })
+  // Empty reasoning completion does not reserve id before real completion.
+  engine.onNotice('item/completed', { threadId: 'thr-fb', turnId: 'u1', item: { id: 'r5', type: 'reasoning', summary: [], content: [] } })
+  engine.onNotice('item/completed', { threadId: 'thr-fb', turnId: 'u1', item: { id: 'r5', type: 'reasoning', summary: ['Arrived later'], content: [] } })
+
+  assert.deepEqual(pushed, [
+    { type: 'text', text: 'Non-streamed reply', turnId: 'u1' },
+    { type: 'thought', text: 'Part 1\n\nPart 2', turnId: 'u1' },
+    { type: 'thought', text: 'Content thought', turnId: 'u1' },
+    { type: 'thought', text: 'Legacy thought', turnId: 'u1' },
+    { type: 'thought', text: 'Fallback summary', turnId: 'u1' },
+    { type: 'thought', text: 'Arrived later', turnId: 'u1' },
+  ])
+})
+
+test('CodexEngine suppresses deltas on cancelled turns, isolates threads, and bounds streamed item caches', () => {
+  const engine = makeCodexEngine([])
+  const t1 = engine.threadFor('s1')
+  t1.threadId = 'thr-1'
+  const t2 = engine.threadFor('s2')
+  t2.threadId = 'thr-2'
+
+  // Unknown threadId is ignored for all delta notices.
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-missing', turnId: 'u1', itemId: 'm1', delta: 'drop' })
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-missing', turnId: 'u1', itemId: 'r1', summaryIndex: 0 })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-missing', turnId: 'u1', itemId: 'r1', summaryIndex: 0, delta: 'drop' })
+  engine.onNotice('item/reasoning/textDelta', { threadId: 'thr-missing', turnId: 'u1', itemId: 'r1', contentIndex: 0, delta: 'drop' })
+  assert.deepEqual(t1.drainQueue(), [])
+  assert.deepEqual(t2.drainQueue(), [])
+
+  // Queue deltas on u1, cancel u1 (drains queued u1 events & suppresses subsequent u1 deltas), while u2 continues.
+  engine.onNotice('turn/started', { threadId: 'thr-1', turn: { id: 'u1' } })
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-1', turnId: 'u1', itemId: 'm1', delta: 'queued-before-cancel' })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-1', turnId: 'u1', itemId: 'r1', summaryIndex: 0, delta: 'queued-thought' })
+  void engine.cancel(t1)
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-1', turnId: 'u1', itemId: 'm1', delta: 'after-cancel' })
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-1', turnId: 'u1', itemId: 'r1', summaryIndex: 1 })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-1', turnId: 'u1', itemId: 'r1', summaryIndex: 1, delta: 'after-cancel' })
+  engine.onNotice('item/reasoning/textDelta', { threadId: 'thr-1', turnId: 'u1', itemId: 'r1', contentIndex: 0, delta: 'after-cancel' })
+  engine.onNotice('item/completed', { threadId: 'thr-1', turnId: 'u1', item: { id: 'm1', type: 'agentMessage', text: 'after-cancel' } })
+  assert.deepEqual(t1.drainQueue(), [])
+  assert.equal(t1.streamedMessages.size, 0, 'cancel() must clear cancelled turn entries from streamedMessages')
+  assert.equal(t1.streamedReasonings.size, 0, 'cancel() must clear cancelled turn entries from streamedReasonings')
+
+  // Turn u2 on thr-1 and turn u1 on thr-2 with identical itemIds are completely isolated.
+  engine.onNotice('turn/started', { threadId: 'thr-1', turn: { id: 'u2' } })
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-1', turnId: 'u2', itemId: 'shared', delta: 't1-u2' })
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-2', turnId: 'u1', itemId: 'shared', delta: 't2-u1' })
+  engine.onNotice('item/completed', { threadId: 'thr-1', turnId: 'u2', item: { id: 'shared', type: 'agentMessage', text: 't1-u2' } })
+  engine.onNotice('item/completed', { threadId: 'thr-2', turnId: 'u1', item: { id: 'shared', type: 'agentMessage', text: 't2-u1' } })
+  assert.deepEqual(t1.drainQueue(), [{ type: 'text', text: 't1-u2', turnId: 'u2' }])
+  assert.deepEqual(t2.drainQueue(), [{ type: 'text', text: 't2-u1', turnId: 'u1' }])
+
+  // Bounded cache eviction prevents unbounded growth when > 256 items stream without completion,
+  // and evicted items stay marked so a late item/completed does not duplicate already-streamed output.
+  const t3 = engine.threadFor('s3')
+  t3.threadId = 'thr-3'
+  const t3Events = []
+  t3.push = event => t3Events.push(event)
+  for (let i = 0; i < 300; i += 1) {
+    engine.onNotice('item/agentMessage/delta', { threadId: 'thr-3', turnId: 'u1', itemId: `m-${i}`, delta: 'x' })
+    engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-3', turnId: 'u1', itemId: `r-${i}`, summaryIndex: 0, delta: 'y' })
+  }
+  assert.ok(t3.streamedMessages.size <= 256, `expected streamedMessages <= 256, got ${t3.streamedMessages.size}`)
+  assert.ok(t3.streamedReasonings.size <= 256, `expected streamedReasonings <= 256, got ${t3.streamedReasonings.size}`)
+  const beforeEvictedComplete = t3Events.length
+  engine.onNotice('item/completed', { threadId: 'thr-3', turnId: 'u1', item: { id: 'm-0', type: 'agentMessage', text: 'x' } })
+  engine.onNotice('item/completed', { threadId: 'thr-3', turnId: 'u1', item: { id: 'r-0', type: 'reasoning', summary: ['y'], content: [] } })
+  assert.equal(t3Events.length, beforeEvictedComplete, 'evicted streamed items must not duplicate on late item/completed')
+  engine.onNotice('turn/completed', { threadId: 'thr-3', turn: { id: 'u1', status: 'completed' } })
+  assert.equal(t3.streamedMessages.size, 0, 'turn/completed must clear remaining streamedMessages for that turn')
+  assert.equal(t3.streamedReasonings.size, 0, 'turn/completed must clear remaining streamedReasonings for that turn')
+})
+
+test('CodexEngine retires partial streams on terminal notices and ignores late completions', () => {
+  for (const method of ['turn/completed', 'turn/failed', 'turn/cancelled']) {
+    for (const turnId of ['old', undefined]) {
+      const engine = makeCodexEngine([])
+      const thread = engine.threadFor('session')
+      thread.threadId = 'thread'
+      const events = []
+      thread.push = event => events.push(event)
+      for (const id of ['old', 'live']) {
+        const params = { threadId: 'thread', turnId: id, delta: 'partial' }
+        engine.onNotice('item/agentMessage/delta', { ...params, itemId: 'message' })
+        engine.onNotice('item/reasoning/textDelta', { ...params, itemId: 'reason' })
+      }
+      assert.equal(events.length, 4)
+      engine.onNotice(method, { threadId: 'thread', turnId })
+      const remaining = turnId ? 1 : 0
+      assert.equal(thread.streamedMessages.size, remaining)
+      assert.equal(thread.streamedReasonings.size, remaining)
+      events.length = 0
+      const params = { threadId: 'thread', turnId: 'old' }
+      engine.onNotice('item/completed', { ...params, item: { id: 'message', type: 'agentMessage', text: 'partial' } })
+      engine.onNotice('item/completed', { ...params, item: { id: 'reason', type: 'reasoning', content: ['partial'] } })
+      assert.deepEqual(events, [])
+    }
+  }
+})
+
+test('CodexEngine preserves multi-item, multi-turn, activeTools, and usage flows with delta streaming', () => {
+  const engine = makeCodexEngine([])
+  const thread = engine.threadFor('s-multi')
+  thread.threadId = 'thr-multi'
+  const pushed = []
+  thread.push = event => pushed.push(event)
+
+  // Turn 1: reasoning -> commandExecution -> second reasoning -> two agentMessages -> usage -> turn/completed.
+  engine.onNotice('turn/started', { threadId: 'thr-multi', turn: { id: 'turn-1' } })
+  engine.onNotice('item/reasoning/summaryPartAdded', { threadId: 'thr-multi', turnId: 'turn-1', itemId: 'r1', summaryIndex: 0 })
+  engine.onNotice('item/reasoning/summaryTextDelta', { threadId: 'thr-multi', turnId: 'turn-1', itemId: 'r1', summaryIndex: 0, delta: 'Checking files' })
+  engine.onNotice('item/completed', { threadId: 'thr-multi', turnId: 'turn-1', item: { id: 'r1', type: 'reasoning', summary: ['Checking files'], content: [] } })
+  engine.onNotice('item/started', { threadId: 'thr-multi', turnId: 'turn-1', item: { id: 'cmd-1', type: 'commandExecution', command: 'git status' } })
+  assert.equal(engine.toolRunning(thread), true)
+  engine.onNotice('item/completed', { threadId: 'thr-multi', turnId: 'turn-1', item: { id: 'cmd-1', type: 'commandExecution', exitCode: 0 } })
+  assert.equal(engine.toolRunning(thread), false)
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-multi', turnId: 'turn-1', itemId: 'm1', delta: 'Step 1 done.' })
+  engine.onNotice('item/completed', { threadId: 'thr-multi', turnId: 'turn-1', item: { id: 'm1', type: 'agentMessage', text: 'Step 1 done.' } })
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-multi', turnId: 'turn-1', itemId: 'm2', delta: 'Final' })
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-multi', turnId: 'turn-1', itemId: 'm2', delta: ' answer.' })
+  engine.onNotice('item/completed', { threadId: 'thr-multi', turnId: 'turn-1', item: { id: 'm2', type: 'agentMessage', text: 'Final answer.' } })
+  engine.onNotice('thread/tokenUsage/updated', {
+    threadId: 'thr-multi',
+    turnId: 'turn-1',
+    tokenUsage: {
+      modelContextWindow: 200_000,
+      last: { totalTokens: 1_200, inputTokens: 1_000, cachedInputTokens: 400, cacheWriteInputTokens: 0, outputTokens: 200, reasoningOutputTokens: 50 },
+      total: { totalTokens: 1_200, inputTokens: 1_000, cachedInputTokens: 400, cacheWriteInputTokens: 0, outputTokens: 200, reasoningOutputTokens: 50 },
+    },
+  })
+  engine.onNotice('turn/completed', { threadId: 'thr-multi', turn: { id: 'turn-1', status: 'completed' } })
+
+  // Turn 2 reuses the same itemId ('m1') with identical text and streams cleanly.
+  engine.onNotice('turn/started', { threadId: 'thr-multi', turn: { id: 'turn-2' } })
+  engine.onNotice('item/agentMessage/delta', { threadId: 'thr-multi', turnId: 'turn-2', itemId: 'm1', delta: 'Step 1 done.' })
+  engine.onNotice('item/completed', { threadId: 'thr-multi', turnId: 'turn-2', item: { id: 'm1', type: 'agentMessage', text: 'Step 1 done.' } })
+  engine.onNotice('turn/completed', { threadId: 'thr-multi', turn: { id: 'turn-2', status: 'completed' } })
+
+  assert.deepEqual(pushed, [
+    { type: 'thought', text: 'Checking files', turnId: 'turn-1' },
+    { type: 'activity', text: '▸ git status', turnId: 'turn-1' },
+    { type: 'idle', turnId: 'turn-1' },
+    { type: 'text', text: 'Step 1 done.', turnId: 'turn-1' },
+    { type: 'text', text: 'Final', turnId: 'turn-1' },
+    { type: 'text', text: ' answer.', turnId: 'turn-1' },
+    { type: 'context', used: 1_200, size: 200_000, turnId: 'turn-1' },
+    { type: 'usage', turnId: 'turn-1', usage: { inputTokens: 600, outputTokens: 200, cacheReadTokens: 400, reasoningTokens: 50 } },
+    { type: 'done', reason: 'stop', turnId: 'turn-1' },
+    { type: 'text', text: 'Step 1 done.', turnId: 'turn-2' },
+    { type: 'done', reason: 'stop', turnId: 'turn-2' },
+  ])
+})
+
+test('codex end-to-end: LocalAgentAdapter yields reasoning-delta and text-delta before item/completed with zero duplication', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsb-codex-stream-e2e-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const gateFile = join(dir, 'release.gate')
+  const serverScript = join(dir, 'streaming-codex.mjs')
+  writeFileSync(serverScript, [
+    "import { existsSync } from 'node:fs'",
+    `const gateFile = ${JSON.stringify(gateFile)}`,
+    "const send = msg => process.stdout.write(JSON.stringify(msg) + '\\n')",
+    "const notice = (method, params) => send({ jsonrpc: '2.0', method, params })",
+    "let rest = ''",
+    "process.stdin.setEncoding('utf8')",
+    "process.stdin.on('data', (chunk) => {",
+    '  rest += chunk',
+    '  let at',
+    "  while ((at = rest.indexOf('\\n')) !== -1) {",
+    '    const line = rest.slice(0, at).trim()',
+    '    rest = rest.slice(at + 1)',
+    "    if (line === '') continue",
+    '    const msg = JSON.parse(line)',
+    "    if (msg.method === 'initialize') send({ jsonrpc: '2.0', id: msg.id, result: { userAgent: 'stream-codex' } })",
+    "    else if (msg.method === 'thread/start') send({ jsonrpc: '2.0', id: msg.id, result: { thread: { id: 'thr-e2e' } } })",
+    "    else if (msg.method === 'turn/start') {",
+    "      const turnId = 'turn-e2e-1'",
+    "      send({ jsonrpc: '2.0', id: msg.id, result: { turn: { id: turnId } } })",
+    '      setImmediate(() => {',
+    "        notice('turn/started', { threadId: 'thr-e2e', turn: { id: turnId, status: 'inProgress' } })",
+    "        notice('item/started', { threadId: 'thr-e2e', turnId, item: { id: 'r1', type: 'reasoning', summary: [], content: [] } })",
+    "        notice('item/reasoning/summaryPartAdded', { threadId: 'thr-e2e', turnId, itemId: 'r1', summaryIndex: 0 })",
+    "        notice('item/reasoning/summaryTextDelta', { threadId: 'thr-e2e', turnId, itemId: 'r1', summaryIndex: 0, delta: 'Step 1' })",
+    "        notice('item/reasoning/summaryPartAdded', { threadId: 'thr-e2e', turnId, itemId: 'r1', summaryIndex: 1 })",
+    "        notice('item/reasoning/summaryTextDelta', { threadId: 'thr-e2e', turnId, itemId: 'r1', summaryIndex: 1, delta: 'Step 2' })",
+    "        notice('item/completed', { threadId: 'thr-e2e', turnId, item: { id: 'r1', type: 'reasoning', summary: ['Step 1', 'Step 2'], content: [] } })",
+    "        notice('item/started', { threadId: 'thr-e2e', turnId, item: { id: 'm1', type: 'agentMessage', text: '' } })",
+    "        notice('item/agentMessage/delta', { threadId: 'thr-e2e', turnId, itemId: 'm1', delta: 'Hello' })",
+    '        const timer = setInterval(() => {',
+    '          if (!existsSync(gateFile)) return',
+    '          clearInterval(timer)',
+    "          notice('item/agentMessage/delta', { threadId: 'thr-e2e', turnId, itemId: 'm1', delta: ' world' })",
+    "          notice('item/completed', { threadId: 'thr-e2e', turnId, item: { id: 'm1', type: 'agentMessage', text: 'Hello world' } })",
+    "          notice('turn/completed', { threadId: 'thr-e2e', turn: { id: turnId, status: 'completed' } })",
+    '        }, 10)',
+    '      })',
+    '    }',
+    '  }',
+    '})',
+  ].join('\n'))
+
+  const records = {}
+  const adapter = new LocalAgentAdapter({
+    rt: { warn: () => {} },
+    findExecutable: path => path,
+    spawnEngine: (_kind, route, spec) => new CodexEngine(route, { ...spec, command: process.execPath, args: [serverScript] }, { findExecutable: path => path }),
+    record: id => records[id],
+    saveRecord: (id, rec) => { records[id] = rec },
+    presetFor: () => 'workspace-write',
+    reviewFor: () => false,
+    cwdFor: async () => dir,
+    probeCwd: () => dir,
+    toolsFor: () => [],
+  })
+  t.after(() => adapter.dispose())
+
+  const textDeltas = []
+  const reasoningDeltas = []
+  let sawPreCompletionText = false
+  let finishReason
+  for await (const chunk of adapter.stream({
+    sessionId: 's-e2e-stream',
+    provider: 'local-codex-cli',
+    model: 'gpt-5.1-codex',
+    messages: [{ id: 'u1', role: 'user', content: [{ type: 'text', text: 'say hello' }], source: { kind: 'user' } }],
+    tools: [],
+  })) {
+    if (chunk.type === 'reasoning-delta') reasoningDeltas.push(chunk.text)
+    else if (chunk.type === 'text-delta') {
+      textDeltas.push(chunk.text)
+      if (!sawPreCompletionText && chunk.text === 'Hello') {
+        sawPreCompletionText = true
+        // Release the gate ONLY after receiving the first incremental text delta.
+        writeFileSync(gateFile, 'go')
+      }
+    } else if (chunk.type === 'finish') {
+      finishReason = chunk.reason
+    }
+  }
+
+  assert.equal(sawPreCompletionText, true, 'must yield incremental text-delta before item/completed arrives')
+  assert.deepEqual(reasoningDeltas, ['Step 1', '\n\nStep 2'])
+  assert.deepEqual(textDeltas, ['Hello', ' world'])
+  assert.equal(reasoningDeltas.join(''), 'Step 1\n\nStep 2')
+  assert.equal(textDeltas.join(''), 'Hello world')
+  assert.equal(finishReason?.kind, 'stop')
+})
