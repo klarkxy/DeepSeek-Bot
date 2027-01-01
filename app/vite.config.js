@@ -130,13 +130,9 @@ const DSH_PRIMITIVES_SHIMMED_IMPORTS = new Set([
   '@shikijs/langs/json',
 ])
 
-// Scoped desktop lazy aliases: redirect heavy optional modules ONLY when imported from
-// cold-start eager files, while keeping direct imports inside lazy chunks and the DSH
-// plugin bundle (`ds-bot/client.js`) completely unchanged.
-// Note: `composer.js` and `composer-menus.js` now import pure `goal-model.js` instead of
-// `goal.js`, so they no longer need eager aliases; if either adds a lazy-aliased import
-// later, `first-load-bundle.test.mjs` and `frontend-perf-optimizations.test.mjs` catch any
-// chunk leak or eager-bundle budget regression.
+// Scope desktop lazy aliases to these importers. The composer tools load when a
+// chat mounts, but composer.js stays on this list so its speech and voice imports
+// can wait until the user requests them. The DSH plugin uses direct imports.
 const EAGER_IMPORTERS = new Set([
   'ds-bot/src/client/mark.js',
   'ds-bot/src/client/cells.js',
