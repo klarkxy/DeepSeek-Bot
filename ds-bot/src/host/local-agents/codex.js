@@ -11,6 +11,7 @@ const MCP_SERVER = 'dsbot'
 const CANCEL_ACK_TIMEOUT_MS = 3_000
 const DEFAULT_FORCE_KILL_AFTER_MS = 5_000
 const POST_KILL_CLOSE_MS = 250
+const ITEM_CACHE_MAX = 256
 
 export function teamMcpConfig(mcp, options = undefined) {
   if (mcp === undefined) return {}
@@ -77,6 +78,9 @@ export class CodexEngine {
         awaitingFirstPrompt: false,
         activeTools: new Map(),
         completedMessages: new Set(),
+        streamedMessages: new Map(),
+        completedReasonings: new Set(),
+        streamedReasonings: new Map(),
         anonymousTools: 0,
         cancelledTurns: new Set(),
         pendingInterrupt: undefined,
@@ -213,6 +217,8 @@ export class CodexEngine {
           thread.pendingStart.release?.()
         }
         thread.pendingStart = undefined
+        thread.streamedMessages?.clear()
+        thread.streamedReasonings?.clear()
         thread.cancelledTurns?.clear()
         thread.dead = true
         thread.push({ type: 'error', error })
@@ -248,6 +254,47 @@ export class CodexEngine {
     }
   }
 
+  pushReasoningDelta(thread, params, channel) {
+    if (thread === undefined) return
+    const turnId = params?.turnId
+    if (turnId !== undefined && thread.cancelledTurns?.has(turnId)) return
+    const delta = params?.delta
+    if (typeof delta !== 'string' || delta === '') return
+    const owner = turnId ?? thread.turnId
+    const key = itemKey(owner, params?.itemId)
+    // Require a trackable (turnId, itemId) before emitting incremental chunks so
+    // an untagged item cannot be emitted once as deltas and again on item/completed.
+    if (key === undefined || thread.completedReasonings.has(key)) return
+    const rawIndex = channel === 'summary' ? params?.summaryIndex : params?.contentIndex
+    const index = typeof rawIndex === 'number' && Number.isFinite(rawIndex) ? rawIndex : undefined
+    const state = thread.streamedReasonings.get(key) ?? emptyReasoningStream()
+    const sameSummaryIndex = index !== undefined && state.lastSummaryIndex !== undefined && index === state.lastSummaryIndex
+    const summaryBreak = channel === 'summary' && state.summaryEmitted !== '' && !sameSummaryIndex && (
+      state.pendingSummaryBreak
+      || (index !== undefined && state.lastSummaryIndex !== undefined)
+    )
+    const contentBreak = channel === 'content' && state.contentEmitted !== ''
+      && index !== undefined && state.lastContentIndex !== undefined && index !== state.lastContentIndex
+    const needsBreak = state.emitted !== '' && (state.lastChannel !== channel || summaryBreak || contentBreak)
+    const sep = needsBreak ? paragraphSeparator(state.emitted, delta) : ''
+    const chunk = sep + delta
+    if (channel === 'summary') {
+      state.summaryEmitted += (summaryBreak ? paragraphSeparator(state.summaryEmitted, delta) : '') + delta
+      if (index !== undefined) state.lastSummaryIndex = index
+      if (summaryBreak) state.pendingSummaryBreak = false
+      state.hasSummary = true
+    } else {
+      state.contentEmitted += (contentBreak ? paragraphSeparator(state.contentEmitted, delta) : '') + delta
+      if (index !== undefined) state.lastContentIndex = index
+      state.hasContent = true
+    }
+    state.emitted += chunk
+    state.lastChannel = channel
+    const evicted = setBoundedMap(thread.streamedReasonings, key, state)
+    if (evicted !== undefined) rememberBoundedSet(thread.completedReasonings, evicted)
+    thread.push({ type: 'thought', text: chunk, turnId })
+  }
+
   onNotice(method, params) {
     const thread = params?.threadId === undefined
       ? undefined
@@ -255,6 +302,44 @@ export class CodexEngine {
     switch (method) {
       case 'turn/started':
         if (thread !== undefined) this.activateTurn(thread, params?.turn?.id)
+        break
+      case 'item/agentMessage/delta': {
+        if (thread === undefined) break
+        const turnId = params?.turnId
+        if (turnId !== undefined && thread.cancelledTurns?.has(turnId)) break
+        const delta = params?.delta
+        if (typeof delta !== 'string' || delta === '') break
+        const owner = turnId ?? thread.turnId
+        const key = itemKey(owner, params?.itemId)
+        if (key === undefined || thread.completedMessages.has(key)) break
+        const evicted = setBoundedMap(thread.streamedMessages, key, (thread.streamedMessages.get(key) ?? '') + delta)
+        if (evicted !== undefined) rememberBoundedSet(thread.completedMessages, evicted)
+        thread.push({ type: 'text', text: delta, turnId })
+        break
+      }
+      case 'item/reasoning/summaryPartAdded': {
+        if (thread === undefined) break
+        const turnId = params?.turnId
+        if (turnId !== undefined && thread.cancelledTurns?.has(turnId)) break
+        const owner = turnId ?? thread.turnId
+        const key = itemKey(owner, params?.itemId)
+        if (key === undefined || thread.completedReasonings.has(key)) break
+        const rawIndex = params?.summaryIndex
+        const summaryIndex = typeof rawIndex === 'number' && Number.isFinite(rawIndex) ? rawIndex : undefined
+        const state = thread.streamedReasonings.get(key)
+        // Arm the paragraph separator lazily so empty or trailing parts never
+        // emit leading/trailing newlines without text.
+        if (state !== undefined && state.summaryEmitted !== '' && (summaryIndex === undefined || summaryIndex !== state.lastSummaryIndex)) {
+          state.pendingSummaryBreak = true
+          setBoundedMap(thread.streamedReasonings, key, state)
+        }
+        break
+      }
+      case 'item/reasoning/summaryTextDelta':
+        this.pushReasoningDelta(thread, params, 'summary')
+        break
+      case 'item/reasoning/textDelta':
+        this.pushReasoningDelta(thread, params, 'content')
         break
       case 'item/started':
       case 'item/completed': {
@@ -272,20 +357,81 @@ export class CodexEngine {
         }
         if (item.type === 'agentMessage' || item.type === 'agent_message') {
           // The start snapshot can contain partial or even complete text.
-          // Only the completion is authoritative. Deduplicate replays by
-          // identity, never by content, across a bounded window of late notices.
-          if (method !== 'item/completed' || !item.text) break
+          // Only deltas and the completion are authoritative. Deduplicate replays
+          // by identity, never by content, across a bounded window of late notices.
+          if (method !== 'item/completed') break
+          const text = typeof item.text === 'string' ? item.text : ''
           const owner = turnId ?? thread.turnId
-          if (owner !== undefined && typeof item.id === 'string' && item.id !== '') {
-            const key = JSON.stringify([owner, item.id])
-            const seen = thread.completedMessages
-            if (seen.has(key)) break
-            seen.add(key)
-            if (seen.size > 256) seen.delete(seen.values().next().value)
+          const key = itemKey(owner, item.id)
+          if (key !== undefined && thread.completedMessages.has(key)) break
+          const streamed = key === undefined ? undefined : thread.streamedMessages.get(key)
+          const hasStreamed = typeof streamed === 'string' && streamed !== ''
+          let out = ''
+          if (hasStreamed) {
+            if (text.startsWith(streamed)) out = text.slice(streamed.length)
+          } else {
+            out = text
           }
-          thread.push({ type: 'text', text: item.text, turnId })
+          if (key !== undefined) {
+            thread.streamedMessages.delete(key)
+            if (hasStreamed || out !== '') rememberBoundedSet(thread.completedMessages, key)
+          }
+          if (out !== '') thread.push({ type: 'text', text: out, turnId })
         } else if (item.type === 'reasoning') {
-          const thought = (item.content ?? []).join('') || item.text || ''
+          if (method !== 'item/completed') break
+          const owner = turnId ?? thread.turnId
+          const key = itemKey(owner, item.id)
+          if (key !== undefined && thread.completedReasonings.has(key)) break
+          const streamed = key === undefined ? undefined : thread.streamedReasonings.get(key)
+          const hasStreamed = streamed !== undefined && streamed.emitted !== ''
+          const completedContent = joinReasoningParts(item.content)
+          const completedSummary = joinReasoningParts(item.summary)
+          const completedText = typeof item.text === 'string' ? item.text : ''
+          let thought = ''
+          if (hasStreamed) {
+            if (streamed.hasSummary && streamed.hasContent) {
+              const summarySuffix = completedSummary.startsWith(streamed.summaryEmitted)
+                ? completedSummary.slice(streamed.summaryEmitted.length)
+                : ''
+              const contentSuffix = completedContent.startsWith(streamed.contentEmitted)
+                ? completedContent.slice(streamed.contentEmitted.length)
+                : ''
+              const parts = streamed.lastChannel === 'summary'
+                ? [
+                    { suffix: summarySuffix, sameChannel: true },
+                    { suffix: contentSuffix, sameChannel: false },
+                  ]
+                : [
+                    { suffix: contentSuffix, sameChannel: true },
+                    { suffix: summarySuffix, sameChannel: false },
+                  ]
+              let tail = streamed.emitted
+              for (const { suffix, sameChannel } of parts) {
+                if (suffix === '') continue
+                const sep = sameChannel && thought === '' ? '' : paragraphSeparator(tail, suffix)
+                thought += sep + suffix
+                tail += sep + suffix
+              }
+            } else if (streamed.hasSummary) {
+              if (completedSummary.startsWith(streamed.summaryEmitted)) {
+                thought = completedSummary.slice(streamed.summaryEmitted.length)
+              } else if (completedSummary === '' && completedText.startsWith(streamed.summaryEmitted)) {
+                thought = completedText.slice(streamed.summaryEmitted.length)
+              }
+            } else if (streamed.hasContent) {
+              if (completedContent.startsWith(streamed.contentEmitted)) {
+                thought = completedContent.slice(streamed.contentEmitted.length)
+              } else if (completedContent === '' && completedText.startsWith(streamed.contentEmitted)) {
+                thought = completedText.slice(streamed.contentEmitted.length)
+              }
+            }
+          } else {
+            thought = completedContent || completedSummary || completedText
+          }
+          if (key !== undefined) {
+            thread.streamedReasonings.delete(key)
+            if (hasStreamed || thought !== '') rememberBoundedSet(thread.completedReasonings, key)
+          }
           if (thought !== '') thread.push({ type: 'thought', text: thought, turnId })
         } else if (method === 'item/started' && item.type !== undefined && !NON_ACTIVITY_ITEMS.has(item.type)) {
           this.noteToolStarted(thread, item, turnId)
@@ -310,6 +456,7 @@ export class CodexEngine {
         // make the next input start a turn instead of steering the live one (#1513).
         thread.completedTurnId = turnId
         this.clearActiveTools(thread, turnId)
+        clearStreamedTurn(thread, turnId)
         if (turnId === undefined || thread.turnId === turnId) thread.turnId = undefined
         if (turnId !== undefined && thread.cancelledTurns?.delete(turnId)) {
           if (thread.pendingInterrupt?.turnId === turnId) {
@@ -330,6 +477,7 @@ export class CodexEngine {
         if (thread === undefined) break
         const turnId = params?.turn?.id ?? params?.turnId
         const becameIdle = this.clearActiveTools(thread, turnId)
+        clearStreamedTurn(thread, turnId)
         if (turnId === undefined || thread.turnId === turnId) thread.turnId = undefined
         if (turnId !== undefined && thread.cancelledTurns?.delete(turnId)) {
           if (thread.pendingInterrupt?.turnId === turnId) {
@@ -852,6 +1000,7 @@ export class CodexEngine {
     if (thread.cancelledTurns?.has(turnId)) return thread.pendingInterrupt?.promise
     thread.cancelledTurns ??= new Set()
     thread.cancelledTurns.add(turnId)
+    clearStreamedTurn(thread, turnId)
     if (thread.turnId === turnId) thread.turnId = undefined
     for (const event of thread.drainQueue?.() ?? []) {
       if (event?.turnId === turnId || event?.type === 'permission') {
@@ -922,6 +1071,8 @@ export class CodexEngine {
         thread.pendingStart.release?.()
       }
       thread.pendingStart = undefined
+      thread.streamedMessages?.clear()
+      thread.streamedReasonings?.clear()
       thread.cancelledTurns?.clear()
     }
     this.threads.delete(dshSessionId)
@@ -988,6 +1139,8 @@ export class CodexEngine {
       thread.interruptFailed = false
       if (thread.pendingStart !== undefined) thread.pendingStart.aborted = true
       thread.pendingStart = undefined
+      thread.streamedMessages?.clear()
+      thread.streamedReasonings?.clear()
       thread.cancelledTurns?.clear()
       thread.dead = true
     }
@@ -1099,6 +1252,81 @@ const activityOf = item => {
   return String(kind).split('\n')[0].slice(0, 120)
 }
 const detailText = params => JSON.stringify(params ?? {})
+
+function itemKey(owner, itemId) {
+  if (owner === undefined) return undefined
+  const id = typeof itemId === 'string' && itemId !== ''
+    ? itemId
+    : typeof itemId === 'number' && Number.isFinite(itemId)
+      ? String(itemId)
+      : undefined
+  return id === undefined ? undefined : JSON.stringify([owner, id])
+}
+
+function rememberBoundedSet(set, key) {
+  set.add(key)
+  if (set.size > ITEM_CACHE_MAX) set.delete(set.values().next().value)
+}
+
+function setBoundedMap(map, key, value) {
+  if (map.has(key)) map.delete(key)
+  map.set(key, value)
+  if (map.size > ITEM_CACHE_MAX) {
+    const oldest = map.keys().next().value
+    map.delete(oldest)
+    return oldest
+  }
+  return undefined
+}
+
+function clearStreamedTurn(thread, turnId) {
+  // An unscoped terminal notice clears all active tools and streams. Retain
+  // only their bounded identities so a late completion cannot replay the text.
+  const prefix = turnId === undefined ? '' : `${JSON.stringify([turnId]).slice(0, -1)},`
+  for (const [streams, completed] of [
+    [thread.streamedMessages, thread.completedMessages],
+    [thread.streamedReasonings, thread.completedReasonings],
+  ]) {
+    for (const key of streams.keys()) {
+      if (!key.startsWith(prefix)) continue
+      streams.delete(key)
+      rememberBoundedSet(completed, key)
+    }
+  }
+}
+
+function emptyReasoningStream() {
+  return {
+    hasSummary: false,
+    hasContent: false,
+    summaryEmitted: '',
+    contentEmitted: '',
+    emitted: '',
+    lastChannel: undefined,
+    lastSummaryIndex: undefined,
+    lastContentIndex: undefined,
+    pendingSummaryBreak: false,
+  }
+}
+
+function paragraphSeparator(prev, next) {
+  const trailing = /(?:\r?\n){2}$/.test(prev) ? 2 : /\r?\n$/.test(prev) ? 1 : 0
+  const leading = /^(?:\r?\n){2}/.test(next) ? 2 : /^\r?\n/.test(next) ? 1 : 0
+  const needed = 2 - trailing - leading
+  return needed > 0 ? '\n'.repeat(needed) : ''
+}
+
+function joinReasoningParts(parts) {
+  if (!Array.isArray(parts) || parts.length === 0) return ''
+  let out = ''
+  for (const entry of parts) {
+    const part = typeof entry === 'string' ? entry : typeof entry?.text === 'string' ? entry.text : ''
+    if (part === '') continue
+    if (out !== '') out += paragraphSeparator(out, part)
+    out += part
+  }
+  return out
+}
 
 function codexTotals(total) {
   if (total === null || typeof total !== 'object') return undefined
