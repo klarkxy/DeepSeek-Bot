@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { checkShownView, compileDeepUiLang } from '../../../../ds-bot/src/deep-view/core-lite.js'
 import { DEEP_VIEW_FENCE_LANGUAGES, DEEP_VIEW_HTML_FENCE_LANGUAGES, isDeepViewFenceLanguage, isDeepViewHtmlFenceLanguage } from '../../../../ds-bot/src/deep-view/fence-languages.js'
-import { applyChoiceCustomDraft, applyCustomOptionText, effectiveOptionSelection, initialChoiceCustomDraft, matchesPendingView, splitChatViews, toggleOptionSelection, viewFocusKey, viewHasControls, viewReminderLabel } from './inline-views.ts'
+import { applyChoiceCustomDraft, applyCustomOptionText, effectiveOptionSelection, initialChoiceCustomDraft, matchesPendingView, reconcileChoiceCustomDraft, splitChatViews, toggleOptionSelection, viewFocusKey, viewHasControls, viewReminderLabel } from './inline-views.ts'
 import { setLang, t } from '../../ui/i18n.ts'
 
 test('splitChatViews places transcript-backed views inline and falls back missing ones to the tail', () => {
@@ -139,4 +139,13 @@ test('choice allowCustom keeps independent draft across spaces and declared-opti
   assert.equal(s2.nextValue, 'Golang')
   assert.equal(initialChoiceCustomDraft('Golang', declared, false), 'Golang')
   assert.equal(initialChoiceCustomDraft('Go', declared, false), '')
+
+  // External value reset (e.g. streaming options signature reset) clears stale customDraft.
+  assert.equal(reconcileChoiceCustomDraft('Golang', 'Rust', 'Golang', declared, false), '')
+  assert.equal(reconcileChoiceCustomDraft(['Rust', 'My custom'], ['Rust'], 'My custom ', declared, true), '')
+  // External change to another custom value syncs customDraft to the new value.
+  assert.equal(reconcileChoiceCustomDraft('Rust', 'Zig', '', declared, false), 'Zig')
+  // Unchanged controlled value preserves active in-progress typing (such as declared prefix or trailing space).
+  assert.equal(reconcileChoiceCustomDraft('Go', 'Go', 'Go', declared, false), 'Go')
+  assert.equal(reconcileChoiceCustomDraft(['Rust', 'My custom'], ['Rust', 'My custom'], 'My custom ', declared, true), 'My custom ')
 })

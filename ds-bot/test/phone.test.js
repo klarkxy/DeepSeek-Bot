@@ -1214,6 +1214,17 @@ test('phone link coalesces rapid stream text deltas and flushes strictly before 
   const deltas = received.filter(ev => ev.phase === undefined)
   assert.ok(deltas.length < 10, `expected coalesced deltas, got ${deltas.length}`)
   assert.equal(deltas.map(ev => ev.text).join(''), 'x'.repeat(80), 'all text preserved in exact order before end')
+
+  received.length = 0
+  const target = { botId: 'm1', sessionId: 'm1', attemptId: 'att-2' }
+  desk.rt.publishFeed('stream', { ...target, phase: 'start' })
+  for (const [fenceBlock, text] of [[1, 'A'], [1, 'B'], [4, 'C'], [1, 'D']]) {
+    desk.rt.publishFeed('stream', { ...target, fenceBlock, text })
+  }
+  desk.rt.publishFeed('stream', { ...target, phase: 'end' })
+  await until(() => received, list => list.some(ev => ev.phase === 'end'))
+  assert.deepEqual(received.filter(ev => ev.phase === undefined).map(ev => [ev.fenceBlock, ev.text]),
+    [[1, 'AB'], [4, 'C'], [1, 'D']])
 })
 
 test('resolveRelayCloudIssuer caches HTTP 404 responses for /v1/auth-info', async () => {

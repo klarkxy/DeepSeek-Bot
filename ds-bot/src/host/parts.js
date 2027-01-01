@@ -8987,6 +8987,37 @@ export function install(rt) {
     return { humanBoundary, hiddenBotInputTurns }
   }
 
+  // The display block number counts visible rows, not model blocks. Recover
+  // the original text indices from the durable stream before filtering any rows.
+  function assistantTextFenceBlocks(data, texts) {
+    if (!Array.isArray(data.stream)) return []
+    const blocks = new Map()
+    for (const record of data.stream) {
+      const chunk = record?.type === 'chunk' ? record.chunk : record
+      const index = chunk?.index
+      if (!Number.isSafeInteger(index) || index < 0) continue
+      if (!blocks.has(index)) {
+        const text = chunk.type === 'text-chunks' || chunk.type === 'text-delta'
+          || (chunk.type === 'block-start' && chunk.blockType === 'text')
+        blocks.set(index, { text: text ? '' : undefined, closed: false })
+      }
+      const block = blocks.get(index)
+      if (block.closed) continue
+      if (chunk.type === 'block-end') {
+        block.text = chunk.block?.type === 'text' ? chunk.block.text : undefined
+        block.closed = true
+      } else if (block.text !== undefined) {
+        if (chunk.type === 'text-chunks' && Array.isArray(chunk.texts)) block.text += chunk.texts.join('')
+        else if (chunk.type === 'text-delta' && typeof chunk.text === 'string') block.text += chunk.text
+      }
+    }
+    const modelTexts = [...blocks]
+      .sort(([a], [b]) => a - b)
+      .filter(([, { text }]) => typeof text === 'string' && (!data.interrupted || text.trim() !== ''))
+    return modelTexts.length === texts.length && modelTexts.every(([, block], i) => block.text === texts[i])
+      ? modelTexts.map(([index]) => index) : []
+  }
+
   function displayItems(partId, events, session, seedTurn, options = {}) {
     if (!Array.isArray(events) || events.length === 0) return []
     if (events.length === 1) {
@@ -9046,9 +9077,9 @@ export function install(rt) {
     const liveBotTriggered = live !== undefined && live.userInput !== true && isBotRelayTrigger(live.info)
     let sawTurnBoundary = false
     let turnKind
-    const stamp = (event, item) => {
+    const stamp = (event, item, itemTurn = turn) => {
       if (typeof event.seq === 'number' && Number.isInteger(event.seq)) item.seq = event.seq
-      if (turn !== undefined) item.turn = turn
+      if (itemTurn !== undefined) item.turn = itemTurn
       items.push(item)
     }
     for (const [eventIndex, event] of events.entries()) {
@@ -9086,14 +9117,20 @@ export function install(rt) {
         const botTriggered = filterSilent && (turnKind === 'bot' || isLiveBotTurn)
         const step = typeof event.data?.step === 'number' && Number.isInteger(event.data.step) ? event.data.step : undefined
         const refs = rt.assistantMentionRefs?.(partId, event.seq)
-        const texts = content.filter(block => block?.type === 'text' && typeof block.text === 'string')
-          .map(block => stripToolCallTags(safeText(block.text))).filter(text => text.trim() !== '')
-        for (const [index, text] of texts.entries()) {
+        const rawTexts = content.flatMap(block => block?.type === 'text' && typeof block.text === 'string' ? [block.text] : [])
+        const fenceBlocks = assistantTextFenceBlocks(event.data ?? {}, rawTexts)
+        let visibleIndex = 0
+        for (const [index, raw] of rawTexts.entries()) {
+          const text = stripToolCallTags(safeText(raw))
+          if (text.trim() === '') continue
+          const mentionRefs = refs?.[visibleIndex++]
           if (filterSilent && shouldHideSilentText(text, botTriggered)) {
             strippedTurns.add(eventTurn)
             continue
           }
-          stamp(event, { kind: 'bot', text, time: event.time, ...(refs === undefined ? {} : { mentionRefs: refs[index] }), ...(step !== undefined ? { step } : {}) })
+          const fenceBlock = fenceBlocks[index]
+          const stampedTurn = (step !== undefined || fenceBlock !== undefined) && Number.isInteger(eventTurn) ? eventTurn : turn
+          stamp(event, { kind: 'bot', text, time: event.time, ...(refs === undefined ? {} : { mentionRefs }), ...(step !== undefined ? { step } : {}), ...(fenceBlock !== undefined ? { fenceBlock } : {}) }, stampedTurn)
         }
         continue
       }

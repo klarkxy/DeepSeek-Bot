@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { AssistantStreamAccumulator } from '@deepseek-ai/dsh-llm'
 import { apply } from '../index.js'
 import { fakeContext } from './fake-ctx.js'
 
@@ -875,6 +876,133 @@ test('HTTP feed stamps per-seq block ordinal on multi-block messages including i
       ['message', 'bot', 42, 2, 'Ready'],
     ],
   )
+})
+
+test('stream starts and reconnects identify the same reply step as the saved card', async t => {
+  const { ctx, call, stop, routes } = start()
+  t.after(stop)
+  await call('state')
+  const connect = async () => {
+    const next = reader(await routes['/api/bot/feed'].fetch(new Request('http://localhost/api/bot/feed')))
+    assert.equal((await next()).event, 'hello')
+    return next
+  }
+  const next = await connect()
+  const agent = { id: 'm1c' }
+  const address = { turn: 8, step: 3 }
+  emitStream(ctx, { agent, frame: { type: 'start', attemptId: 'a', ...address } })
+  const expected = { event: 'stream', data: { botId: 'm1', sessionId: 'm1c', attemptId: 'a', phase: 'start', ...address } }
+  assert.deepEqual(await next(), expected)
+  const replay = await connect()
+  assert.deepEqual(await replay(), expected)
+  const event = botMessage('card', 10, address.turn)
+  event.data.step = address.step
+  emitSessionEvent(ctx, agent, event)
+  const { data } = await next()
+  assert.equal(data.item.turn, address.turn)
+  assert.equal(data.item.step, address.step)
+})
+
+test('stream and saved row addresses agree after reconnect, even when a model block is not displayed', async t => {
+  const address = { turn: 8, step: 3 }
+  const firstText = { type: 'text', text: 'Intro' }
+  const emptyText = { type: 'text', text: ' ' }
+  const secondText = { type: 'text', text: '```deepui\nroot = Slider("Qty", 1, 10, 2, 1)\n```' }
+  const reasoning = { type: 'reasoning', text: 'Thinking' }
+  const chunks = [
+    { type: 'block-end', index: 0, block: reasoning },
+    { type: 'text-delta', index: 1, text: firstText.text },
+    { type: 'block-end', index: 2, block: emptyText },
+    { type: 'text-delta', index: 4, text: secondText.text.slice(0, 12) },
+    { type: 'text-delta', index: 4, text: secondText.text.slice(12) },
+    { type: 'block-end', index: 4, block: secondText },
+  ]
+  const accumulated = new AssistantStreamAccumulator()
+  chunks.forEach((chunk, time) => accumulated.push({ time, chunk }))
+  const saved = {
+    type: 'assistant/message', seq: 42, time: 10,
+    data: { ...address, message: { content: [reasoning, firstText, emptyText, secondText] }, stream: accumulated.snapshot() },
+  }
+  const interrupted = {
+    ...saved, seq: 43,
+    data: { ...saved.data, interrupted: true, message: { content: [reasoning, firstText, secondText] } },
+  }
+  const mismatched = { ...saved, seq: 44, data: { ...saved.data, stream: [] } }
+  const { ctx, call, stop, routes } = start({
+    pages: { 'm1c:end': { records: [saved, interrupted, mismatched].map(event => ({ event })), hasMore: false } },
+  })
+  t.after(stop)
+  await call('state')
+  const connect = async () => {
+    const next = reader(await routes['/api/bot/feed'].fetch(new Request('http://localhost/api/bot/feed')))
+    assert.equal((await next()).event, 'hello')
+    return next
+  }
+  const next = await connect()
+  const agent = { id: 'm1c' }
+  const emit = frame => emitStream(ctx, { agent, frame: { attemptId: 'blocks', ...frame } })
+  emit({ type: 'start', ...address })
+  for (const chunk of chunks) emit({ type: 'chunk', chunk })
+  assert.equal((await next()).data.phase, 'start')
+  for (const chunk of chunks.filter(chunk => chunk.type === 'text-delta')) {
+    const { data } = await next()
+    assert.deepEqual([data.fenceBlock, data.text], [chunk.index, chunk.text])
+  }
+  const replay = await connect()
+  assert.equal((await replay()).data.phase, 'start')
+  for (const [fenceBlock, text] of [[1, firstText.text], [4, secondText.text]]) {
+    const { data } = await replay()
+    assert.deepEqual([data.fenceBlock, data.text], [fenceBlock, text])
+  }
+  emitSessionEvent(ctx, agent, saved)
+  assert.deepEqual(await Promise.all([next, replay].map(async read => {
+    const first = (await read()).data.item
+    const second = (await read()).data.item
+    return [[first.block, first.fenceBlock], [second.block, second.fenceBlock]]
+  })), [[[0, 1], [1, 4]], [[0, 1], [1, 4]]])
+  const { value } = await call('chat', { botId: 'm1' })
+  const items = value.items.filter(item => item.kind === 'bot')
+  assert.deepEqual(items.map(item => [item.seq, item.fenceBlock]),
+    [[42, 1], [42, 4], [43, 1], [43, 4], [44, undefined], [44, undefined]])
+  assert.deepEqual(items.map(({ turn, step }) => ({ turn, step })), Array(6).fill(address))
+})
+
+test('assistantTextFenceBlocks sorts durable stream block indices ascending when records arrive out of order', async () => {
+  const firstText = { type: 'text', text: 'First block' }
+  const secondText = { type: 'text', text: 'Second block' }
+  const outOfOrder = {
+    seq: 51,
+    type: 'assistant/message',
+    time: 1_700_000_001_000,
+    data: {
+      turn: 9,
+      step: 1,
+      message: { content: [firstText, secondText] },
+      // Block index 4 appears before index 1 in the durable stream records.
+      stream: [
+        { type: 'chunk', chunk: { type: 'block-start', index: 4, blockType: 'text' } },
+        { type: 'chunk', chunk: { type: 'text-delta', index: 4, text: 'Second block' } },
+        { type: 'chunk', chunk: { type: 'block-end', index: 4, block: secondText } },
+        { type: 'chunk', chunk: { type: 'block-start', index: 1, blockType: 'text' } },
+        { type: 'chunk', chunk: { type: 'text-delta', index: 1, text: 'First block' } },
+        { type: 'chunk', chunk: { type: 'block-end', index: 1, block: firstText } },
+      ],
+    },
+  }
+  const { call, stop } = start({
+    pages: { 'm1c:end': { records: [{ event: outOfOrder }], hasMore: false } },
+  })
+  try {
+    await call('state')
+    const { value } = await call('chat', { botId: 'm1' })
+    const items = value.items.filter(item => item.kind === 'bot')
+    assert.deepEqual(items.map(item => [item.text, item.fenceBlock]), [
+      ['First block', 1],
+      ['Second block', 4],
+    ])
+  } finally {
+    stop()
+  }
 })
 
 test('HTTP feed correlates attemptId onto settled bot messages across steer user/message races without mis-tagging later non-streamed replies', async (t) => {

@@ -5,16 +5,18 @@ import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
 import { INKS } from '../../../../ds-bot/src/shared/inks.js'
 import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg'
-import { compileFormula, createScope, evaluate, isFormula, choiceValue, inputDefault, show } from '../../../../ds-bot/src/deep-view/core-lite.js'
+import { resolve, viewScope, compileFormula, createScope, evaluate, isFormula, choiceValue, inputDefault, show } from '../../../../ds-bot/src/deep-view/core-lite.js'
 import { t } from '../../ui/i18n.ts'
 import { DeepViewButton, DeepViewCard } from '../../ui/DeepViewCard.tsx'
 import { DotsIcon } from '../../ui/icons.tsx'
 import { radius, type as typeScale, type Palette } from '../../ui/tokens.ts'
 import { Markdown, Selecting, registerDeepViewFenceRenderer } from './markdown.tsx'
+import { fenceDraftKey, fenceInputs, type FenceEdits } from './deep-view-fence.ts'
+import { sliderPercent, sliderValue } from './view-slider.ts'
 import { computeTableWidths } from './markdown-model.ts'
 import { useTeam } from '../../team/context.tsx'
 import { clearDrafts, useDrafts, usePersistentState } from './draft-state.ts'
-import { applyChoiceCustomDraft, applyCustomOptionText, effectiveOptionSelection, initialChoiceCustomDraft, toggleOptionSelection } from './inline-views.ts'
+import { applyChoiceCustomDraft, applyCustomOptionText, effectiveOptionSelection, initialChoiceCustomDraft, reconcileChoiceCustomDraft, sameChoiceValue, toggleOptionSelection } from './inline-views.ts'
 import { settledFormFieldValue, settledViewValues, type SettledViewAnswer } from './settled.ts'
 
 const type = typeScale
@@ -149,10 +151,17 @@ function* walk(node: unknown): Generator<Record<string, unknown>> {
 function Node({ node, val, p, surfaceBg, readOnly, inputs, setInputs, answer, settledAnswer, done, draftKey }: {
   node: unknown; val: (v: unknown) => unknown; p: Palette; surfaceBg: string; readOnly: boolean
   inputs: Map<string, unknown>; setInputs: (fn: (m: Map<string, unknown>) => Map<string, unknown>) => void
-  answer: (id: string, action: string, values: unknown) => void; settledAnswer?: SettledViewAnswer; done: string | null; draftKey?: string
+  answer?: (id: string, action: string, values: unknown) => void; settledAnswer?: SettledViewAnswer; done: string | null; draftKey?: string
 }) {
   if (node === null || typeof node !== 'object') return null
   const n = node as Record<string, unknown>
+  // Keep user-derived formula output out of Markdown's link and image parser.
+  const prose = (source: unknown, color: string, result = val(source)) => {
+    const text = String(result ?? '')
+    return !answer && isFormula(source)
+      ? <Text style={{ color }}>{text}</Text>
+      : <Markdown text={text} p={p} textColor={color} />
+  }
   const kids = () => (Array.isArray(n.children) ? n.children.map((c, i) => <Node key={i} node={c} val={val} p={p} surfaceBg={surfaceBg} readOnly={readOnly} inputs={inputs} setInputs={setInputs} answer={answer} settledAnswer={settledAnswer} done={done} draftKey={draftKey} />) : null)
   switch (n.type) {
     case 'stack': return <View style={{ gap: 10 }}>{kids()}</View>
@@ -208,7 +217,7 @@ function Node({ node, val, p, surfaceBg, readOnly, inputs, setInputs, answer, se
     }
     case 'text': {
       const text = val(n.text)
-      return text === undefined ? <Placeholder p={p} /> : <Markdown text={String(text)} p={p} textColor={n.tone === 'muted' ? p.ink2 : p.ink} />
+      return text === undefined ? <Placeholder p={p} /> : prose(n.text, n.tone === 'muted' ? p.ink2 : p.ink, text)
     }
     case 'metric': {
       const value = val(n.value)
@@ -271,7 +280,7 @@ function Node({ node, val, p, surfaceBg, readOnly, inputs, setInputs, answer, se
     case 'callout': {
       const tones: Record<string, string> = { info: p.accent, good: p.green, warn: p.star, bad: p.danger }
       const c = tones[String(n.tone ?? 'info')] ?? p.accent
-      return <View style={[styles.callout, { backgroundColor: p.hover, borderLeftColor: c }]}><Markdown text={String(val(n.text) ?? '')} p={p} textColor={p.ink} /></View>
+      return <View style={[styles.callout, { backgroundColor: p.hover, borderLeftColor: c }]}>{prose(n.text, p.ink)}</View>
     }
     case 'sources': {
       const items = val(n.items)
@@ -289,15 +298,15 @@ function Node({ node, val, p, surfaceBg, readOnly, inputs, setInputs, answer, se
     case 'html':
       return (
         <View style={{ gap: 4 }}>
-          {n.summary !== undefined ? <Markdown text={String(val(n.summary) ?? '')} p={p} textColor={p.ink2} /> : null}
+          {n.summary !== undefined ? prose(n.summary, p.ink2) : null}
           <Text style={[type.caption, { color: p.ink3 }]}>{t('Open it on the computer')}</Text>
         </View>
       )
     case 'slider': {
       const id = String(n.id)
-      const min = Number(n.min ?? 0), max = Number(n.max ?? 100), step = Number(n.step ?? 1)
+      const min = Number(n.min ?? 0), max = Number(n.max ?? 100), step = n.step === undefined || n.step === null ? undefined : Number(n.step)
       const value = Number(inputs.get(id) ?? n.value ?? min)
-      const snap = (v: number) => Math.min(max, Math.max(min, Math.round((min + (v / 100) * (max - min)) / step) * step))
+      const snap = (v: number) => sliderValue(v, min, max, step)
       const set = (v: number) => { if (!readOnly) setInputs(prev => new Map(prev).set(id, snap(v))) }
       return (
         <View style={{ gap: 2 }}>
@@ -305,7 +314,7 @@ function Node({ node, val, p, surfaceBg, readOnly, inputs, setInputs, answer, se
             <Text style={[type.caption, { color: p.ink2, flex: 1, minWidth: 0 }]}>{String(val(n.label) ?? '')}</Text>
             <Text style={[type.caption, { color: p.ink, flexShrink: 0 }]}>{value}{n.unit !== undefined ? ` ${String(val(n.unit) ?? '')}` : ''}</Text>
           </View>
-          <SliderTrack p={p} percent={(value - min) / Math.max(1e-9, max - min) * 100} disabled={readOnly} onPercent={set} />
+          <SliderTrack p={p} percent={sliderPercent(value, min, max)} disabled={readOnly} onPercent={set} />
         </View>
       )
     }
@@ -326,7 +335,9 @@ function Node({ node, val, p, surfaceBg, readOnly, inputs, setInputs, answer, se
       )
     }
     case 'choice':
-      return <ChoiceNode n={n} val={val} p={p} readOnly={readOnly} inputs={inputs} setInputs={setInputs} />
+      // A tab panel reuses its child slot, so the field must remount with its own control id
+      // instead of showing the text typed for the panel it replaced.
+      return <ChoiceNode key={String(n.id)} n={n} val={val} p={p} readOnly={readOnly} inputs={inputs} setInputs={setInputs} />
     case 'input': {
       const id = String(n.id)
       const value = String(inputs.get(id) ?? n.value ?? '')
@@ -374,23 +385,25 @@ function Node({ node, val, p, surfaceBg, readOnly, inputs, setInputs, answer, se
       )
     }
     case 'options':
+      if (!answer) return <OptionsNode n={n} p={p} readOnly answer={() => {}} />
       return <OptionsNode n={n} p={p} readOnly={readOnly} answer={answer} selected={settledViewValues(settledAnswer, n.id)?.selected} draftKey={draftKey} />
     case 'confirm': {
       const id = String(n.id)
       return (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-          <DeepViewButton label={String(val(n.cancelLabel) ?? t('Cancel'))} variant="secondary" disabled={readOnly} p={p}
-            onPress={() => answer(id, 'confirm', { confirmed: false })} />
-          <DeepViewButton label={String(val(n.confirmLabel) ?? t('Confirm'))} variant="primary" disabled={readOnly} p={p}
-            onPress={() => answer(id, 'confirm', { confirmed: true })} />
+          <DeepViewButton label={String(val(n.cancelLabel) ?? t('Cancel'))} variant="secondary" disabled={readOnly || !answer} p={p}
+            onPress={() => answer?.(id, 'confirm', { confirmed: false })} />
+          <DeepViewButton label={String(val(n.confirmLabel) ?? t('Confirm'))} variant="primary" disabled={readOnly || !answer} p={p}
+            onPress={() => answer?.(id, 'confirm', { confirmed: true })} />
         </View>
       )
     }
     case 'form':
+      if (!answer) return <FormNode n={n} val={val} p={p} readOnly answer={() => {}} />
       return <FormNode n={n} val={val} p={p} readOnly={readOnly} answer={answer} submittedFields={settledViewValues(settledAnswer, n.id)?.fields} draftKey={draftKey} />
     case 'submit':
-      return <DeepViewButton label={String(val(n.label) ?? t('Submit'))} variant="primary" disabled={readOnly} p={p} fullWidth
-        onPress={() => answer(String(n.id), 'submit', {})} />
+      return <DeepViewButton label={String(val(n.label) ?? t('Submit'))} variant="primary" disabled={readOnly || !answer} p={p} fullWidth
+        onPress={() => answer?.(String(n.id), 'submit', {})} />
     default: return null
   }
 }
@@ -405,21 +418,30 @@ function ChoiceNode({ n, val, p, readOnly, inputs, setInputs }: {
   const declaredValues = useMemo(() => new Set(options.map(choiceValue)), [options])
   const current = inputs.get(id) ?? inputDefault(n)
   const [customDraft, setCustomDraft] = useState(() => initialChoiceCustomDraft(current, declaredValues, multi))
+  const lastCurrentRef = useRef(current)
+  if (!sameChoiceValue(lastCurrentRef.current, current)) {
+    const synced = reconcileChoiceCustomDraft(lastCurrentRef.current, current, customDraft, declaredValues, multi)
+    lastCurrentRef.current = current
+    if (synced !== customDraft) setCustomDraft(synced)
+  }
   const short = !multi && !allowCustom && options.every(o => String(choiceValue(o)).length <= 12)
   const pick = (v: unknown) => {
     if (readOnly) return
     if (multi) {
       const list = Array.isArray(current) ? current : []
       const next = list.includes(v) ? list.filter(item => item !== v) : [...list, v]
+      lastCurrentRef.current = next
       setInputs(prev => new Map(prev).set(id, next))
     } else {
       if (customDraft !== '') setCustomDraft('')
+      lastCurrentRef.current = v
       setInputs(prev => new Map(prev).set(id, v))
     }
   }
   const updateCustom = (raw: string) => {
     if (readOnly) return
     const { draft, nextValue } = applyChoiceCustomDraft(current, raw, declaredValues, inputDefault(n), multi)
+    lastCurrentRef.current = nextValue
     setCustomDraft(draft)
     setInputs(prev => new Map(prev).set(id, nextValue))
   }
@@ -456,7 +478,7 @@ function ChoiceNode({ n, val, p, readOnly, inputs, setInputs }: {
 function TabsNode({ n, val, p, surfaceBg, readOnly, inputs, setInputs, answer, settledAnswer, done, draftKey }: {
   n: Record<string, unknown>; val: (v: unknown) => unknown; p: Palette; surfaceBg: string; readOnly: boolean
   inputs: Map<string, unknown>; setInputs: (fn: (m: Map<string, unknown>) => Map<string, unknown>) => void
-  answer: (id: string, action: string, values: unknown) => void; settledAnswer?: SettledViewAnswer; done: string | null; draftKey?: string
+  answer?: (id: string, action: string, values: unknown) => void; settledAnswer?: SettledViewAnswer; done: string | null; draftKey?: string
 }) {
   const children = Array.isArray(n.children) ? n.children as Record<string, unknown>[] : []
   const [active, setActive] = useState(0)
@@ -721,6 +743,23 @@ const styles = StyleSheet.create({
   dismiss: { alignSelf: 'center', paddingVertical: 4 },
 })
 
-registerDeepViewFenceRenderer(({ title, root, p, sessionId }) => (
-  <ViewCard sessionId={sessionId ?? ''} title={title} root={root} p={p} readOnly displayOnly unframed />
-))
+// A Markdown fence has local controls but no pending request. Keep the RPC
+// and answer callbacks exclusive to tool cards, including inside nested tabs.
+function LocalFence({ title, root, p, draftKey, surfaceBg }: { title?: string; root: unknown; p: Palette; draftKey?: string; surfaceBg: string }) {
+  const [edits, setEdits] = usePersistentState<FenceEdits>(draftKey, () => new Map())
+  const { values } = useMemo(() => fenceInputs(root, edits), [root, edits])
+  const lookup = useMemo(() => viewScope(root, Object.fromEntries(values)), [root, values])
+  return (
+    <DeepViewCard variant="unframed" title={title} p={p}>
+      <Node node={root} val={value => resolve(value, lookup)} p={p} surfaceBg={surfaceBg}
+        readOnly={draftKey === undefined} done={null} inputs={values}
+        setInputs={change => setEdits(prev => fenceInputs(root, prev).update(change))} />
+    </DeepViewCard>
+  )
+}
+
+// A fence sits on the Markdown surface that renders it, so charts take that background.
+registerDeepViewFenceRenderer(({ title, root, p, sessionId, fenceKey, bg }) => {
+  const key = fenceDraftKey(sessionId, fenceKey)
+  return <LocalFence key={key} title={title} root={root} p={p} draftKey={key} surfaceBg={bg ?? p.bubble} />
+})
