@@ -231,7 +231,7 @@ export function toolNamesOf(ctx, agent) {
 // bindings a PTC root's programs call, inherited scheduling tools included —
 // resolve through `registered(name, scope)` (#2624 P1). Up to 0.2.2, `get` is
 // itself the registration lookup, so it stays the fallback.
-export function toolSchemasByName(ctx, agent, names) {
+export function toolSchemasByName(ctx, agent, names, accepts = () => true) {
   const lookup = (tools) => typeof tools?.getRegistration === 'function' ? name => tools.getRegistration(name, agent)
     : typeof tools?.registered === 'function' ? name => tools.registered(name, agent)
       : typeof tools?.get === 'function' ? name => tools.get(name, agent)
@@ -247,7 +247,7 @@ export function toolSchemasByName(ctx, agent, names) {
     } catch {
       return undefined
     }
-    const schema = projectToolSchemaEntry(entry)
+    const schema = accepts(entry) ? projectToolSchemaEntry(entry) : undefined
     if (schema !== undefined) projected.push(schema)
   }
   return projected
@@ -4515,6 +4515,9 @@ export function install(rt) {
     const hidden = new Set([...HIDDEN_TOOLS, ...hiddenSessionTools(id, agent)])
     const localCli = rt.contextRuntime?.isLocal?.(agent?.session ?? id) === true
     const bridged = localCli ? new Set([...rt.teamTools.map(def => def.name), 'approve_agent_action']) : undefined
+    const mounted = localCli ? rt.mountedMcpOf?.(id, agent) : undefined
+    const mcpTools = new Set(mounted?.tools.map(tool => tool.name))
+    const mcpSections = new Set(mounted?.sections.map(section => section.name))
     const scopedTools = scoped.get(id)?.added
     const hasBridgedTool = name => bridged?.has(name) && !hidden.has(name) && scopedTools?.has(name) === true
     const dropTool = tool => hidden.has(tool?.name) || rt.workerToolAllowed?.(id, tool?.name) === false || isConnectorDeniedTool(rt.selfOf(id), tool?.name)
@@ -4524,7 +4527,10 @@ export function install(rt) {
       if (typeof name === 'string' && name.startsWith('tool:')) {
         const toolName = name.slice(5)
         if (rt.workerToolAllowed?.(id, toolName) === false) return true
-        return hidden.has(toolName) || (bridged !== undefined && !bridged.has(toolName))
+        return hidden.has(toolName) || (localCli && !bridged.has(toolName) && !mcpTools.has(toolName))
+      }
+      if (localCli && typeof name === 'string' && name.startsWith('mcp:')) {
+        return rt.isRouterPrimarySession?.(id) === true || !mcpSections.has(name)
       }
       // Plugins can contribute tool instructions outside the tool: namespace.
       // Local CLIs need only DS Bot context and prose for bridged tools.

@@ -1706,11 +1706,14 @@ test('codex app-server: non-SSE client refreshes tools/list on next turn after c
   const recordPath = join(dir, 'rpc.jsonl')
   const records = {}
   let hasGroup = false
-  const makeTool = name => ({ name, description: name, parameters: { type: 'object', properties: {} } })
+  let groupArg = 'name'
+  const makeTool = (name, arg) => ({ name, description: name, parameters: arg === undefined
+    ? { type: 'object', properties: {} }
+    : { type: 'object', properties: { [arg]: { type: 'string' } }, required: [arg] } })
   const adapter = makeAdapter({
     records,
     codexArgs: ['--cache-mcp-tools', '--record', recordPath],
-    toolsFor: () => (hasGroup ? [makeTool('create_group'), makeTool('update_group')] : [makeTool('create_group')]),
+    toolsFor: () => (hasGroup ? [makeTool('create_group'), makeTool('update_group', groupArg)] : [makeTool('create_group')]),
   })
   t.after(() => adapter.dispose())
 
@@ -1762,6 +1765,13 @@ test('codex app-server: non-SSE client refreshes tools/list on next turn after c
   const turn3 = await collect(adapter.stream(options('s1', turn1Msgs, { provider: 'local-codex-cli' })))
   assert.equal(turn3.text, 'create_group, update_group')
   assert.equal(adapter.live.get('s1').engine.child, secondChild)
+
+  groupArg = 'title'
+  turn1Msgs.push(user('m5', 'cached-team-schema update_group'))
+  const turn4 = await collect(adapter.stream(options('s1', turn1Msgs, { provider: 'local-codex-cli' })))
+  assert.equal(turn4.text, '["title"]')
+  assert.notEqual(adapter.live.get('s1').engine.child, secondChild, 'an argument-only edit refreshes the cached catalog')
+  assert.equal(records.s1.cliSessionId, threadId)
 })
 
 test('codex app-server: idle tool scope change without notifyToolsChanged still refreshes tools/list on next turn (#2565)', async (t) => {
@@ -3802,6 +3812,15 @@ test('ownToolCall and hasExplicitExternalServer enforce exact per-session alias 
   assert.equal(mcp.closed, true)
   assert.equal(mcp.exposedToolNames().size, 0)
 
+  let packTools = [{ name: 'message_bot', description: 'Message another Bot', parameters: { type: 'object', properties: {} } }]
+  const livePackMcp = new LoopbackMcp(() => packTools, async () => ({ text: 'ok' }), { allowLivePacks: true })
+  assert.equal(livePackMcp.exposedToolNames().has(META_LIST_TOOLS), false)
+  assert.equal(livePackMcp.exposedToolNames().has(META_CALL_TOOL), false)
+  packTools = [...packTools, { name: 'use_pack', description: 'Load a pack', parameters: { type: 'object', properties: {} } }]
+  assert.equal(livePackMcp.exposedToolNames().has(META_LIST_TOOLS), true)
+  assert.equal(livePackMcp.exposedToolNames().has(META_CALL_TOOL), true)
+  livePackMcp.close()
+
   // Progressive-disclosure meta tools remain in exposedToolNames() after liveTools()
   // shrinks below schemaBudget until a refreshed tools/list, rebind(), or close(),
   // and repeated lookups hit the cache without re-running packMcpTools/flattenSchema.
@@ -4682,6 +4701,40 @@ test('OpenCode probes an uninspected model after the catalog probe times out', a
   assert.deepEqual(concurrent.reasoning?.efforts.map(effort => effort.id), ['low', 'high', 'max'])
 })
 
+test('Codex uses an MCP tool loaded by use_pack in the same turn without refreshing its cached catalog', async (t) => {
+  let loaded = false
+  const adapter = makeAdapter({
+    codexArgs: ['--cache-mcp-tools'],
+    toolsFor: () => [
+      { name: 'use_pack' },
+      ...(loaded ? [{ name: 'mcp__inventory__lookup', parameters: {
+        type: 'object', properties: { sku: { type: 'string' } }, required: ['sku'],
+      } }] : []),
+    ],
+  })
+  t.after(() => adapter.dispose())
+  const messages = [user('m1', 'call-pack-tool inventory')]
+  const stream = () => collect(adapter.stream(options('s1', messages, { provider: 'local-codex-cli' })))
+  const usePack = await stream()
+  assert.equal(usePack.finish.kind, 'tool-calls')
+  assert.equal(usePack.calls[0]?.name, 'use_pack')
+  const child = adapter.live.get('s1').engine.child
+
+  loaded = true
+  adapter.notifyToolsChanged('s1')
+  messages.push(toolResult('m2', usePack.calls[0].id, 'inventory: ready'))
+  const lookup = await stream()
+  assert.equal(lookup.finish.kind, 'tool-calls')
+  assert.equal(lookup.calls[0]?.name, 'mcp__inventory__lookup')
+  assert.deepEqual(JSON.parse(lookup.calls[0].arguments), { sku: 'sample' })
+
+  messages.push(toolResult('m3', lookup.calls[0].id, 'sample result'))
+  const done = await stream()
+  assert.equal(done.finish.kind, 'stop')
+  assert.equal(done.text, 'sample result')
+  assert.equal(adapter.live.get('s1').engine.child, child)
+})
+
 test('the loopback bridge carries the DSH schedule tools alongside the team tools', async (t) => {
   const ctx = fakeContext()
   // A custom agent holds its route whether or not a CLI is on this machine, so the
@@ -4712,6 +4765,130 @@ test('the loopback bridge carries the DSH schedule tools alongside the team tool
   for (const name of ['bash', 'read_file', 'delegate_work']) {
     assert.ok(!bridged.includes(name), `${name} stays out`)
   }
+})
+
+test('the loopback bridge carries MCP capabilities attached to that Bot', async (t) => {
+  const agents = new Map()
+  const ctx = fakeContext({ services: { agents } })
+  const bots = {
+    n: { id: 'n', capabilities: ['broken', 'layerfs-admin', 'notes'] },
+    other: { id: 'other', capabilities: [] },
+    pack: { id: 'pack', capabilities: [] },
+  }
+  const rt = {
+    ctx,
+    state: { bots, localAgents: { custom: [{ id: 'x', name: 'X', command: process.execPath, args: [] }], sessions: {} } },
+    teamTools: [{ name: 'message_bot' }],
+    warn() {},
+    save: async () => {},
+    botOf: id => bots[id],
+    selfOf: sessionId => sessionId === 's-other' ? 'other' : sessionId === 's-pack' ? 'pack' : 'n',
+    capabilityLibraryView: () => { throw new TypeError('pack items are not iterable') },
+    loadedPacksOf: sessionId => sessionId === 's-pack' ? new Set(['broken', 'ops']) : new Set(),
+  }
+  installLocalAgents(rt)
+  t.after(() => ctx.dispose())
+  const adapter = ctx.adapters?.[0]?.adapter
+  const given = ['message_bot', 'bash', 'mcp__layerfs-admin__store_list', 'mcp__notes__read', 'mcp__other-mcp__ping', 'schedule_create']
+    .map(name => ({ name, description: name, parameters: { type: 'object', properties: {} } }))
+  const [teamTool, , mcpTool, , foreignTool, scheduleTool] = given
+  let mounted = [mcpTool]
+  rt.mountedMcpOf = (id, scope) => {
+    assert.equal(scope, agents.get(id))
+    return { tools: id === 's-n' || id === 's-pack' ? mounted : [], sections: [] }
+  }
+  const namesOf = sessionId => adapter.deps.toolsFor({ tools: given, sessionId }, sessionId).map(tool => tool.name)
+  const own = namesOf('s-n')
+  assert.ok(own.includes('mcp__layerfs-admin__store_list'), 'an attached MCP capability crosses')
+  assert.ok(own.includes('message_bot'), 'team tools still cross')
+  assert.ok(own.includes('schedule_create'), 'harness schedule tools still cross')
+  for (const name of ['bash', 'mcp__notes__read', 'mcp__other-mcp__ping']) {
+    assert.ok(!own.includes(name), `${name} stays out`)
+  }
+  assert.ok(!namesOf('s-other').includes('mcp__layerfs-admin__store_list'), 'another Bot does not receive it')
+  assert.ok(namesOf('s-pack').includes('mcp__layerfs-admin__store_list'), 'a pack loaded in this session crosses')
+  assert.ok(!adapter.deps.toolsFor({ tools: given }).some(tool => tool.name === 'mcp__layerfs-admin__store_list'), 'a call with no session does not guess')
+
+  const expected = [teamTool.name, scheduleTool.name, mcpTool.name]
+  const agent = ctx.scopeAgent('s-pack')
+  agents.set('s-pack', agent)
+  delete ctx.tools.schemas
+  const ptcOptions = { sessionId: 's-pack', tools: [{ name: 'run_code' }] }
+  const bridged = options => adapter.deps.toolsFor(options).map(tool => tool.name)
+  ctx.tools.getAll = scope => {
+    assert.equal(scope, agent)
+    return given
+  }
+  assert.deepEqual(bridged(ptcOptions), [teamTool.name, mcpTool.name, scheduleTool.name])
+  mounted = []
+  assert.deepEqual(bridged(ptcOptions), [teamTool.name, scheduleTool.name], 'a same-named connector stays out when the mount fails')
+
+  ctx.tools.getAll = () => ptcOptions.tools
+  const registrations = new Map([teamTool, scheduleTool, mcpTool, foreignTool].map(tool => [tool.name, tool]))
+  const probes = []
+  ctx.tools.registered = (name, scope) => {
+    assert.equal(scope, agent)
+    probes.push(name)
+    return registrations.get(name)
+  }
+  mounted = [mcpTool, mcpTool]
+  assert.deepEqual(bridged(ptcOptions), expected)
+  assert.equal(probes.filter(name => name === mcpTool.name).length, 1)
+  assert.ok(!probes.includes(foreignTool.name))
+  registrations.set(mcpTool.name, { ...mcpTool, description: 'same-named custom connector' })
+  assert.deepEqual(bridged(ptcOptions), [teamTool.name, scheduleTool.name], 'a probe cannot substitute a different registration')
+
+  // DSH 0.3.0 wraps registered tool definitions with `.origin` pointing to the
+  // underlying definition; own wrapped MCP mounts must pass while wrapped
+  // foreign connectors with the same name remain rejected across both live
+  // enumeration and PTC per-name probing.
+  const wrappedOwn = { ...mcpTool, origin: mcpTool }
+  const wrappedForeign = { ...mcpTool, description: 'wrapped foreign connector', origin: { ...mcpTool, description: 'foreign origin' } }
+  mounted = [mcpTool]
+  registrations.set(mcpTool.name, wrappedOwn)
+  assert.deepEqual(bridged(ptcOptions), expected, 'DSH 0.3.0 .origin-wrapped own MCP mount crosses under PTC probing')
+  registrations.set(mcpTool.name, wrappedForeign)
+  assert.deepEqual(bridged(ptcOptions), [teamTool.name, scheduleTool.name], 'DSH 0.3.0 .origin-wrapped foreign connector stays out under PTC probing')
+
+  ctx.tools.getAll = scope => {
+    assert.equal(scope, agent)
+    return [teamTool, wrappedOwn, scheduleTool]
+  }
+  registrations.set(mcpTool.name, wrappedOwn)
+  assert.deepEqual(bridged(ptcOptions), [teamTool.name, mcpTool.name, scheduleTool.name], 'DSH 0.3.0 .origin-wrapped own MCP mount crosses under bulk enumeration')
+  registrations.set(mcpTool.name, wrappedForeign)
+  assert.deepEqual(bridged(ptcOptions), [teamTool.name, scheduleTool.name], 'DSH 0.3.0 .origin-wrapped foreign connector stays out under bulk enumeration')
+  ctx.tools.getAll = () => ptcOptions.tools
+
+  // DSH 0.4.0 exposes `getRegistration` as the public registration lookup;
+  // verify it takes precedence over `registered` and still enforces `accepts`.
+  ctx.tools.getRegistration = (name, scope) => {
+    assert.equal(scope, agent)
+    return registrations.get(name)
+  }
+  registrations.set(mcpTool.name, wrappedOwn)
+  assert.deepEqual(bridged(ptcOptions), expected, 'DSH 0.4.0 getRegistration admits .origin-wrapped own MCP mount')
+  registrations.set(mcpTool.name, wrappedForeign)
+  assert.deepEqual(bridged(ptcOptions), [teamTool.name, scheduleTool.name], 'DSH 0.4.0 getRegistration rejects .origin-wrapped foreign connector')
+  rt.workerToolAllowed = (_id, name) => !name.startsWith('mcp__')
+  registrations.set(mcpTool.name, wrappedOwn)
+  assert.deepEqual(bridged(ptcOptions), [teamTool.name, scheduleTool.name], 'disallowed worker/router sessions exclude mounted MCP tools')
+  delete rt.workerToolAllowed
+  delete ctx.tools.getRegistration
+
+  const secondTool = { ...mcpTool, name: 'mcp__layerfs-admin__store_get' }
+  mounted = [secondTool]
+  registrations.set(secondTool.name, secondTool)
+  const staleOptions = { ...ptcOptions, tools: [...ptcOptions.tools, mcpTool] }
+  assert.deepEqual(bridged(staleOptions), [teamTool.name, scheduleTool.name, secondTool.name])
+  registrations.delete(secondTool.name)
+  assert.deepEqual(bridged(staleOptions), [teamTool.name, scheduleTool.name], 'a missing live binding stays out')
+
+  delete ctx.tools.registered
+  rt.scopedToolsOf = () => [teamTool]
+  assert.deepEqual(bridged(staleOptions), [teamTool.name, secondTool.name], 'the no-probe fallback uses current mounted schemas')
+  mounted = []
+  assert.deepEqual(bridged(staleOptions), [teamTool.name], 'unregistered tools do not return from the turn snapshot')
 })
 
 test('clearing reasoningEffort restores ACP thought_level after session/load and Host restart', async (t) => {
