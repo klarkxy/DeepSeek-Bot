@@ -196,58 +196,60 @@ function autoLayoutFlow(nodes, edges, direction, groups) {
   if (!allMissing && !allZero && !anyBothMissing) return { nodes, groups: flowGroupBoxes(list, nodes) }
 
   const ids = nodes.map(item => (typeof item.id === 'string' ? item.id : ''))
-  const indexById = new Map(ids.map((id, index) => [id, index]))
-  const outgoing = Array.from({ length: nodes.length }, () => [])
-  const indegree = new Array(nodes.length).fill(0)
-  const links = []
-  for (const edge of Array.isArray(edges) ? edges : []) {
-    if (!isRecord(edge)) continue
-    const u = indexById.get(edge.source)
-    const v = indexById.get(edge.target)
-    if (u === undefined || v === undefined || u === v) continue
-    outgoing[u].push(v)
-    indegree[v] += 1
-    links.push([edge.source, edge.target])
-  }
-
-  const rank = new Array(nodes.length).fill(0)
-  const remaining = [...indegree]
-  const settled = new Array(nodes.length).fill(false)
-  let processed = 0
-  while (processed < nodes.length) {
-    const queue = []
-    for (let index = 0; index < nodes.length; index += 1) if (!settled[index] && remaining[index] <= 0) queue.push(index)
-    if (queue.length === 0) {
-      const next = settled.findIndex(value => !value)
-      if (next >= 0) queue.push(next)
+  const vertical = direction !== 'LR'
+  const ranksep = (Array.isArray(edges) && edges.some(edge => edge?.label))
+    ? (vertical ? 44 : 120) : (vertical ? 24 : 64)
+  if (dagreLib === null) {
+    const indexById = new Map(ids.map((id, index) => [id, index]))
+    const outgoing = Array.from({ length: nodes.length }, () => [])
+    const indegree = Array.from({ length: nodes.length }, () => 0)
+    for (const edge of Array.isArray(edges) ? edges : []) {
+      if (!isRecord(edge)) continue
+      const u = indexById.get(edge.source)
+      const v = indexById.get(edge.target)
+      if (u === undefined || v === undefined || u === v) continue
+      outgoing[u].push(v)
+      indegree[v] += 1
     }
-    for (const u of queue) {
-      settled[u] = true
-      processed += 1
-      for (const v of outgoing[u]) {
-        if (!settled[v]) rank[v] = Math.max(rank[v], Math.min(nodes.length - 1, rank[u] + 1))
-        remaining[v] -= 1
+
+    const rank = Array.from({ length: nodes.length }, () => 0)
+    const remaining = [...indegree]
+    const settled = Array.from({ length: nodes.length }, () => false)
+    let processed = 0
+    while (processed < nodes.length) {
+      const queue = []
+      for (let index = 0; index < nodes.length; index += 1) if (!settled[index] && remaining[index] <= 0) queue.push(index)
+      if (queue.length === 0) {
+        const next = settled.findIndex(value => !value)
+        if (next >= 0) queue.push(next)
+      }
+      for (const u of queue) {
+        settled[u] = true
+        processed += 1
+        for (const v of outgoing[u]) {
+          if (!settled[v]) rank[v] = Math.max(rank[v], Math.min(nodes.length - 1, rank[u] + 1))
+          remaining[v] -= 1
+        }
       }
     }
-  }
-  const rankdir = direction === 'LR' || direction === 'TB' ? direction : Math.max(...rank, 0) >= 4 ? 'TB' : 'LR'
-
-  if (dagreLib === null) {
     const byRank = new Map()
     for (let index = 0; index < nodes.length; index += 1) {
       const listAtRank = byRank.get(rank[index]) ?? []
       listAtRank.push(index)
       byRank.set(rank[index], listAtRank)
     }
+    const breadth = Math.max(...Array.from(byRank.values(), row => row.length))
     const placed = nodes.map((item, index) => {
       const needs = allMissing || allZero || (item.x === undefined && item.y === undefined)
       if (!needs) return item
       const col = rank[index]
-      const row = (byRank.get(col) ?? []).indexOf(index)
+      // Center narrower ranks so a fork and its join align on native clients.
+      const peers = byRank.get(col)
+      const row = peers.indexOf(index) + (breadth - peers.length) / 2
       const next = {}
       for (const key of Object.keys(item)) setOwn(next, key, item[key])
-      setOwn(next, 'x', rankdir === 'TB' ? row * (FLOW_NODE_WIDTH + 44) : col * (FLOW_NODE_WIDTH + 76))
-      setOwn(next, 'y', rankdir === 'TB' ? col * (FLOW_NODE_HEIGHT + 76) : row * (FLOW_NODE_HEIGHT + 44))
+      setOwn(next, 'x', vertical ? row * (FLOW_NODE_WIDTH + 16) : col * (FLOW_NODE_WIDTH + ranksep))
+      setOwn(next, 'y', vertical ? col * (FLOW_NODE_HEIGHT + ranksep) : row * (FLOW_NODE_HEIGHT + 24))
       return next
     })
     return { nodes: placed, groups: flowGroupBoxes(list, placed) }
@@ -256,12 +258,19 @@ function autoLayoutFlow(nodes, edges, direction, groups) {
   let graph
   try {
     graph = new dagreLib.graphlib.Graph({ directed: true, multigraph: false, compound: list.length > 0 })
-    graph.setGraph({ rankdir, nodesep: 44, ranksep: 76, marginx: 0, marginy: 0 })
+    graph.setGraph({ rankdir: vertical ? 'BT' : 'LR', ranker: 'longest-path', nodesep: 24, ranksep, marginx: 0, marginy: 0 })
     graph.setDefaultEdgeLabel(() => ({}))
     for (const id of ids) if (id !== '') graph.setNode(id, { width: FLOW_NODE_WIDTH, height: FLOW_NODE_HEIGHT })
     for (const group of list) graph.setNode(`group:${group.id}`, {})
     for (const group of list) for (const nodeId of group.nodes) if (graph.hasNode(nodeId)) graph.setParent(nodeId, `group:${group.id}`)
-    for (const [source, target] of links) if (graph.hasNode(source) && graph.hasNode(target)) graph.setEdge(source, target)
+    // Reverse both the axis and edges to keep short branches near their fork.
+    // Only the layout engine sees reversed links, never the stored diagram.
+    const links = Array.isArray(edges) ? edges.filter(isRecord) : []
+    for (const { source, target } of vertical ? links.reverse() : links) {
+      if (source === target || !graph.hasNode(source) || !graph.hasNode(target)) continue
+      if (vertical) graph.setEdge(target, source)
+      else graph.setEdge(source, target)
+    }
     dagreLib.layout(graph)
   } catch {
     return { nodes, groups: flowGroupBoxes(list, nodes) }

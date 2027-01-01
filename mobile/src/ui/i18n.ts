@@ -21,6 +21,7 @@ const MOBILE_SENSE = new Set(['New', 'Light', 'Back', 'Unknown', 'Verified',
   'Files', 'Active', 'Blocked', 'Month', 'Steps', 'System', 'Private', 'Status'])
 
 const MOBILE_ZH: Record<string, string> = {
+  'Show diagram': '显示流程图',
   'queued': '排队中',
   'answer': '回答',
   'view': '卡片',

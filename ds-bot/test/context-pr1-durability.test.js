@@ -1187,7 +1187,7 @@ test('B20: failed post-move forward retries automatically via backoff without du
 })
 
 test('B2-steer: mid-turn pruning uses turn/start so a mid-turn steer does not expose earlier tool results of the same turn', async (t) => {
-  const oldHugeOutput = 'TURN1_OLD_LOG '.repeat(5_000) // ~70k chars (~17.5k tokens)
+  const oldHugeOutput = 'TURN1_OLD_LOG '.repeat(4_000) // ~56k chars (~14k tokens)
   const turn2FirstOutput = `T2_FIRST_HEAD ${'T2_FIRST_KEEP '.repeat(700)} T2_FIRST_TAIL` // ~10k chars (>8192)
   const turn2SecondOutput = `T2_SECOND_HEAD ${'T2_SECOND_KEEP '.repeat(700)} T2_SECOND_TAIL` // ~10k chars (>8192)
   const { rt, agent, calls, runTurn } = await bootRealDshBot(t, {

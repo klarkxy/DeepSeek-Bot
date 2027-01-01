@@ -129,7 +129,10 @@ test('MapLibre\'s own styles neither flatten the map nor stretch its pins', asyn
   const harness = process.env.DSH_HARNESS ?? join(import.meta.dirname, '..', 'dev', 'harness')
   const { JSDOM } = createRequire(join(harness, 'package.json'))('jsdom')
   const { window } = new JSDOM('<div class="bt-q"><div class="dvui-root"><div class="dvui-map"><div class="dvui-map-frame"><div class="dvui-map-host maplibregl-map"><button class="dvui-map-pin maplibregl-marker"></button></div></div></div></div></div>')
-  for (const css of [CONVERSATION_CSS, DEEP_VIEW_CSS]) window.document.head.append(Object.assign(window.document.createElement('style'), { textContent: css }))
+  // The lazy map loader appends MapLibre's stylesheet after the card styles.
+  const { vendorCss } = await import('../src/deep-view/react/vendor-css.generated.js')
+  assert.match(vendorCss, /\.maplibregl-map\b/)
+  for (const css of [CONVERSATION_CSS, DEEP_VIEW_CSS, vendorCss]) window.document.head.append(Object.assign(window.document.createElement('style'), { textContent: css }))
   const style = selector => window.getComputedStyle(window.document.querySelector(selector))
   assert.equal(style('.dvui-map-host').position, 'absolute')
   assert.equal(parseFloat(style('.dvui-map-pin').minHeight), 0)

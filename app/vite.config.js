@@ -111,7 +111,6 @@ const appResolved = new Map([
   ['qrcode-generator', toVitePath(fileURLToPath(import.meta.resolve('qrcode-generator')))],
   ['@dagrejs/dagre', toVitePath(fileURLToPath(import.meta.resolve('@dagrejs/dagre')))],
   ['jsonrepair', toVitePath(fileURLToPath(import.meta.resolve('jsonrepair')))],
-  ['@xyflow/react', toVitePath(fileURLToPath(import.meta.resolve('@xyflow/react')))],
   ['mafs', toVitePath(fileURLToPath(import.meta.resolve('mafs')))],
   ['maplibre-gl', toVitePath(fileURLToPath(import.meta.resolve('maplibre-gl')))],
   ['ds-bot/deep-view/fence-languages', toVitePath(resolve(here, '../ds-bot/src/deep-view/fence-languages.js'))],
@@ -299,7 +298,7 @@ async function extractEagerCss() {
     write: false,
     treeShaking: true,
     logLevel: 'silent',
-    external: ['react', 'react-dom', '@deepseek-ai/*', 'qrcode-generator', '@dagrejs/dagre', 'jsonrepair', '@xyflow/react', 'mafs', 'maplibre-gl'],
+    external: ['react', 'react-dom', '@deepseek-ai/*', 'qrcode-generator', '@dagrejs/dagre', 'jsonrepair', 'mafs', 'maplibre-gl'],
     plugins: [{
       name: 'stub-deep-view-react',
       setup(bundler) {
@@ -476,7 +475,13 @@ export default defineConfig({
     emptyOutDir: true,
     chunkSizeWarningLimit: 2048,
     rolldownOptions: {
-      treeshake: { moduleSideEffects: [{ test: ON_DEMAND_CLIENT, sideEffects: false }] },
+      treeshake: {
+        moduleSideEffects: [
+          { test: ON_DEMAND_CLIENT, sideEffects: false },
+          // Drop the unused LaTeX export from Mafs. Direct Markdown imports still use KaTeX.
+          { test: /node_modules[\\/]katex[\\/]dist[\\/]katex\.mjs$/, sideEffects: false },
+        ],
+      },
       output: {
         codeSplitting: {
           // `$initial`: a group for the first load takes only what the start code imports.
@@ -485,7 +490,6 @@ export default defineConfig({
             { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
             { name: 'vendor-markdown', test: /node_modules[\\/](react-markdown|remark-|rehype-|micromark(?!-util-symbol[\\/]lib[\\/]types\.js)|mdast-|hast-|unist-|unified|vfile|property-information|comma-separated-tokens|space-separated-tokens)/, priority: 25 },
             { name: 'vendor-xterm', test: /node_modules[\\/]@xterm[\\/]/, priority: 24 },
-            { name: 'vendor-xyflow', test: /node_modules[\\/]@xyflow[\\/]/, priority: 24 },
             { name: 'vendor-mafs', test: /node_modules[\\/]mafs[\\/]/, priority: 24 },
             { name: 'vendor-maplibre', test: /node_modules[\\/]maplibre-gl[\\/]/, priority: 24 },
             { name: 'vendor-deep-view', test: /node_modules[\\/](@dagrejs[\\/]dagre|jsonrepair)[\\/]/, priority: 23 },

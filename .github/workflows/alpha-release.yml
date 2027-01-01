@@ -202,7 +202,7 @@ jobs:
                     fi
                   fi
                   changed="$(git -c core.quotepath=false diff --name-only "${apk_base}..${dev_sha}" | grep -Ev '^ds-bot/src/shared/release-notes(-generated\.js|\.json)$' || true)"
-                  if ! grep -qE '^(mobile/|link/|\.github/gradle/|ds-bot/src/shared/|ds-bot/src/deep-view/(core|lang)/|ds-bot/src/deep-view/(core-lite|answer-text|contracts|fence-languages|reply|tool-schema)\.js$|ds-bot/src/client/(i18n|themes|sources|inks|characters|usage-data|lru|learning-card-model|mark-states|motion-rest|inbox-text|effects|provider-logo-data|agent-logos)\.js$|ds-bot/src/client/(avatar|locales)/)' <<< "$changed"; then
+                  if ! grep -qE '^(mobile/|link/|\.github/gradle/|ds-bot/src/shared/|ds-bot/src/deep-view/(core|lang)/|ds-bot/src/deep-view/(core-lite|answer-text|contracts|fence-languages|flow-diagram|reply|tool-schema)\.js$|ds-bot/src/client/(i18n|themes|sources|inks|characters|usage-data|lru|learning-card-model|mark-states|motion-rest|inbox-text|effects|provider-logo-data|agent-logos)\.js$|ds-bot/src/client/(avatar|locales)/)' <<< "$changed"; then
                     build_android=false
                     android_fallback_version="$apk_ver"
                     android_fallback_size="$apk_size"

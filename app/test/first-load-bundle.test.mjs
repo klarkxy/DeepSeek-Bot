@@ -137,7 +137,6 @@ test('desktop first-load eager bundle excludes non-English locales, xterm, and o
     /^assets\/(?:zh|zh-tw|ja|ko|es|fr|de)-/,
     /^assets\/vendor-xterm-/,
     /^assets\/vendor-deep-view-/,
-    /^assets\/vendor-xyflow-/,
     /^assets\/vendor-mafs-/,
     /^assets\/vendor-maplibre-/,
     /^assets\/workspace-terminal-/,

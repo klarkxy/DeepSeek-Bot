@@ -1,6 +1,6 @@
 // The streaming turn's text, kept outside React state on two separate channels:
 //
-// - the text channel (subscribeText / getSnapshot) carries the token stream itself.
+// - the text channel (subscribeText / getBlocks) carries the token stream itself.
 //   Only StreamingRow subscribes to it, so 500 token pushes redraw one bubble and
 //   never the chat list or the tail rows around it. Because the store is external,
 //   a row remounted after virtualization reads the whole accumulated text back.
@@ -17,14 +17,21 @@ const FALLBACK_FLUSH_MS = 33
 export interface StreamingFrame {
   sessionId?: string
   attemptId?: string
+  turn?: number
+  step?: number
+  fenceBlock?: number
   phase?: string
   text?: string
 }
+
+type StreamingBlock = Pick<StreamingFrame, 'turn' | 'step' | 'fenceBlock'> & { key: string; text: string }
+const EMPTY_BLOCKS: readonly StreamingBlock[] = []
 
 export interface StreamingStore {
   feed(event: string, data?: StreamingFrame): void
   subscribeText(listener: () => void): () => void
   subscribeActive(listener: () => void): () => void
+  getBlocks(): readonly StreamingBlock[]
   getSnapshot(): string
   getActive(): boolean
   clear(): void
@@ -35,10 +42,12 @@ interface StreamingStoreHooks {
 }
 
 export function createStreamingStore(sessionId: string, hooks?: StreamingStoreHooks): StreamingStore {
-  // Each attempt is its own reply part; the saved message shows them as separate bubbles.
-  const attempts = new Map<string, string>()
+  // Each attempt holds its own indexed text blocks so concurrent attempts and multi-block
+  // assistant replies stay addressable while rendering as separate bubbles.
+  const attempts = new Map<string, { turn?: number; step?: number; blocks: Map<number | undefined, StreamingBlock> }>()
   const textListeners = new Set<() => void>()
   const activeListeners = new Set<() => void>()
+  let blocks = EMPTY_BLOCKS
   let text = ''
   let active = false
   let pendingFlush = false
@@ -96,33 +105,49 @@ export function createStreamingStore(sessionId: string, hooks?: StreamingStoreHo
   }
 
   const checkIdle = () => {
-    if (attempts.size === 0 && text === '' && !active && textListeners.size === 0 && activeListeners.size === 0) {
+    if (attempts.size === 0 && blocks.length === 0 && !active && textListeners.size === 0 && activeListeners.size === 0) {
       cancelScheduledFlush()
       hooks?.onIdle?.()
     }
   }
 
-  const join = (): string => {
-    if (attempts.size === 0) return ''
-    if (attempts.size === 1) return attempts.values().next().value ?? ''
-    let joined = ''
-    for (const part of attempts.values()) {
-      if (part === '') continue
-      joined = joined === '' ? part : `${joined}\n\n${part}`
+  const collectBlocks = (): readonly StreamingBlock[] => {
+    const list: StreamingBlock[] = []
+    for (const attempt of attempts.values()) {
+      const attemptBlocks: StreamingBlock[] = []
+      for (const block of attempt.blocks.values()) {
+        if (block.text !== '') attemptBlocks.push(block)
+      }
+      if (attemptBlocks.length > 1) {
+        // Match host persistence (parts.js) by ordering indexed blocks ascending, with unindexed blocks last.
+        attemptBlocks.sort((a, b) => {
+          const ai = a.fenceBlock ?? Number.POSITIVE_INFINITY
+          const bi = b.fenceBlock ?? Number.POSITIVE_INFINITY
+          return ai - bi
+        })
+      }
+      for (const block of attemptBlocks) list.push(block)
     }
-    return joined
+    return list.length === 0 ? EMPTY_BLOCKS : list
+  }
+
+  const joinBlocks = (list: readonly StreamingBlock[]): string => {
+    if (list.length === 0) return ''
+    if (list.length === 1) return list[0]!.text
+    return list.map(block => block.text).join('\n\n')
   }
 
   const resetAll = () => {
     const hadPending = cancelScheduledFlush()
-    const hadText = text !== ''
+    const hadBlocks = blocks.length > 0
     attempts.clear()
+    blocks = EMPTY_BLOCKS
     text = ''
     if (active) {
       active = false
       notifyActive()
     }
-    if (hadText || hadPending) notifyText()
+    if (hadBlocks || hadPending) notifyText()
     checkIdle()
   }
 
@@ -137,20 +162,66 @@ export function createStreamingStore(sessionId: string, hooks?: StreamingStoreHo
       const attemptId = data.attemptId
       const isStart = data.phase === 'start'
       const isEnd = data.phase === 'end'
-      if (isStart) attempts.set(attemptId, '')
-      else if (typeof data.text === 'string') attempts.set(attemptId, (attempts.get(attemptId) ?? '') + data.text)
-      else if (isEnd) attempts.delete(attemptId)
-      else return
+      if (isStart) {
+        attempts.set(attemptId, {
+          ...(Number.isInteger(data.turn) ? { turn: data.turn } : {}),
+          ...(Number.isInteger(data.step) ? { step: data.step } : {}),
+          blocks: new Map(),
+        })
+      } else if (typeof data.text === 'string') {
+        if (data.text === '') return
+        let attempt = attempts.get(attemptId)
+        if (attempt === undefined) {
+          attempt = {
+            ...(Number.isInteger(data.turn) ? { turn: data.turn } : {}),
+            ...(Number.isInteger(data.step) ? { step: data.step } : {}),
+            blocks: new Map(),
+          }
+          attempts.set(attemptId, attempt)
+        } else {
+          let addrUpdated = false
+          if (attempt.turn === undefined && Number.isInteger(data.turn)) {
+            attempt.turn = data.turn
+            addrUpdated = true
+          }
+          if (attempt.step === undefined && Number.isInteger(data.step)) {
+            attempt.step = data.step
+            addrUpdated = true
+          }
+          if (addrUpdated) {
+            for (const [key, existing] of attempt.blocks.entries()) {
+              attempt.blocks.set(key, { ...existing, turn: attempt.turn, step: attempt.step })
+            }
+          }
+        }
+        const fenceBlock = data.fenceBlock !== undefined && Number.isSafeInteger(data.fenceBlock) && data.fenceBlock >= 0
+          ? data.fenceBlock : undefined
+        const previous = attempt.blocks.get(fenceBlock)
+        attempt.blocks.set(fenceBlock, {
+          key: previous?.key ?? JSON.stringify([attemptId, fenceBlock]),
+          turn: attempt.turn,
+          step: attempt.step,
+          fenceBlock,
+          text: (previous?.text ?? '') + data.text,
+        })
+      } else if (isEnd) {
+        attempts.delete(attemptId)
+      } else {
+        return
+      }
 
-      const next = join()
-      const changed = next !== text
-      text = next
+      const nextBlocks = collectBlocks()
+      const changed = nextBlocks.length !== blocks.length || nextBlocks.some((block, i) => block !== blocks[i])
+      if (changed) {
+        blocks = nextBlocks
+        text = joinBlocks(nextBlocks)
+      }
 
-      if (text !== '') {
+      if (blocks.length > 0) {
         if (!active) {
           active = true
           notifyActive()
-          // First non-empty text flushes immediately so the bubble appears on the first token.
+          // First non-empty text flushes immediately so the bubble appears with zero frame delay.
           flushTextNow()
         } else if (isStart || isEnd) {
           const hadPending = cancelScheduledFlush()
@@ -164,9 +235,8 @@ export function createStreamingStore(sessionId: string, hooks?: StreamingStoreHo
           active = false
           notifyActive()
           if (changed || hadPending) notifyText()
-        } else if (changed || hadPending) {
-          // An emptying stream that never showed text (a start/end pair) notifies nobody.
-          if (hadPending) notifyText()
+        } else if (hadPending) {
+          notifyText()
         }
         if (isEnd) checkIdle()
       }
@@ -186,6 +256,7 @@ export function createStreamingStore(sessionId: string, hooks?: StreamingStoreHo
         checkIdle()
       }
     },
+    getBlocks: () => blocks,
     getSnapshot: () => text,
     getActive: () => active,
     clear() {
@@ -238,6 +309,9 @@ export function streamingStoreFor(sessionId: string): StreamingStore {
     },
     subscribeActive(listener) {
       return acquireBackingStore(sessionId).subscribeActive(listener)
+    },
+    getBlocks() {
+      return stores.get(sessionId)?.getBlocks() ?? EMPTY_BLOCKS
     },
     getSnapshot() {
       return stores.get(sessionId)?.getSnapshot() ?? ''

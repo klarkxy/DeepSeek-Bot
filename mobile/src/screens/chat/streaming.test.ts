@@ -402,3 +402,30 @@ test('render-vs-commit hello and stream replacement never orphans a streamingSto
   assert.equal(hasStreamingStore('s-race'), false)
   assert.equal(streamingStoreCount(), 0)
 })
+
+test('createStreamingStore orders blocks by ascending fenceBlock and recovers turn/step from deltas when start is missed', () => {
+  const store = createStreamingStore('s-order')
+
+  // 1. Out-of-order fenceBlocks (4 before 1, plus unindexed block) sort ascending with undefined last.
+  store.feed('stream', { sessionId: 's-order', attemptId: 'a1', phase: 'start', turn: 8, step: 3 })
+  store.feed('stream', { sessionId: 's-order', attemptId: 'a1', fenceBlock: 4, text: 'Second block' })
+  store.feed('stream', { sessionId: 's-order', attemptId: 'a1', text: 'Trailing unindexed' })
+  store.feed('stream', { sessionId: 's-order', attemptId: 'a1', fenceBlock: 1, text: 'First block' })
+  assert.deepEqual(
+    store.getBlocks().map(b => [b.fenceBlock, b.text, b.turn, b.step]),
+    [
+      [1, 'First block', 8, 3],
+      [4, 'Second block', 8, 3],
+      [undefined, 'Trailing unindexed', 8, 3],
+    ],
+  )
+  store.feed('stream', { sessionId: 's-order', attemptId: 'a1', phase: 'end' })
+
+  // 2. When phase:'start' was dropped, turn/step carried on delta frames are recovered onto the attempt and its blocks.
+  store.feed('stream', { sessionId: 's-order', attemptId: 'a2', fenceBlock: 2, text: 'Part A' })
+  store.feed('stream', { sessionId: 's-order', attemptId: 'a2', fenceBlock: 2, turn: 12, step: 4, text: ' + Part B' })
+  assert.deepEqual(
+    store.getBlocks().map(b => [b.fenceBlock, b.text, b.turn, b.step]),
+    [[2, 'Part A + Part B', 12, 4]],
+  )
+})

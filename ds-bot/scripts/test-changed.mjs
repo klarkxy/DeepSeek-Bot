@@ -21,7 +21,7 @@ const CLIENT_GUARD_TESTS = [
   'test/ui-standard-guards.test.js',
   'test/i18n.test.js',
 ]
-const BUNDLE_ENTRY_POINTS = new Set(['src/client/index.js', 'src/deep-view/react/rich-bundle.js', 'src/office/cli.js'])
+const BUNDLE_ENTRY_POINTS = new Set(['src/client/index.js', 'src/deep-view/react/rich-bundle.js', 'src/deep-view/react/map-loader.js', 'src/office/cli.js'])
 const WORKFLOW_TEST = 'test/ci-workflows.test.js'
 
 function compareAscii(a, b) {
@@ -540,7 +540,7 @@ export function selectAffectedTests(changedFiles, { pluginRoot = PLUGIN_ROOT, gr
         for (const testFile of literalReferenceTests(pluginRoot, pluginRel)) selected.add(testFile)
         matched = true
       }
-      if (pluginRel === 'client.js' || pluginRel === 'office.js' || pluginRel === 'assets/deep-view-rich.js' || pluginRel === 'src/shared/release-notes-generated.js') {
+      if (pluginRel === 'client.js' || pluginRel === 'office.js' || pluginRel === 'assets/deep-view-rich.js' || pluginRel === 'assets/deep-view-map.js' || pluginRel === 'src/shared/release-notes-generated.js') {
         addTestIfExists(pluginRoot, selected, 'test/client-bundle.test.js')
         matched = true
       }

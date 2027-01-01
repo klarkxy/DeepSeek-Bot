@@ -4,6 +4,9 @@ declare module '*ds-bot/src/deep-view/core-lite.js' {
   export function evaluate(tree: unknown, lookup: (name: string) => unknown): { value: unknown } | { error: string }
   export function isFormula(value: unknown): boolean
   export function choiceValue(option: unknown): unknown
+  export function viewScope(view: unknown, values: Record<string, unknown>): (name: string) => unknown
+  export function resolve(value: unknown, lookup: (name: string) => unknown): unknown
+  export function viewInputs(view: unknown): Array<Record<string, unknown> & { id: string }>
   export function inputDefault(node: unknown): unknown
   export function show(value: unknown): string
   export function asText(value: unknown): string

@@ -96,7 +96,7 @@
 
 ### 合并冲突
 
-- **生成产物（`ds-bot/client.js`、`ds-bot/assets/deep-view-rich.js`、`ds-bot/office.js`、`ds-bot/src/shared/release-notes-generated.js`、`ds-bot/link.js`）**：不要手工解决。先解决源码里的冲突，再在 `ds-bot/` 运行 `npm run build`，提交重新生成的产物。
+- **生成产物（`ds-bot/client.js`、`ds-bot/assets/deep-view-rich.js`、`ds-bot/assets/deep-view-map.js`、`ds-bot/office.js`、`ds-bot/src/shared/release-notes-generated.js`、`ds-bot/link.js`）**：不要手工解决。先解决源码里的冲突，再在 `ds-bot/` 运行 `npm run build`，提交重新生成的产物。
 - **`CHANGELOG.md`**：Pull Request 不改它，所以不应该冲突。如果冲突了，两边都保留。
 
 ### 发版（维护者）
@@ -149,7 +149,7 @@ git -C deepseek-harness checkout dsh-v0.4.0-rc.1
 |---|---|
 | `ds-bot/plugin.js`、`ds-bot/index.js`、`ds-bot/src/host/` | 服务端：Bot 名册与存储、工具、回合与投递、后台任务、群聊与账本、SQLite 协调库（`coordination.sqlite`）、记忆、能力/功能包/插件、连接器、IM、手机与本地 API/MCP 网关（`src/host/api/`） |
 | `ds-bot/src/client/`、`ds-bot/src/deep-view/`、`ds-bot/src/office/`、`ds-bot/src/shared/` | 前端界面（`ui/deep-view.js`、`ui/island.js`、设置总控台、8 语种 `locales/`）、Deep View 蓝图渲染器、Office 文档工具与共享常量/更新说明 |
-| `ds-bot/client.js`、`assets/deep-view-rich.js`、`office.js`、`link.js`、`src/shared/release-notes-generated.js` | 在 `ds-bot/` 运行 `npm run build` 生成的 5 个入库产物，确保 Git 安装免构建 |
+| `ds-bot/client.js`、`assets/deep-view-rich.js`、`assets/deep-view-map.js`、`office.js`、`link.js`、`src/shared/release-notes-generated.js` | 在 `ds-bot/` 运行 `npm run build` 生成的 6 个入库产物，确保 Git 安装免构建 |
 | `ds-bot/web-search.js`、`web-fetch.js`、`code-mode.js`、`bin/`、`cordis.patch.yml` | `auto` 搜索/抓取提供方、实验性代码执行器、`ds-bot` 命令行与默认 profile patch |
 | `ds-bot/test/`、`ds-bot/dev/` | 单元测试、浏览器测试、架构与样式门禁、模拟模型、测试台、冒烟测试、角色生成器与评测工具 |
 | `app/`、`app/engine/`、`app/ui/` | 独立桌面应用：Electron 主进程（`src/`）、自绘前端（`ui/src/`）、锁定 DSH 引擎 profile（`engine/`）、安装包与自动更新 |
@@ -163,9 +163,9 @@ git -C deepseek-harness checkout dsh-v0.4.0-rc.1
 在 `ds-bot/` 里运行：
 
 ```sh
-npm run build                          # 构建全部 5 个入库产物
+npm run build                          # 构建全部 6 个入库产物
 npm test                               # 单元测试 + 生成产物校验（限并发用 npm run test:windows）
-node scripts/build-client.mjs --check  # 校验 client.js、deep-view-rich.js、office.js、release-notes-generated.js
+node scripts/build-client.mjs --check  # 校验 client.js、deep-view-rich.js、deep-view-map.js、office.js、release-notes-generated.js
 node scripts/build-link.mjs --check    # 校验 link.js
 npm run lint                           # oxlint
 ```
@@ -228,7 +228,7 @@ dev/bench.sh dev 3081 8771 reset    # 模拟模型 + DSH Web；数据在 ../.dsh
 ## 写改动
 
 - 一个改动只做一件事。
-- 不要手改生成产物（`client.js`、`assets/deep-view-rich.js`、`office.js`、`src/shared/release-notes-generated.js`、`link.js`）。改源码后在 `ds-bot/` 运行 `npm run build`，两者一起提交。
+- 不要手改生成产物（`client.js`、`assets/deep-view-rich.js`、`assets/deep-view-map.js`、`office.js`、`src/shared/release-notes-generated.js`、`link.js`）。改源码后在 `ds-bot/` 运行 `npm run build`，两者一起提交。
 - 保持 `ds-bot/src/host/` 无 ESM 循环依赖（`host-cycles.test.js`）并与 `rt` 契约一致（`rt-contract.test.js`）。
 - 跟随改动周围代码的风格。只有当代码本身看不出原因时才写注释。
 - 提交说明用英文。标题简短，用祈使句（如 "Keep group replies visible"），在正文里写原因。

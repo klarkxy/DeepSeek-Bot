@@ -1,7 +1,7 @@
 import React, { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { asText, resolve } from "../core/index.js";
 import { isRecord } from "../contracts.js";
-import { AskButton } from "./ask.jsx";
+import { AskButton, useRowFollowup } from "./ask.jsx";
 import { english, useViewUi } from "./ui.jsx";
 const PALETTE_FALLBACKS = ["#3b82f6", "#10b981", "#8b5cf6", "#f59e0b", "#06b6d4", "#ec4899", "#84cc16", "#d946ef"];
 const PALETTE = PALETTE_FALLBACKS.map((hex, index) => `var(--dvui-chart-${index + 1}, ${hex})`);
@@ -548,6 +548,7 @@ function useWidth(box, initial) {
   return width;
 }
 function ChartTable({ data, t = english, ask }) {
+  const renderRow = useRowFollowup(ask, t);
   const { kind, categories, series, unit, scatter } = data;
   if (kind === "scatter" && scatter) {
     const shownRows = scatter.points.slice(0, SCATTER_TABLE_ROWS);
@@ -556,20 +557,13 @@ function ChartTable({ data, t = english, ask }) {
         <thead>
           <tr>
             {scatter.columns.map((col) => <th key={col} scope="col" className={col === scatter.xKey || col === scatter.yKey ? "dvui-num" : void 0}>{col}</th>)}
-            {ask ? <th scope="col" className="dvui-ask-cell" /> : null}
           </tr>
         </thead>
         <tbody>
-          {shownRows.map((pt, at) => {
-      const rowElement2 = {
-        label: pt.category,
-        value: scatter.columns.map((col) => `${col} ${asText(pt.row[col])}`).join(" \xB7 ")
-      };
-      return <tr key={at}>
-              {scatter.columns.map((col) => <td key={col} className={typeof pt.row[col] === "number" ? "dvui-num" : void 0}>{asText(pt.row[col])}</td>)}
-              {ask ? <td className="dvui-ask-cell"><AskButton ask={ask} element={rowElement2} t={t} /></td> : null}
-            </tr>;
-    })}
+          {shownRows.map((pt, at) => renderRow(at, {
+            label: pt.category,
+            value: scatter.columns.map(col => col + " " + asText(pt.row[col])).join(" · ")
+          }, scatter.columns.map(col => <td key={col} className={typeof pt.row[col] === "number" ? "dvui-num" : undefined}>{asText(pt.row[col])}</td>), scatter.columns.length))}
         </tbody>
       </table>
       {scatter.points.length > SCATTER_TABLE_ROWS ? <p className="dvui-caption">{t("Showing {shown} of {n} rows", { shown: SCATTER_TABLE_ROWS, n: scatter.points.length })}</p> : null}
@@ -580,7 +574,13 @@ function ChartTable({ data, t = english, ask }) {
     label: categories[at] ?? "",
     value: series.map((item, index) => `${heads[index]} ${withUnit(item.values[at], series.length === 1 && !item.name ? "" : unit)}`).join(" \xB7 ")
   });
-  return <div className="dvui-table"><table><thead><tr><th scope="col" />{heads.map((head, index) => <th key={index} scope="col" className="dvui-num">{head}</th>)}{ask ? <th scope="col" className="dvui-ask-cell" /> : null}</tr></thead><tbody>{categories.map((label, at) => <tr key={`${at}-${label}`}><th scope="row">{label}</th>{series.map((item, index) => <td key={index} className="dvui-num">{withUnit(item.values[at], series.length === 1 && !item.name ? "" : unit)}</td>)}{ask ? <td className="dvui-ask-cell"><AskButton ask={ask} element={rowElement(at)} t={t} /></td> : null}</tr>)}</tbody></table></div>;
+  return <div className="dvui-table"><table>
+    <thead><tr><th scope="col" />{heads.map((head, index) => <th key={index} scope="col" className="dvui-num">{head}</th>)}</tr></thead>
+    <tbody>{categories.map((label, at) => renderRow(at, rowElement(at), <>
+      <th scope="row">{label}</th>
+      {series.map((item, index) => <td key={index} className="dvui-num">{withUnit(item.values[at], series.length === 1 && !item.name ? "" : unit)}</td>)}
+    </>, heads.length + 1))}</tbody>
+  </table></div>;
 }
 const INLINE_STYLE_PROPS = ["fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "fill-opacity", "font-size", "font-family", "font-weight"];
 function saveImage(svg, name) {

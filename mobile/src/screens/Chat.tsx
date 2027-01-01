@@ -29,8 +29,9 @@ import { ActionRow } from './chat/action-row.tsx'
 import { ACTIVITY_FADE_MS, resolveActivityTransition, type ActivitySnapshot, type ActivityTarget } from './chat/activity.ts'
 import { PendingTailCard } from './chat/pending-cards.tsx'
 import { buildChatRows, buildTailCards, emptyOf, focusSettled, resolveFocusTarget, tailScrollDecision, withTimeDividers, type ChatRow } from './chat/tail-model.ts'
-import { feedStreamingStores, streamingStoreFor } from './chat/streaming-store.ts'
+import { feedStreamingStores, streamingStoreFor, type StreamingFrame } from './chat/streaming-store.ts'
 import { createSensitiveWipeRegistry, SensitiveWipeProvider } from './chat/sensitive-wipe.ts'
+import { withFeedItem } from './chat/feed-merge.ts'
 import { DraftProvider, keepDrafts, type Drafts } from './chat/draft-state.ts'
 import { splitChatViews, viewFocusKey, viewReminderLabel } from './chat/inline-views.ts'
 import { learningForChat } from './chat/learning.ts'
@@ -567,7 +568,7 @@ export function ChatView({ bot, room, agent, focus, focusToken, header, onMissin
   useEffect(() => {
     if (onFeed === undefined) return
     return onFeed((event, data) => {
-      feedStreamingStores(event, data as { sessionId?: string; attemptId?: string; phase?: string; text?: string })
+      feedStreamingStores(event, data as StreamingFrame)
       if (event === 'hello') wipeRegistry.wipeAll()
     })
   }, [onFeed, wipeRegistry])
@@ -583,9 +584,11 @@ export function ChatView({ bot, room, agent, focus, focusToken, header, onMissin
           // Feed rows have no page read number. While a send is pending, publish
           // its echo with the refresh so it is ordered against the send baseline.
           if (item.kind !== 'user' || outboxOf(chatKey).length === 0) {
-            setPageState(prev => prev.key !== chatKey || prev.page === null || prev.page.items.some(it => it.seq !== undefined && it.seq === item.seq)
-              ? prev
-              : { ...prev, page: { ...prev.page, items: [...prev.page.items, item] } })
+            setPageState(prev => {
+              if (prev.key !== chatKey || prev.page === null) return prev
+              const items = withFeedItem(prev.page.items, item)
+              return items === prev.page.items ? prev : { ...prev, page: { ...prev.page, items } }
+            })
           }
           if (focusedRef.current && hostId !== '' && id !== '' && typeof item.time === 'number' && Number.isFinite(item.time) && item.time > 0) {
             void markSeen(hostId, id, item.time)
@@ -1300,9 +1303,8 @@ function GoalBar({ goal, p }: { goal: Goal; p: ReturnType<typeof useTheme>['p'] 
 // whole accumulated text back. It renders at the seam between the newest message
 // and the pending cards, so nothing jumps when the stream becomes the saved item.
 function StreamingRow({ store, p, flat, maxWidth, inRoom, sessionId }: { store: ReturnType<typeof streamingStoreFor>; p: ReturnType<typeof useTheme>['p']; flat: boolean; maxWidth: number; inRoom: boolean; sessionId: string }) {
-  const text = useSyncExternalStore(store.subscribeText, store.getSnapshot)
-  if (text === '') return null
-  return <Item item={{ kind: 'bot', text }} p={p} flat={flat} maxWidth={maxWidth} inRoom={inRoom} sessionId={sessionId} streaming />
+  const blocks = useSyncExternalStore(store.subscribeText, store.getBlocks)
+  return blocks.map(({ key, ...block }) => <Item key={key} item={{ kind: 'bot', live: true, ...block }} p={p} flat={flat} maxWidth={maxWidth} inRoom={inRoom} sessionId={sessionId} streaming />)
 }
 
 // A recoverable failure in a conversation — a file that would not download, a page

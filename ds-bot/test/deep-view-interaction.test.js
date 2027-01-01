@@ -44,11 +44,10 @@ test('a settled card repeats a number the way the open card printed it', () => {
 test('scrolling over a graph, a map or a plot scrolls the page', () => {
   const read = name => readFileSync(new URL(`../src/deep-view/react/${name}.jsx`, import.meta.url), 'utf8')
   const flow = read('flow')
-  // The library takes the wheel unless both are off.
-  assert.match(flow, /zoomOnScroll=\{false\}/)
-  assert.match(flow, /preventScrolling=\{false\}/)
+  assert.doesNotMatch(flow, /onWheel|onTouchStart|onTouchMove/)
+  assert.match(flow, /event.pointerType === 'touch'\) return/)
   assert.match(read('map'), /cooperativeGestures: true/)
-  assert.match(richStyles, /\.react-flow__pane \{ touch-action: pan-x pan-y; \}/)
+  assert.doesNotMatch(richStyles, /touch-action: none/)
   assert.match(mathStyles, /:not\(\[data-pan\]\) \.MafsView \{ touch-action: auto; \}/)
 })
 

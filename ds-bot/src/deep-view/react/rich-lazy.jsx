@@ -1,6 +1,6 @@
 // Dynamic-import lazy loader for heavy visual components (Flow, Math, Map).
 // Uses useEffect + dynamic import() instead of React.lazy/Suspense so Vite still
-// code-splits @xyflow/react, mafs, and maplibre-gl into on-demand chunks while
+// code-splits SVG flows, mafs, and maplibre-gl into on-demand chunks while
 // minimal mock-React test harnesses without Suspense/lazy never break.
 import React, { useEffect, useState } from 'react'
 import { english } from './ui.jsx'
