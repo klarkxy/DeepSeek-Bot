@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { isAbsolute, relative, sep } from 'node:path'
+import { realpath } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { BlockAssembler, createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { stableCacheKey } from './cache-key.js'
 import { splitRef, textOf } from './text.js'
@@ -1099,6 +1100,32 @@ export function mandatoryManualReasonCode(request, evidence) {
   return 'policy-manual'
 }
 
+const normalizeComparePath = value => (process.platform === 'win32' ? value.toLowerCase() : value)
+
+async function canonicalDirPath(dir) {
+  return normalizeComparePath(await realpath(dir).catch(() => resolve(dir)))
+}
+
+async function canonicalLeafPath(path, baseCwd) {
+  const abs = isAbsolute(path) ? resolve(path) : resolve(baseCwd, path)
+  const parent = dirname(abs)
+  if (parent === abs) return normalizeComparePath(abs)
+  const realParent = await realpath(parent).catch(() => resolve(parent))
+  return normalizeComparePath(join(realParent, basename(abs)))
+}
+
+// Mirror recycle-bin's shell command field priority so Auto-review inspects
+// the same payload when bash/pwsh callers supply `cmd` or `script` aliases.
+export function shellCommandOf(tool, args) {
+  if (args === null || typeof args !== 'object') return undefined
+  const fields = tool === VAULT_SHELL_TOOL ? ['command'] : ['command', 'cmd', 'script']
+  for (const field of fields) {
+    const value = args[field]
+    if (typeof value === 'string' && value.trim() !== '') return value
+  }
+  return typeof args.command === 'string' ? args.command : undefined
+}
+
 export async function reviewApproval(rt, { request, owner, evidence, validateEvidence, signal, onModel, localHumanOnly = false }) {
   // Privacy payloads are protected content: they never reach the general review
   // model, so the request stays on its manual path with its own guards.
@@ -1125,18 +1152,60 @@ export async function reviewApproval(rt, { request, owner, evidence, validateEvi
   }
   const execution = evidence.kind === 'tool' ? evidence : evidence.execution
   const isShell = tool => ['bash', 'pwsh', VAULT_SHELL_TOOL].includes(tool)
-  if (evidence.kind === 'tool' || isShell(request.toolName)) {
-    if (isShell(execution?.tool)) {
+  if (evidence.kind === 'tool' || isShell(request.toolName) || evidence.kind === 'recycle-bin-delete') {
+    if (isShell(execution?.tool ?? request.toolName)) {
       // A native shell action without its host-resolved execution scope cannot be judged.
-      if (typeof execution.cwd !== 'string' || !isAbsolute(execution.cwd) || !validateEvidence) {
+      if (!execution || typeof execution.cwd !== 'string' || !isAbsolute(execution.cwd) || !validateEvidence) {
         throw reviewError('target-unknown', 'The native action execution scope is unavailable; review it manually')
       }
-    } else if (isFileTool(execution?.tool)) {
+      if (evidence.kind === 'recycle-bin-delete') {
+        if (typeof evidence.cwd !== 'string' || !isAbsolute(evidence.cwd)
+          || !Array.isArray(evidence.paths) || evidence.paths.length === 0
+          || evidence.paths.some(path => typeof path !== 'string' || path.trim() === '')) {
+          throw reviewError('target-unknown', 'The recycle bin delete targets are unavailable; review it manually')
+        }
+        const [nativeCwdReal, recycleCwdReal] = await Promise.all([
+          canonicalDirPath(execution.cwd),
+          canonicalDirPath(evidence.cwd),
+        ])
+        if (nativeCwdReal !== recycleCwdReal) {
+          throw reviewError('target-unknown', 'The recycle bin delete directory does not match the native execution directory; review it manually')
+        }
+      }
+    } else if (isFileTool(execution?.tool ?? (evidence.kind === 'recycle-bin-delete' ? request.toolName : undefined))) {
       // A native file tool needs every target bound to a real path; without them the
       // target is unknown and guessing is not an option.
-      if (!Array.isArray(execution.targets) || execution.targets.length === 0 || !validateEvidence) {
+      if (!execution || !Array.isArray(execution.targets) || execution.targets.length === 0 || !validateEvidence) {
         throw reviewError('target-unknown', 'The native action targets are unavailable; review it manually')
       }
+      if (evidence.kind === 'recycle-bin-delete') {
+        if (typeof execution.cwd !== 'string' || !isAbsolute(execution.cwd)
+          || typeof evidence.cwd !== 'string' || !isAbsolute(evidence.cwd)
+          || !Array.isArray(evidence.paths) || evidence.paths.length === 0
+          || evidence.paths.some(path => typeof path !== 'string' || path.trim() === '')) {
+          throw reviewError('target-unknown', 'The recycle bin delete targets are unavailable; review it manually')
+        }
+        const [nativeCwdReal, recycleCwdReal] = await Promise.all([
+          canonicalDirPath(execution.cwd),
+          canonicalDirPath(evidence.cwd),
+        ])
+        if (nativeCwdReal !== recycleCwdReal) {
+          throw reviewError('target-unknown', 'The recycle bin delete directory does not match the native execution directory; review it manually')
+        }
+        const nativeTargets = new Set(await Promise.all(
+          execution.targets
+            .filter(target => typeof target?.path === 'string' && target.path !== '')
+            .map(target => canonicalLeafPath(target.path, execution.cwd)),
+        ))
+        const recycleTargets = await Promise.all(
+          evidence.paths.map(path => canonicalLeafPath(path, evidence.cwd)),
+        )
+        if (recycleTargets.some(path => !nativeTargets.has(path))) {
+          throw reviewError('target-unknown', 'The recycle bin delete targets do not match the native action targets; review it manually')
+        }
+      }
+    } else if (evidence.kind === 'recycle-bin-delete') {
+      throw reviewError('target-unknown', 'The recycle bin delete targets are unavailable; review it manually')
     } else if (evidence.kind === 'tool' && execution !== undefined && !validateEvidence) {
       throw reviewError('evidence-incomplete', 'The native action execution scope is unavailable; review it manually')
     }
@@ -1146,7 +1215,8 @@ export async function reviewApproval(rt, { request, owner, evidence, validateEvi
   } catch {
     throw reviewError('stale-evidence', 'The native execution directory or arguments changed')
   }
-  const shellAnalysis = isShell(execution?.tool) ? analyzeShell(execution.arguments?.command) : undefined
+  const shellCommand = isShell(execution?.tool) ? shellCommandOf(execution.tool, execution.arguments) : undefined
+  const shellAnalysis = isShell(execution?.tool) ? analyzeShell(shellCommand) : undefined
   // The deterministic hard floor runs before context collection or any model
   // call. Its verdict is final and must not be downgraded by later drift.
   if (shellAnalysis !== undefined) {
@@ -1174,9 +1244,10 @@ export async function reviewApproval(rt, { request, owner, evidence, validateEvi
     if (isShell(execution?.tool)) {
       return {
         kind: 'shell', shell: execution.tool === VAULT_SHELL_TOOL ? process.platform === 'win32' ? 'pwsh' : 'bash' : execution.tool,
-        command: execution.arguments?.command,
+        command: shellCommand,
         ...(typeof execution.arguments?.sandbox_permissions === 'string' ? { escalation: execution.arguments.sandbox_permissions } : {}),
         cwd: execution.cwd,
+        ...(evidence.kind === 'recycle-bin-delete' && Array.isArray(evidence.paths) ? { targets: evidence.paths } : {}),
         analysis: {
           composite: shellAnalysis.composite,
           opaque: shellAnalysis.opaque,

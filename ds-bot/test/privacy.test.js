@@ -2629,7 +2629,7 @@ test('shell and file guards expand ~, $HOME, ${HOME}, %USERPROFILE%, $DSH_HOME, 
   }
 })
 
-test('shared host directories (im, group-lines, group-logs, handoff-results, segment-notes, ledger, logs, reports) stay closed when a private Bot exists', async (t) => {
+test('shared host directories (im, group-lines, group-logs, handoff-results, segment-notes, ledger, logs, reports, trash) stay closed when a private Bot exists', async (t) => {
   const { run, home, team, project, agentOf, stop } = await start()
   t.after(stop)
   const posix = path => path.replace(/\\/g, '/')
@@ -2648,6 +2648,8 @@ test('shared host directories (im, group-lines, group-logs, handoff-results, seg
     ['logs', 'diagnostics.jsonl'],
     ['logs', 'extra.log'],
     ['reports', 'r1.txt'],
+    ['trash', '2026-01-01T000000000Z-abc123', 'payload', 'secret.txt'],
+    ['trash', '2026-01-01T000000000Z-abc123', 'entry.json'],
   ]
   for (const parts of targets) {
     const full = join(home, ...parts)

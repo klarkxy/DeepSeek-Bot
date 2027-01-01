@@ -4447,7 +4447,7 @@ function getShellContinuationState(text) {
   }
 }
 
-function processTerminalInput(pendingInput, incomingText, submit) {
+export function processTerminalInput(pendingInput, incomingText, submit) {
   let buf = pendingInput
   const completedLines = []
   let overflow = incomingText.length > MAX_TERMINAL_BUFFER

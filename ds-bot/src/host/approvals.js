@@ -15,6 +15,7 @@ import {
   reviewError,
   reviewSessionIds,
   reverifyInspections,
+  shellCommandOf,
   REVIEW_TIMEOUT_MS,
 } from './approval-review.js'
 import { isFileTool, resolveFileTargets } from './native-targets.js'
@@ -95,7 +96,8 @@ async function nativeEvidence(ctx, exec) {
   if (args.workdir !== undefined && typeof args.workdir !== 'string') return evidence
   // Match the native tools' relative override, then let the execution backend resolve it.
   const workdir = args.workdir === undefined ? sessionCwd : isAbsolute(args.workdir) ? args.workdir : `${sessionCwd}${sep}${args.workdir}`
-  const spec = shell.resolve({ command: args.command, workdir })
+  const command = shellCommandOf(exec.name, args)
+  const spec = shell.resolve({ command, workdir })
   if (typeof spec.workdir !== 'string' || !isAbsolute(spec.workdir)) return evidence
   const target = await fs.resolve(spec.workdir, { signal: exec.signal })
   if ((await fs.stat(target, exec.signal))?.type !== 'directory') return evidence
@@ -108,7 +110,7 @@ async function nativeEvidence(ctx, exec) {
   // missing target or anything but a plain file or directory stays unbound,
   // and the shape of the result is what the drift re-check compares.
   try {
-    const operand = extractDiagnosticOperand(args.command)
+    const operand = extractDiagnosticOperand(command)
     if (operand !== undefined) {
       const resolved = await fs.resolve(isAbsolute(operand) ? operand : `${cwd}${sep}${operand}`, { signal: exec.signal })
       const info = await fs.stat(resolved, exec.signal)
@@ -739,9 +741,10 @@ export function install(rt) {
       const original = request.signal
       const captured = executions.get(keyOf(request.agent, request.callId))
       const execution = captured?.evidence.tool === request.toolName ? captured.evidence : undefined
-      const nativeShell = ['bash', 'pwsh', VAULT_SHELL_TOOL].includes(request.toolName)
-      // Privacy guards can ask before the shell itself; their payload still needs its execution scope.
-      const evidence = explicit && nativeShell ? { ...explicit, execution } : explicit ?? execution
+      const nativeTool = ['bash', 'pwsh', VAULT_SHELL_TOOL].includes(request.toolName) || isFileTool(request.toolName)
+      // Guards (privacy, recycle bin) can ask before a native shell or file tool runs;
+      // keep its host-captured execution scope and target bindings attached for review.
+      const evidence = explicit && nativeTool ? { ...explicit, execution } : explicit ?? execution
       // The drift re-check exists only where the capture kept its producer: the
       // "Always allow" capture carries bare arguments for eligibility evaluation
       // and is not review evidence.
