@@ -17,6 +17,7 @@ export function loadClientBundle(contents) {
       platform: 'browser',
       write: false,
       logLevel: 'silent',
+      alias: { 'ds-bot/sidebar-link-url': join(repoRoot, 'ds-bot', 'src', 'shared', 'sidebar-link-url.js') },
       external: ['react', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'],
       plugins: [{
         name: 'harness-packages',

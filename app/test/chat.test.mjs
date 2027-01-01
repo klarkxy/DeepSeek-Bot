@@ -156,7 +156,7 @@ const sandbox = {
     if (name === 'react-dom') return { createPortal: node => node }
     throw new Error(`no platform module ${name}`)
   },
-  AbortController, TextDecoder, URLSearchParams, console,
+  AbortController, TextDecoder, URL, URLSearchParams, console,
   window: { addEventListener() {}, removeEventListener() {}, innerHeight: 800 },
   document: { querySelector: () => null, body: { toggleAttribute() {}, removeAttribute() {} }, activeElement: null, addEventListener() {}, removeEventListener() {}, documentElement: { addEventListener() {}, removeEventListener() {} } },
   navigator: { language: 'en' },
@@ -2695,6 +2695,105 @@ test('Chat passes explicit placement (queued / steering / transcript) to noteSen
     assert.deepEqual(noted.map(item => item.placement), ['queued', 'steering', 'transcript'])
   } finally {
     inst.unmount()
+  }
+})
+
+test('Transcript routes chat link clicks through the live Bot context and sidebar bridge', async () => {
+  const origCall = sandbox.__testCall
+  const origApp = sandbox.dsBotApp
+  const origLoc = sandbox.location
+  const origStorage = sandbox.localStorage
+  const origURL = sandbox.URL
+  sandbox.__testCall = async () => ({ sessionId: 'b1', items: [], cursor: null })
+  sandbox.URL = URL
+  sandbox.location = { origin: 'http://127.0.0.1:4123' }
+  sandbox.localStorage = { getItem: () => null, setItem() {} }
+  sandbox.dsBotApp = { setSidebarLinkContext() {} }
+  const opened = []
+  const external = []
+  let snapshot = {
+    surface: { mode: 'bot' },
+    ui: {},
+    shown: 'b1',
+    roster: { browser: true, byId: { b1: { id: 'b1', sessionId: 'b1', name: 'Chief' } }, roomsById: {} },
+  }
+  const roster = {
+    ready: true,
+    prefs: { enterToSend: true },
+    browser: true,
+    bots: [{ id: 'b1', sessionId: 'b1', name: 'Chief' }],
+    byId: { b1: { id: 'b1', sessionId: 'b1', name: 'Chief' } },
+    rooms: [],
+    roomsById: {},
+    questions: {},
+  }
+  const team = {
+    actions: {
+      noteSent() {},
+      send: async () => {},
+      speech: () => undefined,
+      openVoice() {},
+      clearQuote() {},
+      canReferenceChat: () => false,
+      browserOpenUrlResult: (botId, url) => { opened.push([botId, url]); return Promise.resolve({ ok: true }) },
+      openExternalUrl: (url) => { external.push(url) },
+    },
+    hooks: {
+      useRoster: s => s(roster),
+      useUi: s => s(snapshot.ui),
+      useTurnClock: s => s({}),
+      useSessionStatus: s => s(new Map()),
+      useSessions: s => s({ ids: ['b1'], byId: { b1: { id: 'b1' } } }),
+    },
+    snapshots: {
+      surface: () => snapshot.surface,
+      roster: () => snapshot.roster,
+      ui: () => snapshot.ui,
+      shown: () => snapshot.shown,
+    },
+    chat: { on: () => () => {} },
+  }
+  const inst = mount({ sessionId: 'b1', team })
+  try {
+    const tree = inst.render()
+    const flow = all(tree, n => n.props?.className === 'dsb-flow')[0]
+    const makeClick = (href) => {
+      let prevented = false
+      const anchor = {
+        nodeType: 1,
+        getAttribute: name => (name === 'href' ? href : null),
+        closest: sel => (sel === 'a' ? anchor : sel === '.md_markdown' ? {} : null),
+      }
+      const event = {
+        target: anchor, button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false,
+        defaultPrevented: false, preventDefault() { prevented = true },
+      }
+      flow.props.onClickCapture(event)
+      return prevented
+    }
+    assert.equal(makeClick('https://example.com/doc'), true)
+    await tick()
+    assert.deepEqual(opened, [['b1', 'https://example.com/doc']])
+    assert.equal(external.length, 0)
+
+    // A group chat on screen has no Bot sidebar context.
+    snapshot = { ...snapshot, shown: 'r1', roster: { ...snapshot.roster, roomsById: { r1: { id: 'r1' } } } }
+    assert.equal(makeClick('https://example.com/doc'), false)
+    await tick()
+    assert.equal(opened.length, 1)
+
+    // An overlay covering the conversation also clears the context.
+    snapshot = { ...snapshot, shown: 'b1', ui: { settings: { page: 'general' } } }
+    assert.equal(makeClick('https://example.com/doc'), false)
+    await tick()
+    assert.equal(opened.length, 1)
+  } finally {
+    inst.unmount()
+    sandbox.__testCall = origCall
+    sandbox.dsBotApp = origApp
+    sandbox.location = origLoc
+    sandbox.localStorage = origStorage
+    sandbox.URL = origURL
   }
 })
 

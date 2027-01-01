@@ -1,6 +1,8 @@
 // Browser storage keys. Values saved under the plugin's legacy names (dsh-bot-team, dsh-bot)
 // move to the current keys once, so a renamed install keeps its unread marks, reactions,
 // visits, theme, panel width and Bot browser tabs.
+export { desktopChatLinkOpeningAvailable, readChatLinkOpening } from './chat-link-pref.js'
+
 export const STORAGE = Object.freeze({
   unread: 'ds-bot:unread',
   reactions: 'ds-bot:reactions',

@@ -217,6 +217,217 @@ test('createChunkLoader escapes regex metacharacters in string chunk names', asy
   assert.equal(calls[1].bustedUrl, 'http://127.0.0.1:4123/assets/foo.bar[1]-abc.js?retry=1')
 })
 
+test('sidebar link loading retries and notifies the native menu watcher after recovery', async () => {
+  const source = readFileSync(new URL('../ui/src/sidebar-link-ui.js', import.meta.url), 'utf8')
+    .replace(/^import .*$/gm, '')
+    .replaceAll('export function ', 'function ')
+  const attempts = []
+  const errors = []
+  const mod = {}
+  const { whenSidebarLinksReady, sidebarLinkHandlers } = runInNewContext(
+    `${source}\n;({ whenSidebarLinksReady, sidebarLinkHandlers })`,
+    {
+      createChunkLoader: () => async attempt => {
+        attempts.push(attempt)
+        if (attempt < 2) throw new Error('chunk unavailable')
+        return mod
+      },
+      noteClientError: where => errors.push(where),
+    },
+  )
+  const ready = []
+  const cancel = whenSidebarLinksReady(() => assert.fail('cancelled listener ran'))
+  cancel()
+  whenSidebarLinksReady(value => ready.push(value))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(attempts, [0, 1])
+  assert.deepEqual(errors, ['sidebar-links', 'sidebar-links'])
+  assert.deepEqual(ready, [])
+  assert.equal(sidebarLinkHandlers(), undefined)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(sidebarLinkHandlers(), mod)
+  assert.deepEqual(ready, [mod])
+  assert.deepEqual(attempts, [0, 1, 2])
+})
+
+test('handleChatLinkClick prevents native navigation while sidebar-links chunk is still loading and fails closed on load failure', async () => {
+  // Mirror Vite's source alias even when npm installed a snapshot of file:../ds-bot.
+  const code = await memoizedBuild('sidebar-links', {
+    entryPoints: [`${appDir}/ui/src/sidebar-links.js`],
+    alias: { 'ds-bot/sidebar-link-url': `${repoDir}/ds-bot/src/shared/sidebar-link-url.js` },
+    bundle: true, write: false, format: 'esm', platform: 'browser',
+  })
+  const { openSafeExternalLink } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
+  const source = readFileSync(new URL('../ui/src/sidebar-link-ui.js', import.meta.url), 'utf8')
+    .replace(/^import .*$/gm, '')
+    .replaceAll('export function ', 'function ')
+  const makeEvent = href => {
+    const md = { nodeType: 1 }
+    const anchor = {
+      nodeType: 1,
+      href,
+      getAttribute: k => (k === 'href' ? href : null),
+      closest: sel => (sel === 'a' ? anchor : sel === '.md_markdown' ? md : null),
+    }
+    return {
+      button: 0,
+      defaultPrevented: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      altKey: false,
+      target: anchor,
+      preventDefault() { this.defaultPrevented = true },
+    }
+  }
+  const makeCtx = (overrides = {}) => {
+    const opened = []
+    const external = []
+    const reported = []
+    return {
+      opened,
+      external,
+      reported,
+      ctx: {
+        sessionId: 'b1',
+        snapshots: {
+          roster: () => ({ browser: true, byId: { b1: { id: 'b1' } }, roomsById: {} }),
+          surface: () => ({ mode: 'bot' }),
+          ui: () => ({}),
+          shown: () => 'b1',
+        },
+        actions: {
+          browserOpenUrlResult: (...args) => opened.push(args),
+          openExternalUrl: url => external.push(url),
+          reportError: (err, where) => reported.push([err.message, where]),
+        },
+        ...overrides,
+      },
+    }
+  }
+
+  // Case 1: Chunk resolves asynchronously after click -> preventDefault runs synchronously and click dispatches once ready.
+  let resolveChunk
+  const dispatched = []
+  let onChatReturn = true
+  const loadedMod = {
+    onChatLinkClick: (ev, ctx) => {
+      dispatched.push([ev.target.getAttribute('href'), ctx.sessionId])
+      return onChatReturn
+    },
+    openSafeExternalLink: (href, ctx) => openSafeExternalLink(href, { ...ctx, origin: 'http://127.0.0.1:4123' }),
+  }
+  const { handleChatLinkClick } = runInNewContext(
+    `${source}\n;({ handleChatLinkClick })`,
+    {
+      URL,
+      Promise,
+      readChatLinkOpening: () => 'sidebar',
+      globalThis: { localStorage: { getItem: () => 'system' }, dsBotApp: { setSidebarLinkContext() {} }, location: { origin: 'http://127.0.0.1:4123' } },
+      createChunkLoader: () => () => new Promise(resolve => { resolveChunk = () => resolve(loadedMod) }),
+      noteClientError: () => {},
+    },
+  )
+  const { ctx } = makeCtx()
+  const ev = makeEvent('https://example.com/early')
+  assert.equal(handleChatLinkClick(ev, ctx), true)
+  assert.equal(ev.defaultPrevented, true, 'must preventDefault synchronously before chunk resolves')
+  assert.deepEqual(dispatched, [])
+  resolveChunk()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(dispatched, [['https://example.com/early', 'b1']])
+
+  // Case 1b: If context changes while chunk loads (onChatLinkClick returns false), safe URLs open
+  // externally via canonical openSafeExternalLink while blocked URLs report error and never open externally.
+  let resolveChanged
+  onChatReturn = false
+  const { handleChatLinkClick: handleChanged, handleClassicPreviewClick: handleClassic } = runInNewContext(
+    `${source}\n;({ handleChatLinkClick, handleClassicPreviewClick })`,
+    {
+      URL,
+      Promise,
+      readChatLinkOpening: () => 'sidebar',
+      globalThis: { localStorage: { getItem: () => 'system' }, dsBotApp: { setSidebarLinkContext() {} }, location: { origin: 'http://127.0.0.1:4123', port: '4123' } },
+      createChunkLoader: () => () => new Promise(resolve => { resolveChanged = () => resolve(loadedMod) }),
+      noteClientError: () => {},
+    },
+  )
+  const changedRun = makeCtx()
+  assert.equal(handleChanged(makeEvent('https://example.com/after-switch'), changedRun.ctx), true)
+  const blockedUrls = [
+    'http://user:pass@example.com/secret',
+    'http://[::ffff:100.100.100.200]/latest/meta-data',
+    'http://[fe81::1]/',
+    'http://[64:ff9b::169.254.169.254]/',
+    'http://0.0.0.0:4123/api/state',
+    'http://localhost.:4123/',
+    'http://foo.localhost:4123/',
+    'https://127.0.0.1:4123/',
+    'http://[::ffff:7f00:1]:4123/',
+    'http://[::ffff:7f00:2]:4123/',
+    'http://[::ffff:0:7f00:1]:4123/',
+    'http://[::ffff:0:0:0]:4123/',
+  ]
+  for (const href of blockedUrls) {
+    assert.equal(handleChanged(makeEvent(href), changedRun.ctx), true, href)
+  }
+  const classic = makeCtx()
+  loadedMod.onClassicPreviewClick = () => false
+  for (const href of ['http://localhost:4123/', 'http://[::ffff:0:7f00:1]:4123/']) {
+    const event = makeEvent(href)
+    handleClassic(event, classic.ctx)
+    assert.equal(event.defaultPrevented, true)
+  }
+  resolveChanged()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(classic.external, [])
+  assert.equal(classic.reported.length, 2)
+  assert.deepEqual(changedRun.external, ['https://example.com/after-switch'])
+  assert.equal(changedRun.reported.length, blockedUrls.length)
+  assert.ok(changedRun.reported.every(([msg, where]) => msg === 'This address is not allowed.' && where === 'sidebar-link'))
+
+  // Case 2: Chunk fails after retry -> fails closed without calling openExternalUrl for any URL.
+  const { handleChatLinkClick: handleFailed, handleClassicPreviewClick: handleClassicFailed } = runInNewContext(
+    `${source}\n;({ handleChatLinkClick, handleClassicPreviewClick })`,
+    {
+      URL,
+      Promise,
+      readChatLinkOpening: () => 'sidebar',
+      globalThis: { localStorage: { getItem: () => 'system' }, dsBotApp: { setSidebarLinkContext() {} }, location: { origin: 'http://127.0.0.1:4123' } },
+      createChunkLoader: () => () => Promise.reject(new Error('offline')),
+      noteClientError: () => {},
+    },
+  )
+  const failedRun = makeCtx()
+  assert.equal(handleFailed(makeEvent('https://example.com/fallback'), failedRun.ctx), true)
+  assert.equal(handleFailed(makeEvent('http://[::ffff:100.100.100.200]/latest/meta-data'), failedRun.ctx), true)
+  handleClassicFailed(makeEvent('http://localhost:5173/demo'), failedRun.ctx)
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(failedRun.external, [], 'chunk failure fails closed and never opens external URLs')
+  assert.deepEqual(failedRun.reported, [
+    ['Could not open that page.', 'sidebar-link'],
+    ['Could not open that page.', 'sidebar-link'],
+    ['Could not open that page.', 'sidebar-link'],
+  ])
+})
+
+test('lazy Bot browser preflight uses the same metadata policy as the full controller', async () => {
+  const { blockedAddress } = await import('../ui/src/lazy-client/bot-browsers-lazy.js')
+  const real = await import('../../ds-bot/src/client/bot-browsers.js')
+  for (const url of [
+    'http://[::ffff:169.254.169.254]/',
+    'http://100.100.100.200/',
+    'http://metadata.goog./',
+    'http://[::ffff:a83f:8110]/',
+    'http://[febf::1]/',
+  ]) {
+    assert.equal(blockedAddress(url), true, url)
+    assert.equal(blockedAddress(url), real.blockedAddress(url))
+  }
+  assert.equal(blockedAddress('http://localhost:5173/'), false)
+})
+
 test('SlotErrorBoundary retries once with busting, then switches to Reload window and self-heals on resetKey change (B2)', async () => {
   const { createRetryableLazy, reloadWindowSafely } = await import('../ui/src/retryable-lazy.js')
   const { SlotErrorBoundary } = await import('../ui/src/slots.js')
@@ -2823,6 +3034,32 @@ function makeBrowserBridgeAndStorage() {
     seed: (key, value) => { storageMap.set(key, JSON.stringify(value)) },
   }
 }
+
+test('the desktop browser proxy forwards download fallback and preserves its result', async () => {
+  const realMod = await import('../../ds-bot/src/client/bot-browsers.js')
+  const { createSource } = await import('../../ds-bot/src/client/sources.js')
+  const { lazy, loads } = await loadDeferredBotBrowsersLazy()
+  const env = makeBrowserBridgeAndStorage()
+  const calls = []
+  env.bridge.views.navigate = async (...args) => {
+    calls.push(args)
+    return 'download-canceled'
+  }
+  const proxy = lazy.createBotBrowsers({ bridge: env.bridge, createSource, storage: env.storage, document: env.doc })
+  try {
+    const ready = proxy.ready()
+    await new Promise(resolve => setImmediate(resolve))
+    loads[0].resolve(realMod)
+    await ready
+    const tabId = proxy.openTab('a')
+    const url = 'https://example.com/release'
+    assert.equal(await proxy.navigate(tabId, url, true), 'download-canceled')
+    assert.deepEqual(calls, [['a', tabId, url, true]])
+  } finally {
+    proxy.dispose()
+    delete globalThis.__TEST_LOAD_BB_R3__
+  }
+})
 
 test('PR #4185 R3 P1-2: deleting a Bot still clears its browser data while the browser feature is off and the chunk never loaded', async () => {
   const realMod = await import('../../ds-bot/src/client/bot-browsers.js')

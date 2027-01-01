@@ -19,6 +19,7 @@ import { noteClientError } from './diagnostics.js'
 import { t } from './i18n.js'
 import { runningEnterMode } from './enter-key.js'
 import { PREFERENCE_ITEMS, SettingsPreferences } from './settings-preferences.js'
+import { desktopChatLinkOpeningAvailable, readChatLinkOpening, subscribeChatLinkOpening, writeChatLinkOpening } from './chat-link-pref.js'
 import {
   AboutPage, ApiPage, AppearancePage, BotModelsPage, BotSettingsForm, BrowserPage, CapabilitiesPage, CloudAccountPage, ComputerPage, ConnectorsPage,
   CreateBot, DeepSeekServicesPage, FeedbackPage, GroupSettingsForm, ImPage, KeptPrivateSection, LocalAgentsPage, NewGroupForm, PhonePage, PluginsPage,
@@ -95,6 +96,9 @@ export function GeneralPage({ roster, actions, run, dsh, openAdvanced = 0, devic
   const prefs = roster.prefs ?? {}
   const readOnly = Boolean(roster?.readOnly)
   const inAgentMode = Boolean(actions.setSurface && actions.surfaceMode?.() === 'agent')
+  const desktopBrowser = desktopChatLinkOpeningAvailable(roster)
+  const [chatLinkOpening, setChatLinkOpening] = useState(() => readChatLinkOpening())
+  useEffect(() => subscribeChatLinkOpening(() => setChatLinkOpening(readChatLinkOpening())), [])
   const { presets, dsBotDefault, error: presetError, refresh: refreshPresets } = useAgentPresets(actions)
   const [advancedOpen, setAdvancedOpen] = useState(() => Boolean(openAdvanced))
   useEffect(() => { if (openAdvanced) setAdvancedOpen(true) }, [openAdvanced])
@@ -134,6 +138,14 @@ export function GeneralPage({ roster, actions, run, dsh, openAdvanced = 0, devic
             pick: runningEnter => run(actions.setPrefs({ runningEnter })),
           }))
         : dshItem(dsh, 'composer-enter'),
+      desktopBrowser
+        ? h(SetRow, { label: t('Open chat links in the sidebar browser'), settingId: 'chat-link-opening' },
+          h(Switch, {
+            label: t('Open chat links in the sidebar browser'),
+            on: chatLinkOpening === 'sidebar',
+            onChange: sidebar => setChatLinkOpening(writeChatLinkOpening(sidebar ? 'sidebar' : 'system')),
+          }))
+        : null,
       h(SetRow, { label: t('Always open full settings'), settingId: 'settings-expanded' },
         h(Switch, { label: t('Always open full settings'), on: prefs.settingsExpanded !== false, disabled: readOnly, onChange: settingsExpanded => run(actions.setPrefs({ settingsExpanded })) }))),
     h(SetSection, { key: 'approvals' },

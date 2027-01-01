@@ -68,6 +68,9 @@ if (startPage !== undefined) {
     // The Bot browsers, in the shape of DSH Desktop's browser bridge so that ds-bot drives both
     // alike; `forget` clears a key's storage, which here outlives the app.
     browser: browserBridge(),
+    // Screen sharing: the main process sends the choices of a display media request, and the
+    // page answers with the source its picker dialog chose.
+    screenShare: screenShareBridge(),
     // The app's own updater, for the About row's state and buttons.
     updates: updatesBridge(),
     // The app's own network proxy setting (system / custom / direct), applied live.
@@ -105,6 +108,22 @@ if (startPage !== undefined) {
       const handler = () => { run() }
       ipcRenderer.on('ds-bot:open-settings', handler)
       return () => { ipcRenderer.removeListener('ds-bot:open-settings', handler) }
+    },
+    // The Bot whose chat is on screen, for the native link menu's sidebar entry; null when none.
+    setSidebarLinkContext: (botId) => {
+      const id = typeof botId === 'string' ? botId.trim() : ''
+      const clean = id && id.length <= 200 ? id : null
+      ipcRenderer.send('ds-bot:sidebar-link-context', clean)
+    },
+    onOpenSidebarLink: (run) => {
+      if (typeof run !== 'function') return () => {}
+      ipcRenderer.removeAllListeners('ds-bot:open-sidebar-link')
+      const handler = (_event, payload) => {
+        if (typeof payload?.botId !== 'string' || payload.botId === '' || typeof payload?.url !== 'string' || payload.url === '') return
+        run({ botId: payload.botId, url: payload.url })
+      }
+      ipcRenderer.on('ds-bot:open-sidebar-link', handler)
+      return () => { ipcRenderer.removeListener('ds-bot:open-sidebar-link', handler) }
     },
     computer: (entries) => { ipcRenderer.send('ds-bot:computer', computerEntriesOf(entries)) },
     computerCursor: (event) => { const clean = cursorEventOf(event); if (clean !== undefined) ipcRenderer.send('ds-bot:computer-cursor', clean) },
@@ -793,6 +812,44 @@ function startBridge() {
   }
 }
 
+const screenSharePickOf = (value) => {
+  if (value === null || typeof value !== 'object' || typeof value.requestId !== 'string' || value.requestId === '') return undefined
+  const sources = []
+  for (const entry of Array.isArray(value.sources) ? value.sources.slice(0, 64) : []) {
+    if (entry === null || typeof entry !== 'object' || typeof entry.id !== 'string' || typeof entry.name !== 'string') continue
+    sources.push({
+      id: entry.id,
+      name: entry.name.slice(0, 200),
+      kind: entry.kind === 'screen' || entry.kind === 'window' ? entry.kind : 'unknown',
+      thumbnail: typeof entry.thumbnail === 'string' && entry.thumbnail.length <= 1_000_000 ? entry.thumbnail : '',
+    })
+  }
+  return { requestId: value.requestId, sources }
+}
+
+function screenShareBridge() {
+  const listeners = new Set()
+  ipcRenderer.on('ds-bot:screen-share-pick', (_event, value) => {
+    const pick = screenSharePickOf(value)
+    if (pick === undefined) return
+    for (const listener of [...listeners]) {
+      try { listener(pick) } catch (error) { console.error('DS Bot: a screen share picker listener failed', error) }
+    }
+  })
+  return {
+    prepare: () => ipcRenderer.sendSync('ds-bot:screen-share-prepare'),
+    platform: process.platform,
+    onPick(listener) {
+      if (typeof listener !== 'function') return () => {}
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    choose: (requestId, sourceId) => ipcRenderer.invoke('ds-bot:screen-share-choose', String(requestId ?? ''), String(sourceId ?? '')),
+    cancel: (requestId) => ipcRenderer.invoke('ds-bot:screen-share-cancel', String(requestId ?? '')),
+    permission: () => ipcRenderer.invoke('ds-bot:screen-share-permission'),
+  }
+}
+
 function browserBridge() {
   const listeners = new Map()
   const viewListeners = new Set()
@@ -815,7 +872,7 @@ function browserBridge() {
       create: (botId, tabId, url) => ipcRenderer.invoke('ds-bot:browser-view-create', String(botId), String(tabId), typeof url === 'string' ? url : undefined),
       sync: botId => ipcRenderer.invoke('ds-bot:browser-view-sync', String(botId)),
       place: (tabId, rect, visible) => ipcRenderer.invoke('ds-bot:browser-view-place', String(tabId), rect, visible === true),
-      navigate: (botId, tabId, url) => ipcRenderer.invoke('ds-bot:browser-view-navigate', String(botId), String(tabId), String(url)),
+      navigate: (botId, tabId, url, downloadFallback) => ipcRenderer.invoke('ds-bot:browser-view-navigate', String(botId), String(tabId), String(url), downloadFallback === true),
       command: (botId, tabId, command) => ipcRenderer.invoke('ds-bot:browser-view-command', String(botId), String(tabId), String(command)),
       focus: (botId, tabId) => ipcRenderer.invoke('ds-bot:browser-view-focus', String(botId), String(tabId)),
       read: (botId, tabId, script) => ipcRenderer.invoke('ds-bot:browser-view-read', String(botId), String(tabId), String(script)),

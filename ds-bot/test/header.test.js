@@ -61,6 +61,11 @@ const sideButton = (node) => {
   return null
 }
 
+test('HeaderPill renders without a session or screen-share state', () => {
+  assert.doesNotThrow(() => header({}, { sessionId: undefined }))
+  assert.doesNotThrow(() => header({}, { sessionId: undefined, screenShareState: null }))
+})
+
 // 公开#456: the Bot header carries no right-sidebar toggle — the drawer and the
 // column never share the window, and the way in sits in the drawer instead.
 test('the Bot header has no right sidebar button', () => {

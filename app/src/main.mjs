@@ -7,7 +7,7 @@
 // window is up (docs/plans/2026-10-26-start-window.md §11).
 import './install-socket-tos-guard.mjs'
 import './install-h2-idle-guard.mjs'
-import { app, BrowserWindow, clipboard, crashReporter, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, session, shell as electronShell, systemPreferences, Tray, WebContentsView } from 'electron'
+import { app, BrowserWindow, clipboard, crashReporter, desktopCapturer, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, session, shell as electronShell, systemPreferences, Tray, WebContentsView } from 'electron'
 import { startCrashDumps } from './crash-dumps.mjs'
 import {
   MAIN_RENDERER_READY_MS,
@@ -40,7 +40,7 @@ import {
   resolveLockTiming,
   writeUpdateHandoffMarker,
 } from './single-instance.mjs'
-import { attachContextMenu } from './context-menu.mjs'
+import { attachContextMenu, isSidebarLinkUrl } from './context-menu.mjs'
 import { disk } from './copy-tree.mjs'
 import { configureIdentity } from './legacy.mjs'
 import { hostPort } from './host-port.mjs'
@@ -112,7 +112,9 @@ const IPC = {
   openInAppList: 'ds-bot:open-in-app-list', openInAppOpen: 'ds-bot:open-in-app-open',
   startDrag: 'ds-bot:start-drag', copyText: 'ds-bot:copy-text', copyImage: 'ds-bot:copy-image', saveImage: 'ds-bot:save-image',
   systemLanguage: 'ds-bot:system-language',
+  sidebarLinkContext: 'ds-bot:sidebar-link-context', openSidebarLink: 'ds-bot:open-sidebar-link',
   proxyGet: 'ds-bot:proxy-get', proxySet: 'ds-bot:proxy-set',
+  screenSharePrepare: 'ds-bot:screen-share-prepare', screenShareChoose: 'ds-bot:screen-share-choose', screenShareCancel: 'ds-bot:screen-share-cancel', screenSharePermission: 'ds-bot:screen-share-permission',
   microphoneStatus: 'ds-bot:microphone-status',
   microphoneRequest: 'ds-bot:microphone-request',
   microphoneOpenSettings: 'ds-bot:microphone-open-settings',
@@ -172,6 +174,7 @@ let BotBrowserGuests, partitionOf, BotViews, isBotId, formatDiagnosticViews, pro
 let downloadSaver, chooseLocations, defaultPlaces, lang, pickerLabels, pickRoot, programFolder, saveLocations, teamIn, teamsAt, tx, HostProcess
 let copySessions, findTeam, importTeam, restoreSessions, teamInUse, teamSizes, userDshHome, copyData, copyReason, moveProblem, BUNDLES, CHECK_PROFILE, INSTALL_ANCHOR, PROFILE, RETIRED_BUNDLES, ImportFlow
 let watchReleases, watchUpdates, relaunchOptionsForApp, RELEASE_PAGE, createMacUpdater, resolveMacAppBundle, defaultUpdateChannel, readUpdatePrefs, writeAutoUpdate, writeUpdateChannel, writeUpdatePrefs, normalizeUpdateChannel, getDshRuntimeVersion, electronUpdater
+let createScreenShare, screenShare
 
 let mainWindow
 let mainReady = false
@@ -318,6 +321,8 @@ async function applyProxyToAllSessions() {
 // The Host's loopback origin, which the window loads.
 let origin
 let port
+// The Bot whose chat the team window shows, for the native link menu's sidebar entry.
+let sidebarLinkBotId = null
 let hostStop
 let updates
 let updatesStarted = false
@@ -836,11 +841,12 @@ async function prepare() {
 }
 
 async function loadModules() {
-  const [browser, views, sources, cookies, cookieFiles, downloads, firstRun, hostProcess, imports, flows, moves, profile, updatesModule, macUpdaterModule, updatePrefsModule, boot, updater] = await Promise.all([
+  const [browser, views, sources, cookies, cookieFiles, downloads, firstRun, hostProcess, imports, flows, moves, profile, updatesModule, macUpdaterModule, updatePrefsModule, boot, updater, screenShareModule] = await Promise.all([
     import('./bot-browser.mjs'), import('./bot-views.mjs'), import('./browser-sources.mjs'), import('./cookie-import.mjs'),
     import('./cookie-parse.mjs'), import('./downloads.mjs'), import('./first-run.mjs'), import('./host-process.mjs'),
     import('./import.mjs'), import('./import-flow.mjs'), import('./move-data.mjs'), import('./profile.mjs'), import('./updates.mjs'),
     import('./mac-updater.mjs'), import('./update-prefs.mjs'), import('@deepseek-ai/dsh-app-boot'), import('electron-updater'),
+    import('./screen-share.mjs'),
   ])
   ;({ BotBrowserGuests, partitionOf } = browser)
   ;({ BotViews, isBotId, formatDiagnosticViews } = views)
@@ -858,6 +864,7 @@ async function loadModules() {
   ;({ createMacUpdater, resolveMacAppBundle } = macUpdaterModule)
   ;({ defaultUpdateChannel, readUpdatePrefs, writeAutoUpdate, writeUpdateChannel, writeUpdatePrefs, normalizeUpdateChannel } = updatePrefsModule)
   ;({ getDshRuntimeVersion } = boot)
+  ;({ createScreenShare } = screenShareModule)
   electronUpdater = updater.default
   browserGuests = new BotBrowserGuests({
     session,
@@ -1429,10 +1436,15 @@ function handleIpc() {
     powerMonitor.off?.('unlock-screen', onUnlockScreen)
     computerIndicator.dispose()
     computerCursor.dispose()
+    screenShare?.dispose()
   })
   ipcMain.handle(IPC.systemLanguage, (event) => {
     if (!fromWindow(event)) return ''
     return preferredSystemLanguage()
+  })
+  ipcMain.on(IPC.sidebarLinkContext, (event, botId) => {
+    if (!fromWindow(event)) return
+    sidebarLinkBotId = sidebarBotIdOf(botId)
   })
   ipcMain.on(IPC.ready, (event, report) => {
     if (!fromWindow(event)) return
@@ -1522,7 +1534,7 @@ function handleIpc() {
     return botViews.sync(String(botId))
   })
   ipcMain.handle(IPC.browserViewPlace, (event, tabId, rect, visible) => { assertWindow(event); return botViews.place(String(tabId), rect, visible === true) })
-  ipcMain.handle(IPC.browserViewNavigate, (event, botId, tabId, url) => { assertWindow(event); return botViews.operate(String(botId), 'navigate', { tabId: String(tabId), url }) })
+  ipcMain.handle(IPC.browserViewNavigate, (event, botId, tabId, url, downloadFallback) => { assertWindow(event); return botViews.operate(String(botId), 'navigate', { tabId: String(tabId), url, downloadFallback }) })
   ipcMain.handle(IPC.browserViewCommand, (event, botId, tabId, command) => { assertWindow(event); return botViews.operate(String(botId), 'command', { tabId: String(tabId), command }) })
   ipcMain.handle(IPC.browserViewFocus, (event, botId, tabId) => { assertWindow(event); return botViews.operate(String(botId), 'focus', { tabId: String(tabId) }) })
   ipcMain.handle(IPC.browserViewRead, (event, botId, tabId, script) => { assertWindow(event); return botViews.operate(String(botId), 'read', { tabId: String(tabId), script }) })
@@ -2028,6 +2040,20 @@ function handleIpc() {
       if (fromWindow(event) && cssColor(color) && cssColor(symbolColor)) mainWindow.setTitleBarOverlay({ color, symbolColor })
     })
   }
+  // Screen sharing: a display media request from the team page becomes a picker dialog in that
+  // page; only the source the user picks there is handed to Electron.
+  screenShare = createScreenShare({
+    session: session.defaultSession,
+    desktopCapturer,
+    systemPreferences,
+    getWindow: () => mainWindow,
+    getOrigin: () => origin,
+  })
+  screenShare.install()
+  ipcMain.on(IPC.screenSharePrepare, (event) => { event.returnValue = fromWindow(event) ? screenShare.prepare() : null })
+  ipcMain.handle(IPC.screenShareChoose, (event, requestId, sourceId) => (fromWindow(event) ? screenShare.choose(requestId, sourceId) : false))
+  ipcMain.handle(IPC.screenShareCancel, (event, requestId) => (fromWindow(event) ? screenShare.cancel(requestId) : false))
+  ipcMain.handle(IPC.screenSharePermission, (event) => (fromWindow(event) ? screenShare.permission() : { state: 'unknown' }))
 }
 
 // The window that a dialog belongs to: the start window while it shows, then the team window.
@@ -2526,6 +2552,7 @@ function safeUrlPath(rawUrl) {
 
 // Hidden, on the rect the start window grows into; the start window shows it at the hand-off.
 function createWindow() {
+  sidebarLinkBotId = null
   const rebuilt = startWindow.revealed
   const savedBounds = savedMainBounds({ refresh: rebuilt })
   const dark = nativeTheme.shouldUseDarkColors
@@ -2551,6 +2578,7 @@ function createWindow() {
   })
   if (material === 'vibrancy') keepVibrancy(win, sidebarFill)
   mainWindow = win
+  screenShare?.watch(win)
   mainReady = false
   mainHadRenderer = false
   clearRecoveryTimers()
@@ -2587,6 +2615,7 @@ function createWindow() {
     app.off('before-quit', flushBounds)
     boundsWatcher.dispose()
     if (mainWindow !== win) return
+    sidebarLinkBotId = null
     mainWindow = undefined
     mainReady = false
     mainHadRenderer = false
@@ -2695,9 +2724,17 @@ function createWindow() {
     openExternal: url => electronShell.openExternal(url),
     getLang: () => langOf(preferredSystemLanguage() || app.getLocale()),
     isPackaged: app.isPackaged,
+    getOrigin: () => origin,
+    getSidebarBotId: () => (mainWindow === win ? sidebarLinkBotId : null),
+    onOpenSidebarLink: ({ botId, url }) => {
+      if (mainWindow !== win || sidebarLinkBotId !== botId || !isSidebarLinkUrl(url, origin)) return
+      sendToMainFrame(contents, IPC.openSidebarLink, { botId, url })
+    },
   })
+  contents.once('destroyed', () => { if (mainWindow === win) sidebarLinkBotId = null })
   contents.on('did-start-navigation', (event, _url, isInPlace, isMainFrame) => {
     if (mainWindow !== win || !(event.isMainFrame ?? isMainFrame) || (event.isSameDocument ?? isInPlace)) return
+    sidebarLinkBotId = null
     const navUrl = typeof event?.url === 'string' ? event.url : (typeof _url === 'string' ? _url : '')
     if (!navUrl.startsWith('chrome-error:')) {
       clearTimeout(recoveryBackoffTimer)
@@ -2791,6 +2828,7 @@ function createWindow() {
   }
   contents.on('render-process-gone', (_event, details) => {
     if (mainWindow !== win) return
+    sidebarLinkBotId = null
     const wasReady = mainReady
     const uptimeMs = recovery.uptimeMs(wasReady)
     if (mainReady) { recoveryFailure = undefined; recoveryCause = undefined }
@@ -3348,6 +3386,13 @@ function assertWindow(event) {
 
 function fromWindow(event) {
   try { assertWindow(event); return true } catch { return false }
+}
+
+function sidebarBotIdOf(value) {
+  if (typeof value !== 'string') return null
+  const id = value.trim()
+  if (id === '' || id.length > 200 || /[\u0000-\u001f\u007f]/u.test(id)) return null
+  return id
 }
 
 function openOutside(url) {

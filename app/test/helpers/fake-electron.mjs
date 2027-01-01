@@ -71,6 +71,9 @@ export const state = {
   partitionProxies: new Map(),
   resolvedProxy: 'DIRECT',
   dock: { setIcon: () => {} },
+  // Screen share: the sources desktopCapturer.getSources answers, and the screen permission.
+  desktopCapturerSources: [],
+  mediaAccessStatus: 'granted',
 }
 
 // The cookies of the browser: the Host's address keeps one after the launch URL was used.
@@ -185,7 +188,7 @@ const makeSession = (partition = 'default') => {
       webRequest.headersReceived = typeof listener === 'function' ? listener : null
     },
   }
-  return Object.assign(new EventEmitter(), {
+  const storage = Object.assign(new EventEmitter(), {
     cookies: cookieJar,
     webRequest,
     setPermissionRequestHandler() {},
@@ -213,6 +216,12 @@ const makeSession = (partition = 'default') => {
       state.permissionCheckHandlers.set(partition, handler)
     },
   })
+  // Screen share: the app registers its display-media handler on the session.
+  storage.setDisplayMediaRequestHandler = (handler, options) => {
+    storage.displayMediaHandler = handler
+    storage.displayMediaOptions = options
+  }
+  return storage
 }
 
 const defaultSession = makeSession()
@@ -461,7 +470,10 @@ export const crashReporter = {
 }
 
 export const Menu = {
-  buildFromTemplate: (template) => ({ template }),
+  buildFromTemplate: (template) => ({
+    template,
+    popup: (options) => { (state.contextMenus ??= []).push({ template, options }) },
+  }),
   setApplicationMenu: (menu) => { state.menus.push(menu) },
 }
 
@@ -513,7 +525,13 @@ export const systemPreferences = {
   getAnimationSettings: () => ({ prefersReducedMotion: true }),
   // macOS reports the notification permission here; the shell reads it before showing.
   getNotificationSettings: () => ({ authorizationStatus: 'authorized' }),
-  getMediaAccessStatus: () => state.microphoneStatus ?? 'granted',
+  getMediaAccessStatus: (mediaType) => {
+    state.mediaAccessStatusCalls = (state.mediaAccessStatusCalls ?? [])
+    state.mediaAccessStatusCalls.push(mediaType)
+    if (typeof state.mediaAccessStatus === 'function') return state.mediaAccessStatus(mediaType)
+    if (mediaType === 'microphone') return state.microphoneStatus ?? 'granted'
+    return state.mediaAccessStatus
+  },
   askForMediaAccess: async () => (state.microphoneGrant ?? true),
 }
 
@@ -540,6 +558,14 @@ export const clipboard = {
 }
 
 export const powerMonitor = new EventEmitter()
+
+export const desktopCapturer = {
+  getSources: async (options) => {
+    state.desktopCapturerCalls = (state.desktopCapturerCalls ?? [])
+    state.desktopCapturerCalls.push(options)
+    return typeof state.desktopCapturerSources === 'function' ? state.desktopCapturerSources(options) : (state.desktopCapturerSources ?? [])
+  },
+}
 
 export const ipcMain = {
   handle: (channel, handler) => { state.ipc.set(channel, handler) },

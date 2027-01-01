@@ -25,7 +25,6 @@ import { escapeCurrencyDollars, normalizeMathDelimiters, remarkCjkFriendlyStrong
 import { DEEP_VIEW_FENCE_LANGUAGES, DEEP_VIEW_HTML_FENCE_LANGUAGES } from 'ds-bot/deep-view/fence-languages'
 import { DeepViewFence, DeepViewHtmlFence } from './lazy-client/deep-view-fence-lazy.js'
 import { MarkdownFenceOutlet } from './slots.js'
-import { localPreviewHref } from './preview-link.js'
 
 const DEEP_VIEW_FENCE_SET = new Set(DEEP_VIEW_FENCE_LANGUAGES)
 const DEEP_VIEW_HTML_FENCE_SET = new Set(DEEP_VIEW_HTML_FENCE_LANGUAGES)
@@ -488,6 +487,7 @@ function CodeBlock({ children, labels, startLine, preNode }) {
 }
 
 const INLINE_CODE_URL_RE = /^https?:\/\/[^\s<>"]+$/i
+const INLINE_CODE_MENTION_HOSTS = new Set(['bots.local', 'bot.mention.invalid'])
 
 function parseInlineCodeUrl(raw) {
   if (typeof raw !== 'string') return null
@@ -495,22 +495,20 @@ function parseInlineCodeUrl(raw) {
   if (!INLINE_CODE_URL_RE.test(trimmed)) return null
   try {
     const parsed = new URL(trimmed)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    const host = parsed.hostname.replace(/\.$/u, '').toLowerCase()
+    if (INLINE_CODE_MENTION_HOSTS.has(host)) return null
+    return parsed.href
   } catch {
     return null
   }
 }
 
-// What a clicked link does: a local preview opens in the Bot's browser panel;
-// anything else keeps the system-browser behavior.
-const linkBehavior = (openP, href) => {
-  const preview = openP ? localPreviewHref(href) : null
-  return preview !== null
-    ? { onClick: e => { e.preventDefault(); openP(preview) } }
-    : { target: '_blank', rel: 'noopener noreferrer' }
-}
+// External http(s) links keep the system-browser behavior; the chat transcript's
+// delegated click handler decides when a plain left click goes to the sidebar browser.
+const externalLinkProps = { target: '_blank', rel: 'noopener noreferrer' }
 
-function InlineCode({ className, children, onOpenFile, onRevealFolder, fileMentions, onOpenPreview: openP, ...rest }) {
+function InlineCode({ className, children, onOpenFile, onRevealFolder, fileMentions, ...rest }) {
   const inPre = useContext(InPreContext)
   const inLink = useContext(InLinkContext)
   const text = plainChildrenText(children)
@@ -521,7 +519,7 @@ function InlineCode({ className, children, onOpenFile, onRevealFolder, fileMenti
   if (!inPre && !inLink) {
     const codeUrl = parseInlineCodeUrl(text)
     if (codeUrl !== null) {
-      return h('a', { href: codeUrl, ...linkBehavior(openP, codeUrl), className: 'dsb-code-url' }, h('code', { className, ...rest }, children))
+      return h('a', { href: codeUrl, ...externalLinkProps, className: 'dsb-code-url' }, h('code', { className, ...rest }, children))
     }
   }
   if (!inPre && !inLink && (typeof onOpenFile === 'function' || typeof onRevealFolder === 'function')) {
@@ -558,7 +556,7 @@ function MarkdownImg(props) {
 // External http(s) links open outside the window; in-page hash anchors (including GFM
 // footnotes), mailto: links, and Bot mention links stay in-page; local file/folder links
 // open in the workspace right panel.
-const elements = ({ labels, onOpenFile, onRevealFolder, fileMentions, onOpenPreview: openP }) => ({
+const elements = ({ labels, onOpenFile, onRevealFolder, fileMentions }) => ({
   img: MarkdownImg,
   a: ({ node: _node, children, ...props }) => {
     const href = typeof props.href === 'string' ? props.href.trim() : ''
@@ -580,13 +578,13 @@ const elements = ({ labels, onOpenFile, onRevealFolder, fileMentions, onOpenPrev
     }
     if (/^https?:/i.test(href)) {
       const { title, ...restProps } = props
-      return h(InLinkContext.Provider, { value: true }, h('a', { ...restProps, ...linkBehavior(openP, href), ...(title !== undefined ? { title } : {}) }, children))
+      return h(InLinkContext.Provider, { value: true }, h('a', { ...restProps, ...externalLinkProps, ...(title !== undefined ? { title } : {}) }, children))
     }
     return h(InLinkContext.Provider, { value: true }, h('a', props, children))
   },
   table: ({ node: _node, children, ...props }) => h('div', { className: 'md-table-wrap', tabIndex: 0 }, h('table', props, children)),
   pre: ({ node, children }) => h(CodeBlock, { labels, startLine: node?.position?.start?.line, preNode: node }, children),
-  code: ({ node: _node, ...props }) => h(InlineCode, { ...props, onOpenFile, onRevealFolder, fileMentions, onOpenPreview: openP }),
+  code: ({ node: _node, ...props }) => h(InlineCode, { ...props, onOpenFile, onRevealFolder, fileMentions }),
 })
 
 const SAFE_URL_PROTOCOL_RE = /^(https?|ircs?|mailto|xmpp)$/i
@@ -672,7 +670,7 @@ const STREAM_SPLIT_MIN = 512
 const DESKTOP_SPLIT_OPTIONS = { allowDuplicateHeadings: true }
 
 // The class keeps the `_markdown` stem that the Bot views' styles give DSH's Markdown.
-export const MarkdownText = memo(function MarkdownText({ text, labels, variant, streaming = false, onOpenFile, onRevealFolder, fileMentions, onOpenPreview: openP, sessionId, botId, imageBaseDir }) {
+export const MarkdownText = memo(function MarkdownText({ text, labels, variant, streaming = false, onOpenFile, onRevealFolder, fileMentions, sessionId, botId, imageBaseDir }) {
   const linkFiles = typeof onOpenFile === 'function' || typeof onRevealFolder === 'function'
   const outerImageCtx = normalizeMarkdownImageContext(useContext(MarkdownImageSession))
   const resolvedSessionId = outerImageCtx?.sessionId ?? (typeof sessionId === 'string' && sessionId.trim() !== '' ? sessionId.trim() : null)
@@ -692,8 +690,8 @@ export const MarkdownText = memo(function MarkdownText({ text, labels, variant, 
     : (linkFiles ? markdownUrlTransform : defaultSafeUrlTransform)
   // New element types on every render would remount each code block as a reply streams in.
   const components = useMemo(
-    () => elements({ labels, onOpenFile, onRevealFolder, fileMentions, onOpenPreview: openP }),
-    [labels?.code?.copyLabel, labels?.code?.copiedLabel, onOpenFile, onRevealFolder, fileMentions, openP],
+    () => elements({ labels, onOpenFile, onRevealFolder, fileMentions }),
+    [labels?.code?.copyLabel, labels?.code?.copiedLabel, onOpenFile, onRevealFolder, fileMentions],
   )
   const onCopy = useCallback((event) => {
     const selection = typeof window !== 'undefined' && typeof window.getSelection === 'function' ? window.getSelection() : null

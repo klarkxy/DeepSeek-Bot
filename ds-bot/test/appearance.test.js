@@ -573,7 +573,8 @@ test('a theme of your own is listed after the built-in ones, and a broken one is
 })
 
 test('a new background or text color moves the other surfaces with it, keeping the theme tint and its own bubble color', async () => {
-  const { followBasics, themesOf, accentIn } = await import('../src/client/themes.js')
+  const { themesOf, accentIn } = await import('../src/client/themes.js')
+  const { followBasics } = await import('../src/shared/theme-editor.js')
   const { bubbleTint } = await import('../src/shared/theme-palette.js')
   const { contrast } = await import('../src/shared/appearance.js')
   const themes = themesOf({})
@@ -602,7 +603,8 @@ test('a new background or text color moves the other surfaces with it, keeping t
 })
 
 test('a background and a text color set one after the other end as if set together', async () => {
-  const { followBasics, moveBasics, themesOf } = await import('../src/client/themes.js')
+  const { themesOf } = await import('../src/client/themes.js')
+  const { followBasics, moveBasics } = await import('../src/shared/theme-editor.js')
   const { contrast } = await import('../src/shared/appearance.js')
   const light = themesOf({}).deepseek.light
   // The background is set first and passes close to the text; then the text is set.
@@ -621,7 +623,8 @@ test('a background and a text color set one after the other end as if set togeth
 })
 
 test('the background and text move the surfaces from where they sat, also across saves; your bubble stays readable', async () => {
-  const { followBasics, moveBasics, themesOf } = await import('../src/client/themes.js')
+  const { themesOf } = await import('../src/client/themes.js')
+  const { followBasics, moveBasics } = await import('../src/shared/theme-editor.js')
   const { cleanTheme } = await import('../src/shared/appearance.js')
   const themes = themesOf({})
   const light = themes.deepseek.light

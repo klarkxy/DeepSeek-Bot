@@ -2,6 +2,8 @@
 // Pure module (no React): URL classification, viewport/appearance/zoom presets,
 // Shadow-DOM-isolated element picker script, and chat prompt formatters.
 
+export { isLocalPreviewUrl } from '../shared/sidebar-link-url.js'
+
 export const PREVIEW_VIEWPORTS = [
   ['fit', null],
   ['desktop', 1280],
@@ -36,6 +38,107 @@ export function sanitizeErrorSource(rawSource) {
   return trimmed.split(/[?#]/)[0]
 }
 
+export const WEB_SELECTION_SCRIPT = `(${function () {
+  const headings = 'h1, h2, h3, h4, h5, h6'
+  const blocks = `p, li, blockquote, pre, td, th, ${headings}`
+  const docOf = (win) => {
+    if (win === window) return document
+    try {
+      return win?.document ?? null
+    } catch {
+      return null
+    }
+  }
+  const urlOf = (win) => {
+    let href = ''
+    try {
+      href = (win === window ? location : win?.location)?.href || ''
+    } catch {
+      href = ''
+    }
+    return /^https?:\/\//i.test(href) ? href : location.href
+  }
+  const readFrom = (win) => {
+    const doc = docOf(win)
+    if (!doc) return null
+    let selection
+    try {
+      selection = win.getSelection?.()
+    } catch {
+      return null
+    }
+    const text = selection?.toString().trim()
+    if (!text || !selection.rangeCount) return null
+    const range = selection.getRangeAt(0)
+    let first = 0
+    let last = 0
+    try {
+      const list = Array.from(doc.querySelectorAll(blocks)).filter(block => !block.querySelector(blocks))
+      for (const [index, block] of list.entries()) {
+        if (!range.intersectsNode(block)) continue
+        const slice = range.cloneRange()
+        const end = block.childNodes.length
+        if (range.comparePoint(block, 0) >= 0) slice.setStart(block, 0)
+        if (range.comparePoint(block, end) <= 0) slice.setEnd(block, end)
+        if (!slice.toString().trim()) continue
+        first ||= index + 1
+        last = index + 1
+      }
+    } catch {
+      first = 0
+      last = 0
+    }
+    let headingText
+    try {
+      const heading = Array.from(doc.querySelectorAll(headings)).findLast(node =>
+        node === range.startContainer || node.contains(range.startContainer) || range.comparePoint(node, 0) < 0)
+      headingText = heading?.textContent
+    } catch {
+      headingText = undefined
+    }
+    return { text, url: urlOf(win), first, last, heading: headingText }
+  }
+  const seen = new Set()
+  const inspect = (win) => {
+    if (!win || seen.has(win)) return null
+    seen.add(win)
+    const doc = docOf(win)
+    if (!doc) return null
+    const active = doc.activeElement
+    const activeTag = active?.tagName?.toUpperCase?.()
+    if (activeTag === 'IFRAME' || activeTag === 'FRAME') {
+      try {
+        const hit = inspect(active.contentWindow)
+        if (hit) return hit
+      } catch { /* cross-origin frame */ }
+    }
+    const direct = readFrom(win)
+    if (direct) return direct
+    const frames = doc.querySelectorAll?.('iframe, frame') ?? []
+    for (const frame of frames) {
+      try {
+        const hit = inspect(frame.contentWindow)
+        if (hit) return hit
+      } catch { /* cross-origin frame */ }
+    }
+    return null
+  }
+  return inspect(window)
+}})()`
+
+export function webPreviewQuote(selection) {
+  const source = sanitizePreviewUrl(selection?.url)
+  if (!source || typeof selection.text !== 'string' || !selection.text.trim()) return null
+  const { first, last } = selection
+  const start = Number.isSafeInteger(first) && first > 0 ? first : null
+  const end = start !== null && Number.isSafeInteger(last) && last >= start ? last : null
+  const block = start && end > start
+    ? `Text blocks ${start}–${end}`
+    : start ? `Text block ${start}` : ''
+  const heading = typeof selection.heading === 'string' ? selection.heading.replace(/\s+/g, ' ').trim().slice(0, 100) : ''
+  return { text: selection.text, source, location: [heading, block].filter(Boolean).join(' · ') }
+}
+
 export function nextAppearance(current) {
   const index = PREVIEW_APPEARANCES.indexOf(current)
   return PREVIEW_APPEARANCES[(index + 1) % PREVIEW_APPEARANCES.length]
@@ -44,44 +147,6 @@ export function nextAppearance(current) {
 export function nextZoom(current) {
   const index = PREVIEW_ZOOMS.indexOf(Number(current))
   return PREVIEW_ZOOMS[(index + 1) % PREVIEW_ZOOMS.length]
-}
-
-function isLoopbackIpv4(host) {
-  const match = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
-  if (!match) return false
-  return Number(match[1]) <= 255 && Number(match[2]) <= 255 && Number(match[3]) <= 255
-}
-
-function isPrivateLanIpv4(host) {
-  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
-  if (!match) return false
-  const [a, b, c, d] = match.slice(1).map(Number)
-  if (a > 255 || b > 255 || c > 255 || d > 255) return false
-  if (a === 10) return true
-  if (a === 192 && b === 168) return true
-  if (a === 172 && b >= 16 && b <= 31) return true
-  return false
-}
-
-/**
- * Returns true when `rawUrl` looks like a local dev/preview server:
- * - Loopback hosts (`localhost`, `*.localhost`, `127.x.y.z`, `[::1]`, `0.0.0.0`) over http(s)
- * - RFC1918 LAN dev servers with an explicit non-default port (e.g. `192.168.1.5:5173`)
- */
-export function isLocalPreviewUrl(rawUrl) {
-  if (typeof rawUrl !== 'string') return false
-  const trimmed = rawUrl.trim()
-  if (trimmed === '') return false
-  let parsed
-  try {
-    parsed = new URL(trimmed)
-  } catch {
-    return false
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
-  if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '0.0.0.0' || isLoopbackIpv4(host)) return true
-  return isPrivateLanIpv4(host) && parsed.port !== '' && parsed.port !== '80' && parsed.port !== '443'
 }
 
 // Cancel any active in-page element picker cleanly without throwing.

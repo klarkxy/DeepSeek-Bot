@@ -5,17 +5,18 @@
 // ZIP/TAR archive browser, live font specimen, structured JSON/JSONL views,
 // zoomable images & SVG, zoomable PDF (base64 & streamed), strictly sandboxed
 // HTML, Hex+ASCII binary inspector, and live reload / auto-refresh controls.
-import { createElement as h, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createElement as h, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { fileSizeText, MarkdownText, writeClipboard } from '../../../ds-bot/src/client/dsh-primitives.js'
 import { t } from '../../../ds-bot/src/client/i18n.js'
-import { CheckIcon, CopyIcon, DotsIcon, DownloadIcon, FileIcon, FolderIcon } from '../../../ds-bot/src/client/icons.js'
+import { CheckIcon, CloseIcon, CopyIcon, DotsIcon, DownloadIcon, FileIcon, FolderIcon, QuoteIcon } from '../../../ds-bot/src/client/icons.js'
 import { stepMenuFocus, useLinger, useViewport, viewBottom } from '../../../ds-bot/src/client/motion.js'
 import { ESCAPE_PRIORITY, useEscape } from '../../../ds-bot/src/client/overlay-hooks.js'
 import { STORAGE } from '../../../ds-bot/src/client/storage.js'
 import { MiddleEllipsis, Switch } from '../../../ds-bot/src/client/ui/controls.js'
 import { PopoverMenu, useAnchoredMenu } from '../../../ds-bot/src/client/ui/popover.js'
 import { renderTokenList, useHighlightedLines } from './code-highlight.js'
+import { ChatErrorBoundary } from './error-boundary.js'
 import {
   ArchivePreview,
   BinaryInspectorPreview,
@@ -30,6 +31,8 @@ import {
   tryParseJsonPreview,
 } from './file-preview-renderers.js'
 import { prepareHtmlPreview } from './html-preview.js'
+import { previewQuoteSource } from './preview-quote.js'
+import { createChunkLoader, createRetryableLazy } from './retryable-lazy.js'
 
 const MAX_TABLE_ROWS = 500
 const MAX_TABLE_COLS = 64
@@ -41,6 +44,9 @@ const DEFAULT_VIEWPORT_WIDTH = 420
 const WRAP_STORAGE_KEY = STORAGE.previewWrap
 const IMAGE_ZOOM_STEPS = [25, 50, 75, 100, 125, 150, 200, 300, 400]
 const PDF_ZOOM_STEPS = [50, 75, 100, 125, 150, 200, 300]
+const PdfSelectionView = createRetryableLazy(
+  createChunkLoader(() => import('./pdf-selection-view.js'), /\/pdf-selection-view(?:-[^/?#]+)?\.js(?:$|[?#])/i),
+)
 
 const WrapIcon = () => h('svg', {
   width: 15, height: 15, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor',
@@ -1287,10 +1293,27 @@ function usePdfBlobUrl(file, onReload = null) {
   return { blobUrl: null, loading: false, error: false }
 }
 
-function PdfPreview({ file, onReload = null }) {
+function PdfPreview({ file, onReload = null, onQuote = null }) {
   const { blobUrl, loading, error } = usePdfBlobUrl(file, onReload)
   const [zoom, setZoom] = useState(null)
-  useEffect(() => { setZoom(null) }, [file?.path, file?.base64, file?.mediaUrl])
+  const [failure, setFailure] = useState(null)
+  const [selection, setSelection] = useState(null)
+  const [selectionUrl, setSelectionUrl] = useState(null)
+  useEffect(() => { setZoom(null); setSelection(null); setSelectionUrl(null); setFailure(null) }, [file?.path, file?.base64, file?.mediaUrl, blobUrl])
+  const failed = Boolean(blobUrl && failure?.url === blobUrl)
+  const canSelect = onQuote && blobUrl && !(failed && failure.blocked)
+  const selecting = canSelect && selectionUrl === blobUrl
+  const onFailure = useCallback((url, blocked) => {
+    setSelection(null)
+    setSelectionUrl(null)
+    setFailure({ url, blocked })
+  }, [])
+  const quote = () => {
+    if (selection?.url !== blobUrl) return
+    const { text, first, last } = selection
+    const location = first === last ? `Page ${first}` : `Pages ${first}–${last}`
+    onQuote({ text, source: previewQuoteSource(file), location })
+  }
   const isScaled = zoom !== null && zoom !== 100
   const scale = isScaled ? zoom / 100 : 1
   const canvasStyle = isScaled
@@ -1304,25 +1327,51 @@ function PdfPreview({ file, onReload = null }) {
         transformOrigin: '0 0',
       }
     : undefined
+  const iframePreview = blobUrl
+    ? h('div', { className: isScaled ? 'dsb-pv-pdf-stage is-zoomed' : 'dsb-pv-pdf-stage', 'data-zoom': zoom === null ? 'fit' : String(zoom) },
+      h('div', { className: 'dsb-pv-pdf-canvas', style: canvasStyle },
+        h('iframe', {
+          key: blobUrl,
+          className: 'dsb-pv-frame dsb-pv-pdf-frame',
+          src: blobUrl,
+          title: file.name,
+          style: frameStyle,
+          'data-zoom': zoom === null ? 'fit' : String(zoom),
+        })))
+    : null
   return h('div', { className: 'dsb-pv-pdf-wrap' },
     h('div', { className: 'dsb-pv-banner dsb-pv-pdf-bar' },
       h('div', { className: 'dsb-pv-pdf-left' },
-        file.convertedFrom ? h('span', null, t('Converted from {ext}', { ext: file.convertedFrom.toUpperCase() })) : null),
-      blobUrl ? h(ZoomControls, { zoom, steps: PDF_ZOOM_STEPS, onChange: setZoom, allowFit: true, fitLabel: t('Fit to width') }) : null),
-    loading
+        file.convertedFrom ? h('span', null, t('Converted from {ext}', { ext: file.convertedFrom.toUpperCase() })) : null,
+        failed ? h('span', { role: 'status' }, failure.blocked ? t('This PDF does not allow copying text.') : t('This view could not be shown.')) : null,
+        failed ? h('button', {
+          type: 'button', className: 'bt-icon-btn',
+          'aria-label': t('Close'), title: t('Close'),
+          onClick: () => setFailure(null),
+        }, h(CloseIcon)) : null),
+      blobUrl ? h(ZoomControls, { zoom, steps: PDF_ZOOM_STEPS, onChange: setZoom, allowFit: true, fitLabel: t('Fit to width') }) : null,
+      canSelect ? h('button', {
+        type: 'button', className: 'bt-soft bt-soft-sm',
+        onClick: () => {
+          setSelection(null)
+          setFailure(null)
+          setSelectionUrl(selecting ? null : blobUrl)
+        },
+      }, selecting ? t('Preview') : t('Select text')) : null,
+      selecting ? h('button', {
+        type: 'button', className: 'bt-icon-btn', disabled: selection?.url !== blobUrl,
+        'aria-label': t('Quote'), title: t('Quote'),
+        onMouseDown: event => event.preventDefault(), onClick: quote,
+      }, h(QuoteIcon)) : null),
+    selecting ? h(ChatErrorBoundary, {
+      name: 'pdf-selection', variant: 'compact', resetKey: blobUrl, fallback: iframePreview,
+      onError: () => PdfSelectionView.reset(),
+    },
+    h(Suspense, { fallback: h('div', { className: 'dsb-rp-empty' }, t('Loading…')) },
+      h(PdfSelectionView, { key: blobUrl, url: blobUrl, zoom, setSelection, onFailure })))
+      : loading
       ? h('div', { className: 'dsb-rp-empty' }, t('Loading…'))
-      : blobUrl
-        ? h('div', { className: isScaled ? 'dsb-pv-pdf-stage is-zoomed' : 'dsb-pv-pdf-stage', 'data-zoom': zoom === null ? 'fit' : String(zoom) },
-          h('div', { className: 'dsb-pv-pdf-canvas', style: canvasStyle },
-            h('iframe', {
-              key: blobUrl,
-              className: 'dsb-pv-frame dsb-pv-pdf-frame',
-              src: blobUrl,
-              title: file.name,
-              style: frameStyle,
-              'data-zoom': zoom === null ? 'fit' : String(zoom),
-            })))
-        : h('div', { className: 'dsb-rp-empty' }, error ? t('Could not load PDF preview') : t('Preview unavailable in this environment')))
+      : iframePreview ?? h('div', { className: 'dsb-rp-empty' }, error ? t('Could not load PDF preview') : t('Preview unavailable in this environment')))
 }
 
 function ImagePreview({ file, onReload = null }) {
@@ -1647,6 +1696,7 @@ async function downloadPreviewFile(file) {
 export function FilePreview({
   sessionId = null,
   botId = null,
+  onQuote = null,
   requestedPath = '',
   file,
   line = null,
@@ -2150,7 +2200,7 @@ export function FilePreview({
                                   : file.kind === 'audio'
                                     ? h(AudioPreview, { file, canOpenApp, onOpen: triggerPrimaryOpen, onRevealInFolder, onReload })
                                     : file.kind === 'pdf'
-                                      ? h(PdfPreview, { file, onReload })
+                                      ? h(PdfPreview, { file, onReload, onQuote })
                                       : jsonlTable !== null
                                         ? h(JsonlTablePreview, { parsed: jsonlTable })
                                         : jsonTreeValue !== null

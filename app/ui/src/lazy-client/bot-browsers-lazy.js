@@ -4,22 +4,7 @@
 import { STORAGE } from '../../../../ds-bot/src/client/storage.js'
 import { createChunkLoader } from '../retryable-lazy.js'
 
-const SEARCH_URL = 'https://www.bing.com/search?q='
-const METADATA_HOST = /^(169\.254\.\d+\.\d+|\[fd00:ec2::254\]|metadata\.google\.internal)$/i
-
-export const blockedAddress = url => URL.canParse(url) && METADATA_HOST.test(new URL(url).hostname)
-
-export function browserAddress(input) {
-  const text = String(input ?? '').trim()
-  if (text === '') return null
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(text)) return /^https?:\/\//i.test(text) && URL.canParse(text) ? new URL(text).href : null
-  if (/^(about|javascript|data|file|blob|chrome|devtools|view-source):/i.test(text)) return null
-  const host = text.split(/[/?#]/)[0]
-  const local = /^(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|\[[\da-f:]+\])(:\d+)?$/i.test(host)
-  const looksLikeHost = !/\s/.test(text) && (local || /^[^\s.]+(\.[^\s.]+)+(:\d+)?$/.test(host))
-  if (looksLikeHost && URL.canParse(`http://${text}`)) return new URL(`${local ? 'http' : 'https'}://${text}`).href
-  return `${SEARCH_URL}${encodeURIComponent(text)}`
-}
+export { blockedAddress, browserAddress } from 'ds-bot/browser-url-policy'
 
 const loadBotBrowsersChunk = createChunkLoader(
   () => import('../../../../ds-bot/src/client/bot-browsers.js'),
@@ -226,6 +211,8 @@ export function createBotBrowsers(options) {
     void ensureReal().catch(() => {})
   }
 
+  const onReal = (fn, fallback) => ensureReal().then(inst => (inst ? fn(inst) : fallback))
+
   return {
     tabs,
     pages,
@@ -246,18 +233,19 @@ export function createBotBrowsers(options) {
       runVoid(inst => inst.openTab(botId))
       return null
     },
-    closeTab: (botId, tabId) => ensureReal().then(inst => inst?.closeTab(botId, tabId)),
+    closeTab: (...args) => onReal(inst => inst.closeTab(...args)),
     activate: (botId, tabId) => { runVoid(inst => inst.activate(botId, tabId)) },
     show: (tabId, box) => { runVoid(inst => inst.show(tabId, box)) },
-    navigate: (tabId, input) => ensureReal().then(inst => (inst ? inst.navigate(tabId, input) : false)),
-    command: (tabId, name) => ensureReal().then(inst => inst?.command(tabId, name)),
-    focus: tabId => ensureReal().then(inst => inst?.focus(tabId)),
-    execute: (tabId, script, opts) => ensureReal().then(inst => inst?.execute(tabId, script, opts)),
-    setPreview: (tabId, opts) => ensureReal().then(inst => inst?.setPreview(tabId, opts)),
+    navigate: (...args) => onReal(inst => inst.navigate(...args), false),
+    command: (...args) => onReal(inst => inst.command(...args)),
+    focus: tabId => onReal(inst => inst.focus(tabId)),
+    execute: (...args) => onReal(inst => inst.execute(...args)),
+    setPreview: (...args) => onReal(inst => inst.setPreview(...args)),
     clearConsoleErrors: (tabId) => { runVoid(inst => inst.clearConsoleErrors(tabId)) },
+    openUrlResult: (opts) => onReal(inst => inst.openUrlResult(opts), { ok: false, error: 'This Bot has no browser panel here.' }),
     openPages: () => (real !== null ? real.openPages() : {}),
-    read: (...args) => ensureReal().then(inst => inst?.read(...args)),
-    list: (...args) => ensureReal().then(inst => inst?.list(...args)),
+    read: (...args) => onReal(inst => inst.read(...args)),
+    list: (...args) => onReal(inst => inst.list(...args)),
     setHolds: (next) => {
       pendingHolds = next
       hasPendingHolds = true

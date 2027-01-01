@@ -185,6 +185,11 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
     && !ui.releaseNotes && !releaseNotesOpen && !releaseNotesTarget && !releaseNotesPendingHere
     && !ui.announcements && !announcementsOpen && !announcementsTarget
   const [noticeOpen, noticeLeaving] = useLinger(showNotice ? 'notice' : null, DIALOG_EXIT_MS)
+  const localModalOpen = Boolean(autoReleaseNotes || announcementsOpen || noticeOpen)
+  useEffect(() => {
+    actions.setOverlayModal?.(localModalOpen)
+    return () => { if (localModalOpen) actions.setOverlayModal?.(false) }
+  }, [actions, localModalOpen])
 
   const canAutoRelease = roster.ready === true
     && !roster.readOnly
