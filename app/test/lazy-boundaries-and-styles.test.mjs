@@ -251,7 +251,13 @@ test('sidebar link loading retries and notifies the native menu watcher after re
 })
 
 test('handleChatLinkClick prevents native navigation while sidebar-links chunk is still loading and fails closed on load failure', async () => {
-  const { openSafeExternalLink } = await import('../ui/src/sidebar-links.js')
+  // Mirror Vite's source alias even when npm installed a snapshot of file:../ds-bot.
+  const code = await memoizedBuild('sidebar-links', {
+    entryPoints: [`${appDir}/ui/src/sidebar-links.js`],
+    alias: { 'ds-bot/sidebar-link-url': `${repoDir}/ds-bot/src/shared/sidebar-link-url.js` },
+    bundle: true, write: false, format: 'esm', platform: 'browser',
+  })
+  const { openSafeExternalLink } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
   const source = readFileSync(new URL('../ui/src/sidebar-link-ui.js', import.meta.url), 'utf8')
     .replace(/^import .*$/gm, '')
     .replaceAll('export function ', 'function ')

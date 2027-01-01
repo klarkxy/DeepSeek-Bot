@@ -1,4 +1,4 @@
-import { readChatLinkOpening } from '../../../ds-bot/src/client/chat-link-pref.js'
+import { readChatLinkOpening } from '../../../ds-bot/src/client/storage.js'
 import { noteClientError } from '../../../ds-bot/src/client/diagnostics.js'
 import { createChunkLoader } from './retryable-lazy.js'
 

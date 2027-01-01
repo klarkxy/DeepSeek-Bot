@@ -2,7 +2,7 @@
 // context and the chat transcript's plain-left-click default.
 // Loaded on demand from sidebar-link-ui.js so this module stays out of the eager bundle.
 import { isBlockedSidebarAddress, isLocalPreviewUrl, sidebarLinkUrl } from 'ds-bot/sidebar-link-url'
-import { desktopChatLinkOpeningAvailable, readChatLinkOpening } from '../../../ds-bot/src/client/chat-link-pref.js'
+import { desktopChatLinkOpeningAvailable, readChatLinkOpening } from '../../../ds-bot/src/client/storage.js'
 
 export { sidebarLinkUrl }
 

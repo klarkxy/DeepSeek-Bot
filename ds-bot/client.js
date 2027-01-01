@@ -34032,6 +34032,73 @@ function seenKeyOf(roster, id) {
   return roster?.byId?.[id]?.id ?? roster?.roomsById?.[id]?.id ?? id;
 }
 
+// src/client/chat-link-pref.js
+var CHAT_LINK_OPENING = "ds-bot:chat-link-opening";
+function desktopChatLinkOpeningAvailable(roster, bridge3 = globalThis.dsBotApp) {
+  return roster?.browser === true && typeof bridge3?.setSidebarLinkContext === "function";
+}
+var NO_STORAGE = {};
+var fallbackStorage = null;
+var fallbackValue = null;
+function resolveStorage(storage) {
+  if (storage !== void 0) return storage ?? NO_STORAGE;
+  try {
+    return globalThis.localStorage ?? NO_STORAGE;
+  } catch {
+    return NO_STORAGE;
+  }
+}
+function readChatLinkOpening(storage) {
+  const store = resolveStorage(storage);
+  if (store === fallbackStorage && fallbackValue !== null) return fallbackValue;
+  try {
+    return store?.getItem?.(CHAT_LINK_OPENING) === "system" ? "system" : "sidebar";
+  } catch {
+    return "sidebar";
+  }
+}
+var listeners = /* @__PURE__ */ new Set();
+function subscribeChatLinkOpening(listener) {
+  if (typeof listener !== "function") return () => {
+  };
+  listeners.add(listener);
+  const onStorage = (event) => {
+    if (event?.key === null || event?.key === void 0 || event.key === CHAT_LINK_OPENING) {
+      fallbackStorage = null;
+      fallbackValue = null;
+      listener();
+    }
+  };
+  const win = globalThis.window;
+  win?.addEventListener?.("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    win?.removeEventListener?.("storage", onStorage);
+  };
+}
+function writeChatLinkOpening(value, storage) {
+  const next = value === "system" ? "system" : "sidebar";
+  const store = resolveStorage(storage);
+  try {
+    if (typeof store?.setItem !== "function") throw new Error("storage unavailable");
+    store.setItem(CHAT_LINK_OPENING, next);
+    if (store === fallbackStorage) {
+      fallbackStorage = null;
+      fallbackValue = null;
+    }
+  } catch {
+    fallbackStorage = store;
+    fallbackValue = next;
+  }
+  for (const listener of [...listeners]) {
+    try {
+      listener();
+    } catch {
+    }
+  }
+  return next;
+}
+
 // src/client/storage.js
 var STORAGE = Object.freeze({
   unread: "ds-bot:unread",
@@ -57989,19 +58056,19 @@ var normWidth = (w) => {
   const raw = Number.isFinite(w?.initial) ? Math.round(w.initial) : Math.max(min, 480);
   return { min, initial: max === null ? Math.max(min, raw) : Math.max(min, Math.min(max, raw)), max };
 };
-var listeners = /* @__PURE__ */ new Set();
+var listeners2 = /* @__PURE__ */ new Set();
 var version = 0;
 var notify = () => {
   version += 1;
   _syncSideApps();
-  for (const fn2 of [...listeners]) fn2();
+  for (const fn2 of [...listeners2]) fn2();
 };
 var subscribeSideApps = (fn2) => {
   if (typeof fn2 !== "function") return () => {
   };
-  listeners.add(fn2);
+  listeners2.add(fn2);
   return () => {
-    listeners.delete(fn2);
+    listeners2.delete(fn2);
   };
 };
 var sideAppsVersion = () => version;
@@ -69062,22 +69129,22 @@ function isWorkspaceImagePath(value) {
 }
 var MAX_CACHED_IMAGES = 64;
 var currentRead;
-var listeners2 = /* @__PURE__ */ new Set();
+var listeners3 = /* @__PURE__ */ new Set();
 var live = /* @__PURE__ */ new Set();
 function disposeWorkspaceImageResolvers() {
   for (const resolver of [...live]) resolver.dispose();
 }
 function setWorkspaceImageReader(read) {
   currentRead = read;
-  for (const listener of [...listeners2]) listener();
+  for (const listener of [...listeners3]) listener();
 }
 function getWorkspaceImageReader() {
   return currentRead;
 }
 function subscribeWorkspaceImageReader(listener) {
-  listeners2.add(listener);
+  listeners3.add(listener);
   return () => {
-    listeners2.delete(listener);
+    listeners3.delete(listener);
   };
 }
 function createWorkspaceImageResolver(getRead, sessionId) {
@@ -79697,12 +79764,12 @@ var POLL_MS = 3e4;
 var PENDING_POLL_MS = 1e3;
 var shared = null;
 var publishSeq = 0;
-var listeners3 = /* @__PURE__ */ new Set();
+var listeners4 = /* @__PURE__ */ new Set();
 var rescheduleListeners = /* @__PURE__ */ new Set();
 function publish(view) {
   publishSeq += 1;
   shared = view;
-  for (const listener of listeners3) listener(view);
+  for (const listener of listeners4) listener(view);
   for (const listener of rescheduleListeners) listener(view);
 }
 function useSchedulesState(actions) {
@@ -79710,7 +79777,7 @@ function useSchedulesState(actions) {
   const [error, setError] = (0, import_react56.useState)("");
   const loadRef = (0, import_react56.useRef)(null);
   (0, import_react56.useEffect)(() => {
-    listeners3.add(setView);
+    listeners4.add(setView);
     let stopped = false;
     let inFlight = false;
     let timer3;
@@ -79758,7 +79825,7 @@ function useSchedulesState(actions) {
       loadRef.current = null;
       clearTimeout(timer3);
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility3);
-      listeners3.delete(setView);
+      listeners4.delete(setView);
       rescheduleListeners.delete(onPublish);
     };
   }, []);
@@ -93245,13 +93312,13 @@ function InboxEntry({ roster, open, rail, actions }) {
 var import_react79 = require("react");
 init_i18n();
 var MINUTE = 6e4;
-var listeners4 = /* @__PURE__ */ new Set();
+var listeners5 = /* @__PURE__ */ new Set();
 var now2 = Date.now();
 var timer2 = null;
 var visibilityDoc = null;
 var tick = () => {
   now2 = Date.now();
-  for (const fn2 of listeners4) fn2();
+  for (const fn2 of listeners5) fn2();
 };
 var stopTimer = () => {
   if (timer2 !== null) {
@@ -93260,12 +93327,12 @@ var stopTimer = () => {
   }
 };
 var startTimer = () => {
-  if (timer2 !== null || listeners4.size === 0) return;
+  if (timer2 !== null || listeners5.size === 0) return;
   if (typeof document !== "undefined" && document.hidden === true) return;
   timer2 = setInterval(tick, MINUTE);
 };
 var onVisibility2 = () => {
-  if (listeners4.size === 0) return;
+  if (listeners5.size === 0) return;
   if (typeof document !== "undefined" && document.hidden === true) {
     stopTimer();
   } else {
@@ -93274,8 +93341,8 @@ var onVisibility2 = () => {
   }
 };
 var subscribe = (listener) => {
-  const wasEmpty = listeners4.size === 0;
-  listeners4.add(listener);
+  const wasEmpty = listeners5.size === 0;
+  listeners5.add(listener);
   if (wasEmpty) {
     now2 = Date.now();
     if (visibilityDoc === null && typeof document !== "undefined" && typeof document.addEventListener === "function") {
@@ -93285,8 +93352,8 @@ var subscribe = (listener) => {
     startTimer();
   }
   return () => {
-    listeners4.delete(listener);
-    if (listeners4.size === 0) {
+    listeners5.delete(listener);
+    if (listeners5.size === 0) {
       stopTimer();
       if (visibilityDoc !== null) {
         visibilityDoc.removeEventListener?.("visibilitychange", onVisibility2);
@@ -119773,73 +119840,6 @@ function settingsPreferences(ctx) {
       };
     }
   };
-}
-
-// src/client/chat-link-pref.js
-var CHAT_LINK_OPENING = "ds-bot:chat-link-opening";
-function desktopChatLinkOpeningAvailable(roster, bridge3 = globalThis.dsBotApp) {
-  return roster?.browser === true && typeof bridge3?.setSidebarLinkContext === "function";
-}
-var NO_STORAGE = {};
-var fallbackStorage = null;
-var fallbackValue = null;
-function resolveStorage(storage) {
-  if (storage !== void 0) return storage ?? NO_STORAGE;
-  try {
-    return globalThis.localStorage ?? NO_STORAGE;
-  } catch {
-    return NO_STORAGE;
-  }
-}
-function readChatLinkOpening(storage) {
-  const store = resolveStorage(storage);
-  if (store === fallbackStorage && fallbackValue !== null) return fallbackValue;
-  try {
-    return store?.getItem?.(CHAT_LINK_OPENING) === "system" ? "system" : "sidebar";
-  } catch {
-    return "sidebar";
-  }
-}
-var listeners5 = /* @__PURE__ */ new Set();
-function subscribeChatLinkOpening(listener) {
-  if (typeof listener !== "function") return () => {
-  };
-  listeners5.add(listener);
-  const onStorage = (event) => {
-    if (event?.key === null || event?.key === void 0 || event.key === CHAT_LINK_OPENING) {
-      fallbackStorage = null;
-      fallbackValue = null;
-      listener();
-    }
-  };
-  const win = globalThis.window;
-  win?.addEventListener?.("storage", onStorage);
-  return () => {
-    listeners5.delete(listener);
-    win?.removeEventListener?.("storage", onStorage);
-  };
-}
-function writeChatLinkOpening(value, storage) {
-  const next = value === "system" ? "system" : "sidebar";
-  const store = resolveStorage(storage);
-  try {
-    if (typeof store?.setItem !== "function") throw new Error("storage unavailable");
-    store.setItem(CHAT_LINK_OPENING, next);
-    if (store === fallbackStorage) {
-      fallbackStorage = null;
-      fallbackValue = null;
-    }
-  } catch {
-    fallbackStorage = store;
-    fallbackValue = next;
-  }
-  for (const listener of [...listeners5]) {
-    try {
-      listener();
-    } catch {
-    }
-  }
-  return next;
 }
 
 // src/client/settings-part.js
