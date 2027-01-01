@@ -2757,10 +2757,21 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
       }
       if (groupIdentifiers.size) await checkRenderedIdentifiers(target)
       checkCaptureOrigins(target)
-      const image = await target.screenshot({ type: 'jpeg', quality, ...(mask.length ? { mask } : {}) })
-      checkCaptureOrigins(target)
-      if (groupIdentifiers.size) await checkRenderedIdentifiers(target)
-      return image
+      // A transient frame could disappear again before the final origin check.
+      // Discard the image if the frame tree changed at any point during capture.
+      let changed = false
+      const invalidate = () => { changed = true }
+      const events = filledOrigins.size ? ['frameattached', 'framenavigated', 'framedetached'] : []
+      for (const event of events) target.on(event, invalidate)
+      try {
+        const image = await target.screenshot({ type: 'jpeg', quality, ...(mask.length ? { mask } : {}) })
+        checkCaptureOrigins(target)
+        if (groupIdentifiers.size) await checkRenderedIdentifiers(target)
+        if (changed) throw new Error('Screenshot blocked because the page changed during capture. Retry after it settles.')
+        return image
+      } finally {
+        for (const event of events) target.off(event, invalidate)
+      }
     })
   }
 

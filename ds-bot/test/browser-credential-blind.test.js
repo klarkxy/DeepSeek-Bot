@@ -464,6 +464,17 @@ test('OTP and group username echoes stay masked in subsequent snapshots', async 
         page.visibleText = 'x'.repeat(512_001)
         await assert.rejects(session.shot(), /text inspection limit/)
         page.visibleText = 'Public page'
+        const take = page.screenshot
+        for (const event of ['frameattached', 'framenavigated', 'framedetached']) {
+          const listeners = page.listenerCount(event)
+          page.screenshot = async () => {
+            page.emit(event, page)
+            return take()
+          }
+          await assert.rejects(session.shot(), /changed during capture/)
+          assert.equal(page.listenerCount(event), listeners)
+        }
+        page.screenshot = take
         assert.ok((await session.shot()).image)
       }
     } finally {
@@ -1304,6 +1315,16 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   // Second HTTP server on a DIFFERENT port = real cross-origin iframe!
   const evilServer = createServer((req, res) => {
     res.setHeader('content-type', 'text/html; charset=utf-8')
+    if (req.url.startsWith('/rendered-copy?')) {
+      res.end(`<!doctype html><style>#copy::after{content:attr(data-echo)}</style><div id="copy"></div>
+        <script>
+          const copy = document.getElementById('copy')
+          const value = ['e2e', 'user'].join('-')
+          if (location.hash === '#css') copy.dataset.echo = value
+          else copy.attachShadow({mode:'closed'}).textContent = value
+        </script>`)
+      return
+    }
     if (req.url === '/clean-public') {
       res.end('<canvas width="100" height="100" style="background:lime"></canvas><input aria-label="Search">')
       return
@@ -1567,6 +1588,13 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   assert.equal((await session.tabs()).some(tab => tab.title === 'Restored'), true)
   await assert.rejects(session.shot(), /blind-filled credentials/)
   await assert.rejects(session.frame(), /blind-filled credentials/)
+  // This origin never received a fill. Only the rendered-text check can
+  // detect these echoes, which are absent from document.body.innerText.
+  for (const mode of ['css', 'closed']) {
+    await session.open(`http://127.0.0.1:${evilPort}/rendered-copy?${mode}#${mode}`)
+    await assert.rejects(session.shot(), /vault identifier/)
+    await assert.rejects(session.frame(), /vault identifier/)
+  }
   await session.open(`http://127.0.0.1:${evilPort}/clean-public`)
   for (const encoded of [(await session.shot()).image, (await session.frame()).data]) {
     const { data, width } = jpeg.decode(Buffer.from(encoded, 'base64'))
