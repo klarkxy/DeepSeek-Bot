@@ -1226,6 +1226,8 @@ export interface HostRuntime {
   missingKeys: any
   /** @owner src/host/mobile.js */
   mobileEndpoint: any
+  /** @owner src/host/capabilities.js */
+  mountedMcpOf: any
   /** @owner src/host/turns.js */
   moveDispatchedSessions: any
   /** @owner src/host/bot-tasks.js */

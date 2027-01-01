@@ -114,8 +114,10 @@ async function fetchMcpToolsOnce(params) {
   await mcpRpc(server, 1, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'fake-codex', version: '1' } })
   await mcpRpc(server, undefined, 'notifications/initialized')
   const listed = await mcpRpc(server, 2, 'tools/list')
-  return (listed.result?.tools ?? []).map(tool => tool.name)
+  return listed.result?.tools ?? []
 }
+
+const cachedNames = async thread => (await (thread?.cachedTools ?? [])).map(tool => tool.name)
 
 async function callMcpTool(params, name, args = {}) {
   const server = params?.config?.mcp_servers?.dsbot
@@ -153,10 +155,41 @@ function runTurn(thread, turnId, text, effort, images = []) {
       thread.turn = undefined
       notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
     }
-    void Promise.resolve(thread.cachedTools ?? []).then(
+    void cachedNames(thread).then(
       names => finish(names.join(', ')),
       () => finish('MCP transport error'),
     )
+    return
+  }
+  const packName = text.match(/call-pack-tool (\S+)/)?.[1]
+  if (packName !== undefined) {
+    const finish = text => {
+      if (thread.turn !== turnId) return
+      notice('item/completed', { threadId: thread.id, turnId, item: { id: 'pack', type: 'agentMessage', text } })
+      thread.turn = undefined
+      notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    }
+    void cachedNames(thread).then(async names => {
+      const target = `mcp__${packName}__lookup`
+      if (names.includes(target) || !['use_pack', 'dsbot_list_tools', 'dsbot_call_tool'].every(name => names.includes(name))) {
+        return finish(`Unexpected cached tools: ${names.join(', ')}`)
+      }
+      await callMcpTool(thread.params, 'use_pack', { name: packName })
+      const tool = JSON.parse(await callMcpTool(thread.params, 'dsbot_list_tools', { name: target }))
+      if (tool.name !== target || !tool.inputSchema?.required?.includes('sku')) return finish('Missing pack schema')
+      finish(await callMcpTool(thread.params, 'dsbot_call_tool', { name: tool.name, arguments: { sku: 'sample' } }))
+    }).catch(() => finish('MCP transport error'))
+    return
+  }
+  const schemaName = text.match(/cached-team-schema (\S+)/)?.[1]
+  if (schemaName !== undefined) {
+    void Promise.resolve(thread.cachedTools ?? []).then(tools => {
+      if (thread.turn !== turnId) return
+      const required = tools.find(tool => tool.name === schemaName)?.inputSchema?.required ?? []
+      notice('item/completed', { threadId: thread.id, turnId, item: { id: 'schema', type: 'agentMessage', text: JSON.stringify(required) } })
+      thread.turn = undefined
+      notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    })
     return
   }
   const callMatch = text.match(/call-team-tool (\S+)/)
@@ -167,7 +200,7 @@ function runTurn(thread, turnId, text, effort, images = []) {
       thread.turn = undefined
       notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
     }
-    void Promise.resolve(thread.cachedTools ?? []).then(async (names) => {
+    void cachedNames(thread).then(async (names) => {
       const result = await callMcpTool(thread.params, toolName, {})
       finish(`called:${toolName}:${result}; tools:${names.join(', ')}`)
     }).catch(() => finish('MCP transport error'))
@@ -411,7 +444,7 @@ process.stdin.on('data', (chunk) => {
       case 'initialized': break
       case 'mcpServerStatus/list': {
         const thread = threads.get(params.threadId)
-        void Promise.resolve(thread?.cachedTools ?? []).then(names => reply(id, { tools: names }))
+        void cachedNames(thread).then(names => reply(id, { tools: names }))
         break
       }
       case 'model/list':

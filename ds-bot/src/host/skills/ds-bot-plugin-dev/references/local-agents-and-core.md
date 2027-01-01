@@ -18,7 +18,7 @@ DS Bot supports a set of built-in local agent engines (`ROUTE_PREFIX = 'local-'`
 
 ### Team MCP Bridge (`mcp.js`, `mcp-stdio.js`, `acp.js`)
 
-- **`LoopbackMcp` (`mcp.js`):** Listens on `http://127.0.0.1:<port>/mcp` with a 32-byte hex Bearer token, `20_000` ms SSE keepalive, `flattenSchema` compatibility, and `toolsFor` exposing `rt.teamTools` plus `approve_agent_action`.
+- **`LoopbackMcp` (`mcp.js`):** Listens on `http://127.0.0.1:<port>/mcp` with a 32-byte hex Bearer token, `20_000` ms SSE keepalive, `flattenSchema` compatibility, and `toolsFor` exposing `rt.teamTools`, `approve_agent_action`, the bridged harness tools, and MCP capabilities attached to that Bot.
 - **Transport negotiation (`acp.js`):** Negotiates `http` -> `stdio` -> `none`. When a CLI only supports stdio MCP, `stdioBridgePath` extracts zero-dependency `mcp-stdio.js` and spawns it via `ELECTRON_RUN_AS_NODE=1` with `DSBOT_MCP_URL` and `DSBOT_MCP_TOKEN`.
 - **Subprocess environment scrubbing (`cleanEnv`):** Automatically unwraps Windows `.cmd`/`.bat` shims and strips `DROP_EXACT` plus `DROP_PREFIX = ['DS_BOT_', 'DSH_', 'ANTIGRAVITY_', 'AGY_', 'DEEPSEEK_']` so DSH/Bot credentials never leak into child CLIs.
 
