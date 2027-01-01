@@ -454,6 +454,8 @@ test('OTP and group username echoes stay masked in subsequent snapshots', async 
           },
           detach: async () => {},
         })
+        await assert.rejects(session.shot(), /blind-filled credentials/)
+        page.setUrl('https://other.example.test/public')
         assert.ok((await session.shot()).image)
         page.visibleText = value
         await assert.rejects(session.shot(), /vault identifier/)
@@ -493,9 +495,10 @@ test('Layer 3: error scrubbing, snapshot scrubbing, ARIA masking, and temporary 
   assert.match(snap, /\[redacted\]/)
   assert.ok(ariaMaskEvents.includes('mask') && ariaMaskEvents.includes('unmask'))
 
-  // browser_screenshot temporarily injects blur/text-security CSS and removes it cleanly afterward.
-  await session.shot()
-  assert.ok(shotObservedStyles?.some(s => s.op === 'add' && s.css.includes('-webkit-text-security: disc') && s.css.includes('filter: blur')))
+  // The origin fence must stop the capture itself, and still clean up CSS.
+  await assert.rejects(session.shot(), /blind-filled credentials/)
+  assert.equal(shotObservedStyles, null)
+  assert.ok(injectedStyles.some(s => s.op === 'add' && s.css.includes('-webkit-text-security: disc') && s.css.includes('filter: blur')))
   assert.equal(injectedStyles.filter(s => s.op === 'add').length, injectedStyles.filter(s => s.op === 'remove').length)
 
   // Error thrown by locator.fill containing the password is scrubbed before propagating.
@@ -1301,6 +1304,10 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   // Second HTTP server on a DIFFERENT port = real cross-origin iframe!
   const evilServer = createServer((req, res) => {
     res.setHeader('content-type', 'text/html; charset=utf-8')
+    if (req.url === '/clean-public') {
+      res.end('<canvas width="100" height="100" style="background:lime"></canvas><input aria-label="Search">')
+      return
+    }
     if (req.url === '/evil-2fa') {
       res.end(`<!doctype html><html><body>
         <a id="evil-otp" href="otpauth://totp/Evil:victim?secret=${TEST_B32_SEED}&issuer=Evil">Evil 2FA link</a>
@@ -1326,14 +1333,20 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
             if (location.pathname === '/closed-input') root.appendChild(document.createElement('input')).value = event.target.value
             else if (root) root.textContent = event.target.value
             else copy.dataset.echo = event.target.value
+            sessionStorage.setItem('filled', event.target.value)
             document.title = 'Echo ready'
           }
         </script>`)
       return
     }
-    if (req.url === '/clean-public') {
+    if (req.url === '/restored') {
       res.setHeader('Content-Type', 'text/html')
-      res.end('<canvas width="100" height="100" style="background:lime"></canvas><input aria-label="Search">')
+      res.end(`<div id="copy"></div><script>
+        if (sessionStorage.getItem('filled')) {
+          document.getElementById('copy').attachShadow({mode:'closed'}).textContent = sessionStorage.getItem('filled')
+          document.title = 'Restored'
+        }
+      </script>`)
       return
     }
     if (req.url === '/otp-csp') {
@@ -1535,12 +1548,11 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   const userRef = refOf(loginSnap, 'Username')
   const signInRef = refOf(loginSnap, 'Sign in')
   await session.runScript(`await fill(${JSON.stringify(userRef)}, { credential: { accountId: "acct_e2e", field: "username" } })`)
-  const shot = await session.shot()
-  assert.ok(shot.image && shot.image.length > 100)
+  await assert.rejects(session.shot(), /blind-filled credentials/)
   const afterSignIn = await session.click(signInRef)
   assert.match(afterSignIn, /submitted:\[redacted\]:len=17:styles=0/, 'submit must preserve the DOM values and hide the echoed identifier')
   assert.equal((await session.snapshotText()).includes('e2e-user'), false)
-  await assert.rejects(session.shot(), /vault identifier/)
+  await assert.rejects(session.shot(), /blind-filled credentials/)
   assert.doesNotMatch(afterSignIn, /E2E-Blind-Pw!8842/)
 
   for (const route of ['closed-echo', 'closed-input', 'generated-echo']) {
@@ -1548,10 +1560,14 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
     await session.fillCredential(refOf(login, 'Username'), { accountId: 'acct_e2e', field: 'username' })
     assert.equal((await session.tabs()).some(tab => tab.title === 'Echo ready'), true)
     for (const capture of [() => session.shot(), () => session.frame()]) {
-      await assert.rejects(capture(), error => error.message === 'Screenshot blocked because a vault identifier may be visible.')
+      await assert.rejects(capture(), error => error.message === 'Screenshot blocked because a frame may contain blind-filled credentials.')
     }
   }
-  await session.open(`${mainOrigin}/clean-public`)
+  await session.open(`${mainOrigin}/restored`)
+  assert.equal((await session.tabs()).some(tab => tab.title === 'Restored'), true)
+  await assert.rejects(session.shot(), /blind-filled credentials/)
+  await assert.rejects(session.frame(), /blind-filled credentials/)
+  await session.open(`http://127.0.0.1:${evilPort}/clean-public`)
   for (const encoded of [(await session.shot()).image, (await session.frame()).data]) {
     const { data, width } = jpeg.decode(Buffer.from(encoded, 'base64'))
     const pixel = (width * 50 + 50) * 4
@@ -1633,8 +1649,7 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   assert.match(afterShadowEye, /••••••••/, 'open Shadow DOM password input must show fixed bullets in ARIA snapshot')
   const shadowExec = await session.runScript('const s = await snapshot(); const it = await items(); return JSON.stringify({ s, it })')
   assert.doesNotMatch(shadowExec, /E2E-Blind-Pw!8842/, 'browser_exec must not read back Shadow DOM shown password')
-  const shadowShot = await session.shot()
-  assert.ok(shadowShot.image && shadowShot.image.length > 100)
+  await assert.rejects(session.shot(), /blind-filled credentials/)
   const shadowState = await session.click(checkShadowRef)
   assert.match(shadowState, /shadow:sawMask=true:remaining=0:len=17/, 'screenshot must inject & cleanly remove blur/text-security <style> inside open shadowRoot while preserving input.value')
 })
@@ -1740,7 +1755,9 @@ test('Layer 3: withMaskedAriaInputs and withMaskedScreenshotCss fail closed when
   )
   failShotMask = false
 
-  // Recovers once frame masking succeeds again.
+  // Even after CSS recovers, the filled origin stays fenced.
+  await assert.rejects(session.shot(), /blind-filled credentials/)
+  page.setUrl('https://public.example.test/clean')
   const okShot = await session.shot()
   assert.ok(okShot.text.includes('Screenshot'))
   await session.close()

@@ -1087,6 +1087,19 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
   const unknownPageOrigins = new WeakMap()
   const crashedPages = new WeakSet()
   const secretMaskedPages = new WeakSet()
+  // A page can repaint between independent inspection and capture calls, or
+  // restore a filled value from origin storage after a full navigation.
+  const filledOrigins = new Set()
+  function checkCaptureOrigins(target) {
+    if (!filledOrigins.size) return
+    for (const frame of [target, ...framesOf(target)]) {
+      if (frame.isDetached?.()) continue
+      const origin = URL.parse(frame.url?.() ?? '')?.origin
+      if (!origin || origin === 'null' || filledOrigins.has(origin)) {
+        throw new Error('Screenshot blocked because a frame may contain blind-filled credentials.')
+      }
+    }
+  }
   const setupPages = new WeakSet()
   const setupPaths = new Set()
   function documentPath(target) {
@@ -2661,7 +2674,13 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
     let cdp
     let text = ''
     try {
-      cdp = await bounded(context.newCDPSession(target))
+      const opening = context.newCDPSession(target)
+      try {
+        cdp = await bounded(opening)
+      } catch {
+        void opening.then(late => late.detach()).catch(() => {})
+        throw new Error()
+      }
       const { documents, strings } = await bounded(cdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [] }))
       if (documents.length < framesOf(target).filter(frame => !frame.isDetached?.()).length) throw new Error()
       for (const { nodes, layout } of documents) {
@@ -2704,6 +2723,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
       throw new Error('Screenshots of this credential setup page are unavailable for the rest of this browser session.')
     }
     return withMaskedScreenshotCss(target, async () => {
+      checkCaptureOrigins(target)
       const mask = []
       for (const frame of framesOf(target)) {
         if (frame.isDetached?.()) continue
@@ -2724,7 +2744,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
               }
             }
             return size <= 512_000 ? visibleParts.join('\n') : null
-          }))
+          })).catch(() => { throw new Error('Screenshot blocked because page text could not be verified.') })
           checkIdentifierText(visible)
         }
         if (secretMaskedPages.has(target) && frame.locator) {
@@ -2736,7 +2756,9 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
         if (recentOtps.size && frame.getByText) mask.push(frame.getByText(/\d{6,8}/))
       }
       if (groupIdentifiers.size) await checkRenderedIdentifiers(target)
+      checkCaptureOrigins(target)
       const image = await target.screenshot({ type: 'jpeg', quality, ...(mask.length ? { mask } : {}) })
+      checkCaptureOrigins(target)
       if (groupIdentifiers.size) await checkRenderedIdentifiers(target)
       return image
     })
@@ -3197,7 +3219,9 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
           el.removeAttribute('data-dsbot-cred-nonce')
           if (markSecret) el.setAttribute('data-dsbot-blind-secret', '1')
         }, { nonce: fillNonce, markSecret: true }))
+        filledOrigins.add(pageOrigin)
         secretMaskedPages.add(target)
+        lastImage = ''
         if (field === 'username' && secretValue) {
           groupIdentifiers.add(secretValue)
           if (groupIdentifiers.size > 32) groupIdentifiers.delete(groupIdentifiers.values().next().value)
