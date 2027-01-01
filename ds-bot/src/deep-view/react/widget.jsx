@@ -1036,6 +1036,7 @@ function ChildSlots({ node, ctx, Markdown, labels, t, path, skeletons }) {
   return <Fragment>{drawn}</Fragment>
 }
 
+const CHART_TYPES = new Set(['chart'])
 function TabsNode({ node, ctx, Markdown, labels, t, path, skeletons }) {
   const children = node.children ?? []
   const slots = skeletons(path)
@@ -1060,9 +1061,11 @@ function TabsNode({ node, ctx, Markdown, labels, t, path, skeletons }) {
     const index = position - cursor
     const child = children[index]
     if (child === undefined) continue
+    // Register chart actions for the card menu without mounting a sibling map.
+    const panelCtx = position === current || visited.has(position) ? ctx : { ...ctx, chartsOnly: true }
     panels.push({
       title: child.label ?? String(position + 1),
-      body: <WidgetNode key={child.id ?? `${child.type}-${position}`} node={child} ctx={ctx} Markdown={Markdown} labels={labels} t={t} path={[...path, index]} skeletons={skeletons} />,
+      body: <WidgetNode key={child.id ?? `${child.type}-${position}`} node={child} ctx={panelCtx} Markdown={Markdown} labels={labels} t={t} path={[...path, index]} skeletons={skeletons} />,
     })
   }
   const move = (event) => {
@@ -1105,7 +1108,7 @@ function TabsNode({ node, ctx, Markdown, labels, t, path, skeletons }) {
           tabIndex={0}
           hidden={index !== current}
         >
-          {current === index || visited.has(index) ? panel.body : null}
+          {panel.body}
         </div>
       ))}
     </div>
@@ -1113,6 +1116,7 @@ function TabsNode({ node, ctx, Markdown, labels, t, path, skeletons }) {
 }
 
 function WidgetNode({ node, ctx, Markdown, labels, t, path, skeletons }) {
+  if (ctx.chartsOnly && (!ctx.registerChart || !hasType(node, CHART_TYPES))) return null
   const { lookup } = ctx
   switch (node.type) {
     case 'stack':

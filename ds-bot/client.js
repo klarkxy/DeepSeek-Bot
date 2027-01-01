@@ -72571,6 +72571,7 @@ function ChildSlots({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, 
   }
   return /* @__PURE__ */ import_react43.default.createElement(import_react43.Fragment, null, drawn);
 }
+var CHART_TYPES = /* @__PURE__ */ new Set(["chart"]);
 function TabsNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, skeletons }) {
   const children = node.children ?? [];
   const slots = skeletons(path2);
@@ -72594,9 +72595,10 @@ function TabsNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, sk
     const index = position - cursor;
     const child = children[index];
     if (child === void 0) continue;
+    const panelCtx = position === current2 || visited.has(position) ? ctx : { ...ctx, chartsOnly: true };
     panels.push({
       title: child.label ?? String(position + 1),
-      body: /* @__PURE__ */ import_react43.default.createElement(WidgetNode, { key: child.id ?? `${child.type}-${position}`, node: child, ctx, Markdown, labels: labels2, t: t2, path: [...path2, index], skeletons })
+      body: /* @__PURE__ */ import_react43.default.createElement(WidgetNode, { key: child.id ?? `${child.type}-${position}`, node: child, ctx: panelCtx, Markdown, labels: labels2, t: t2, path: [...path2, index], skeletons })
     });
   }
   const move = (event) => {
@@ -72632,10 +72634,11 @@ function TabsNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, sk
       tabIndex: 0,
       hidden: index !== current2
     },
-    current2 === index || visited.has(index) ? panel.body : null
+    panel.body
   )));
 }
 function WidgetNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, skeletons }) {
+  if (ctx.chartsOnly && (!ctx.registerChart || !hasType(node, CHART_TYPES))) return null;
   const { lookup } = ctx;
   switch (node.type) {
     case "stack":

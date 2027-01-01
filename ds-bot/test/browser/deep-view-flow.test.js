@@ -23,7 +23,7 @@ test('Deep View flows stay readable and inactive tabs do not request the map run
       import React from 'react'
       import { createRoot } from 'react-dom/client'
       import { Dialog, DIALOG_CSS } from './src/client/ui/dialog.js'
-      import { DvuiRoot, WidgetView, DEEP_VIEW_CSS } from './src/deep-view/react.js'
+      import { DvuiRoot, WidgetView, WidgetCard, DEEP_VIEW_CSS } from './src/deep-view/react.js'
       import { checkShownView } from './src/deep-view/core.js'
       const nodes = ['Load', 'Check', 'Save', 'Finish'].map(label => ({ id: label, label, detail: label + ' details' }))
       const edges = nodes.slice(1).map((node, i) => ({ from: nodes[i].id, to: node.id }))
@@ -43,6 +43,15 @@ test('Deep View flows stay readable and inactive tabs do not request the map run
         </DvuiRoot>)
       }
       render()
+      const { view: chartTabs } = checkShownView('Sales', { type: 'tabs', children: [
+        { type: 'stack', label: 'Overview', children: [{ type: 'text', text: 'Overview' }] },
+        { type: 'stack', label: 'Sales', children: [
+          { type: 'chart', kind: 'bar', categories: ['Q1', 'Q2'], series: [{ name: 'A', values: [10, 20] }] },
+          { type: 'map', locations: [{ id: 'sh', label: 'Shanghai', coordinates: [121, 31] }] },
+        ] },
+      ] })
+      createRoot(document.body.appendChild(document.createElement('aside'))).render(
+        <DvuiRoot><WidgetCard view={chartTabs} title="Sales" /></DvuiRoot>)
     ` },
     bundle: true, write: false,
     plugins: [{ name: 'plugin-loader', setup(b) {
@@ -98,7 +107,13 @@ test('Deep View flows stay readable and inactive tabs do not request the map run
   await updated.waitFor()
   await page.mouse.up()
   assert.equal(await updated.getAttribute('aria-pressed'), 'true')
+  const sales = page.locator('aside')
+  await sales.getByRole('button', { name: 'Chart options' }).click()
+  await sales.getByRole('menuitem', { name: 'Copy data' }).waitFor()
+  await sales.getByRole('menuitem', { name: 'Download image' }).waitFor()
+  await sales.getByRole('menuitem', { name: 'View as table' }).click()
   assert.equal(maps, 0)
+  assert.equal(await sales.locator('.dvui-map-frame').count(), 0)
   await page.getByRole('tab', { name: 'Places' }).click()
   await page.locator('.dvui-map-frame[data-unavailable]').waitFor()
   assert.equal(maps, 1)
@@ -107,4 +122,6 @@ test('Deep View flows stay readable and inactive tabs do not request the map run
   assert.equal(await page.title(), 'Shanghai')
   await page.getByRole('tab', { name: 'Process' }).click()
   assert.equal(await selected.getAttribute('data-id'), 'Check')
+  await sales.getByRole('tab', { name: 'Sales' }).click()
+  await sales.locator('.dvui-chart[data-dvui-table]').waitFor()
 })
