@@ -171,6 +171,7 @@ const SCOPED_LAZY_ALIASES = new Map([
   ['overlays.js', toVitePath(resolve(here, 'ui/src/overlays-shell.js'))],
   ['deep-view-blueprint.js', lazyTarget('deep-view-lazy.js')],
   ['widget-cell.js', lazyTarget('widget-cell-lazy.js')],
+  ['composer.js', lazyTarget('composer-tools-lazy.js')],
   ['connectors.js', lazyTarget('connectors-lazy.js')],
   ['feedback.js', lazyTarget('feedback-lazy.js')],
   ['file-save.js', lazyTarget('file-save-lazy.js')],

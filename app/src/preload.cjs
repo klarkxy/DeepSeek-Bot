@@ -68,6 +68,9 @@ if (startPage !== undefined) {
     // The Bot browsers, in the shape of DSH Desktop's browser bridge so that ds-bot drives both
     // alike; `forget` clears a key's storage, which here outlives the app.
     browser: browserBridge(),
+    // Screen sharing: the main process sends the choices of a display media request, and the
+    // page answers with the source its picker dialog chose.
+    screenShare: screenShareBridge(),
     // The app's own updater, for the About row's state and buttons.
     updates: updatesBridge(),
     // The app's own network proxy setting (system / custom / direct), applied live.
@@ -806,6 +809,44 @@ function startBridge() {
       return () => { listeners.delete(listener) }
     },
     act: (name, payload) => ipcRenderer.invoke('ds-bot:start-act', String(name), payload),
+  }
+}
+
+const screenSharePickOf = (value) => {
+  if (value === null || typeof value !== 'object' || typeof value.requestId !== 'string' || value.requestId === '') return undefined
+  const sources = []
+  for (const entry of Array.isArray(value.sources) ? value.sources.slice(0, 64) : []) {
+    if (entry === null || typeof entry !== 'object' || typeof entry.id !== 'string' || typeof entry.name !== 'string') continue
+    sources.push({
+      id: entry.id,
+      name: entry.name.slice(0, 200),
+      kind: entry.kind === 'screen' || entry.kind === 'window' ? entry.kind : 'unknown',
+      thumbnail: typeof entry.thumbnail === 'string' && entry.thumbnail.length <= 1_000_000 ? entry.thumbnail : '',
+    })
+  }
+  return { requestId: value.requestId, sources }
+}
+
+function screenShareBridge() {
+  const listeners = new Set()
+  ipcRenderer.on('ds-bot:screen-share-pick', (_event, value) => {
+    const pick = screenSharePickOf(value)
+    if (pick === undefined) return
+    for (const listener of [...listeners]) {
+      try { listener(pick) } catch (error) { console.error('DS Bot: a screen share picker listener failed', error) }
+    }
+  })
+  return {
+    prepare: () => ipcRenderer.sendSync('ds-bot:screen-share-prepare'),
+    platform: process.platform,
+    onPick(listener) {
+      if (typeof listener !== 'function') return () => {}
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    choose: (requestId, sourceId) => ipcRenderer.invoke('ds-bot:screen-share-choose', String(requestId ?? ''), String(sourceId ?? '')),
+    cancel: (requestId) => ipcRenderer.invoke('ds-bot:screen-share-cancel', String(requestId ?? '')),
+    permission: () => ipcRenderer.invoke('ds-bot:screen-share-permission'),
   }
 }
 

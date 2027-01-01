@@ -1187,7 +1187,8 @@ export function createBrowserController({
       const now = resolveTarget()
       return Boolean(now && now.ownerId === target.ownerId && now.isClassic === target.isClassic)
     }
-    const panelIntentHolds = () => targetHolds() && mode() === initialMode && chat() === initialChat
+    const intent = pendingOpenSeq
+    const panelIntentHolds = () => pendingOpenSeq === intent && targetHolds() && mode() === initialMode && chat() === initialChat
     return { targetHolds, panelIntentHolds }
   }
 

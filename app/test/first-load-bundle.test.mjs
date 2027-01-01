@@ -109,7 +109,7 @@ test('built ui/dist stays within eager JS budget, extracts ds-bot CSS into stati
   assert.match(cssText, /\.bt-bubble/, 'build-time extracted ds-bot conversation CSS must live in static index.css')
 
   const allAssets = readdirSync(join(distDir, 'assets'))
-  for (const prefix of ['settings-', 'right-panel-', 'browser-pane-', 'bot-browsers-', 'classic-adapter-', 'deep-view-', 'engine-settings-bridge-', 'mouse-navigation-', 'live-', 'model-menu-', 'secret-card-', 'session-recovery-card-', 'connectors-', 'goal-', 'member-status-', 'widget-cell-', 'computer-', 'learning-card-', 'questions-', 'approval-tail-', 'agent-badge-', 'image-lightbox-', 'queue-dock-', 'failed-send-bar-', 'side-app-card-', 'reload-recovery-', 'classic-session-ui-', 'feedback-', 'text-annotation-', 'turn-error-', 'btw-', 'speech-', 'tool-card-', 'deepseek-account-modal-', 'notification-watcher-', 'dsh-session-services-', 'ds-bot-on-demand-']) {
+  for (const prefix of ['settings-', 'right-panel-', 'browser-pane-', 'bot-browsers-', 'classic-adapter-', 'deep-view-', 'engine-settings-bridge-', 'mouse-navigation-', 'live-', 'model-menu-', 'secret-card-', 'session-recovery-card-', 'connectors-', 'goal-', 'member-status-', 'widget-cell-', 'computer-', 'learning-card-', 'questions-', 'approval-tail-', 'agent-badge-', 'image-lightbox-', 'queue-dock-', 'failed-send-bar-', 'side-app-card-', 'reload-recovery-', 'classic-session-ui-', 'feedback-', 'text-annotation-', 'turn-error-', 'btw-', 'speech-', 'tool-card-', 'deepseek-account-modal-', 'notification-watcher-', 'dsh-session-services-', 'ds-bot-on-demand-', 'screen-share-controller-']) {
     assert.ok(
       allAssets.some(f => f.startsWith(prefix) && f.endsWith('.js')),
       `expected lazy chunk starting with "${prefix}" in ui/dist/assets/`,
@@ -119,6 +119,11 @@ test('built ui/dist stays within eager JS budget, extracts ds-bot CSS into stati
       `lazy chunk "${prefix}" loads at start`,
     )
   }
+  const screenShareUi = allAssets.find(f => f.startsWith('screen-share-') && f.endsWith('.js')
+    && !f.startsWith('screen-share-controller-')
+    && readFileSync(join(distDir, 'assets', f), 'utf8').includes('dsb-screen-share-dialog-body'))
+  assert.ok(screenShareUi, 'expected the screen-share picker UI in a separate lazy chunk')
+  assert.ok(!startJs.some(f => f === `assets/${screenShareUi}`), 'screen-share picker UI loads at start')
   const termChunk = allAssets.find(f => f.startsWith('workspace-terminal-') && f.endsWith('.js'))
   assert.ok(termChunk, 'expected workspace-terminal lazy chunk in ui/dist/assets/')
   const termSource = readFileSync(join(distDir, 'assets', termChunk), 'utf8')

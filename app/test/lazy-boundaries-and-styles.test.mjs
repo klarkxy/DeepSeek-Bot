@@ -316,7 +316,8 @@ test('handleChatLinkClick prevents native navigation while sidebar-links chunk i
     {
       URL,
       Promise,
-      globalThis: { dsBotApp: { setSidebarLinkContext() {} }, location: { origin: 'http://127.0.0.1:4123' } },
+      readChatLinkOpening: () => 'sidebar',
+      globalThis: { localStorage: { getItem: () => 'system' }, dsBotApp: { setSidebarLinkContext() {} }, location: { origin: 'http://127.0.0.1:4123' } },
       createChunkLoader: () => () => new Promise(resolve => { resolveChunk = () => resolve(loadedMod) }),
       noteClientError: () => {},
     },
@@ -339,7 +340,8 @@ test('handleChatLinkClick prevents native navigation while sidebar-links chunk i
     {
       URL,
       Promise,
-      globalThis: { dsBotApp: { setSidebarLinkContext() {} }, location: { origin: 'http://127.0.0.1:4123' } },
+      readChatLinkOpening: () => 'sidebar',
+      globalThis: { localStorage: { getItem: () => 'system' }, dsBotApp: { setSidebarLinkContext() {} }, location: { origin: 'http://127.0.0.1:4123' } },
       createChunkLoader: () => () => new Promise(resolve => { resolveChanged = () => resolve(loadedMod) }),
       noteClientError: () => {},
     },
@@ -357,6 +359,8 @@ test('handleChatLinkClick prevents native navigation while sidebar-links chunk i
     'https://127.0.0.1:4123/',
     'http://[::ffff:7f00:1]:4123/',
     'http://[::ffff:7f00:2]:4123/',
+    'http://[::ffff:0:7f00:1]:4123/',
+    'http://[::ffff:0:0:0]:4123/',
   ]
   for (const href of blockedUrls) {
     assert.equal(handleChanged(makeEvent(href), changedRun.ctx), true, href)
@@ -373,7 +377,8 @@ test('handleChatLinkClick prevents native navigation while sidebar-links chunk i
     {
       URL,
       Promise,
-      globalThis: { dsBotApp: { setSidebarLinkContext() {} }, location: { origin: 'http://127.0.0.1:4123' } },
+      readChatLinkOpening: () => 'sidebar',
+      globalThis: { localStorage: { getItem: () => 'system' }, dsBotApp: { setSidebarLinkContext() {} }, location: { origin: 'http://127.0.0.1:4123' } },
       createChunkLoader: () => () => Promise.reject(new Error('offline')),
       noteClientError: () => {},
     },

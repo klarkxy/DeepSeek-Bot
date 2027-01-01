@@ -1,3 +1,4 @@
+import { readChatLinkOpening } from '../../../ds-bot/src/client/chat-link-pref.js'
 import { noteClientError } from '../../../ds-bot/src/client/diagnostics.js'
 import { createChunkLoader } from './retryable-lazy.js'
 
@@ -82,9 +83,7 @@ export function handleChatLinkClick(event, ctx) {
   const loading = loadSidebarLinks()
   const href = pendingMarkdownHref(event)
   if (!href) return false
-  let pref = 'sidebar'
-  try { pref = globalThis.localStorage?.getItem?.('ds-bot:chat-link-opening') === 'system' ? 'system' : 'sidebar' } catch {}
-  if (pref !== 'sidebar') return false
+  if (readChatLinkOpening() !== 'sidebar') return false
   const s = ctx?.snapshots
   const roster = s?.roster?.()
   const shown = s?.shown?.()

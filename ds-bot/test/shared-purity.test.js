@@ -7,7 +7,8 @@ import { acceptValue } from '../src/shared/settings-intent.js'
 import { SPRINGS, springOf } from '../src/shared/motion-springs.js'
 import { canCallEndpoint } from '../src/shared/browser-endpoints.js'
 import { contrast } from '../src/shared/appearance.js'
-import { moveAccent, moveBasics, themeCss, themesOf, themeVars } from '../src/client/themes.js'
+import { themeCss, themesOf, themeVars } from '../src/client/themes.js'
+import { moveAccent, moveBasics } from '../src/shared/theme-editor.js'
 import { remoteState } from '../src/host/phone.js'
 
 // The shared/ modules the phone imports must stay platform-pure: Metro and React

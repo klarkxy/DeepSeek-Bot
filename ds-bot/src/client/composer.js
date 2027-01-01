@@ -1,6 +1,10 @@
 import { createElement as h, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChatsIcon, CheckIcon, ClockIcon, CloseIcon, GoalIcon, MicIcon, PaperclipIcon, PeopleIcon, PlusIcon, WaveIcon } from './icons.js'
+import { lineIcon } from './line-icon.js'
+// composer.js ships in the eager bundle; keep MonitorIcon's path local so importing
+// icons-more from the composer never pulls the ds-bot-on-demand chunk into first load.
+const ScreenShareMonitorIcon = lineIcon(['M3.5 4.5h13A1.5 1.5 0 0 1 18 6v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 13V6a1.5 1.5 0 0 1 1.5-1.5z', 'M8 17.5h4', 'M10 14.5v3'])
 import { canSetGoal } from './goal-model.js'
 import { BotMark } from './mark.js'
 import { stepMenuFocus, useLinger, useViewport, viewBottom } from './motion.js'
@@ -563,7 +567,7 @@ export function menuIcons(roster) {
 // menu, whose plan, permission, model and compact rows reach past what DS Bot keeps
 // for its Bots; "/" still opens that menu. Files go through the shell's own file
 // input beside it.
-export function ComposerPlus({ sessionId, inputActions, useInput, useSession, useRoster, actions }) {
+export function ComposerPlus({ sessionId, inputActions, useInput, useSession, useRoster, actions, onShareScreen = null, screenSharePending = false }) {
   const roster = useRoster(value => value)
   const enterToSend = sendsOnEnter(roster.prefs)
   const isRoom = Boolean(roster.roomsById?.[sessionId])
@@ -671,6 +675,7 @@ export function ComposerPlus({ sessionId, inputActions, useInput, useSession, us
       style: place ?? {}, 'data-leaving': leaving || undefined,
     },
     shown.files ? h('button', { type: 'button', role: 'menuitem', onClick: attach }, h(PaperclipIcon), h('span', { className: 'bt-menu-label' }, t('Add files'))) : null,
+    onShareScreen ? h('button', { type: 'button', role: 'menuitem', disabled: Boolean(screenSharePending), onClick: () => { if (!screenSharePending) { setOpen(null); onShareScreen() } } }, h(ScreenShareMonitorIcon), h('span', { className: 'bt-menu-label' }, t('Share screen'))) : null,
     canReference ? h('button', { type: 'button', role: 'menuitem', onMouseDown: keepComposerFocus, onClick: reference }, h(ChatsIcon), h('span', { className: 'bt-menu-label' }, t('Reference a chat'))) : null,
     canSetGoal(room, roster) ? h('button', { type: 'button', role: 'menuitem', onClick: goal }, h(GoalIcon), h('span', { className: 'bt-menu-label' }, t('Set a goal'))) : null,
     h('button', { type: 'button', role: 'menuitem', onClick: schedule }, h(ClockIcon), h('span', { className: 'bt-menu-label' }, t('Scheduled task')))), document.body) : null)

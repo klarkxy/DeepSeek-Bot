@@ -8,12 +8,12 @@ export function isAppHost(url, origin) {
   if (!URL.canParse(origin)) return false
   const base = new URL(origin)
   if (url.port !== base.port) return false
-  const name = hostName(url)
+  const name = hostName(url).replace(/%[^\]]+(?=\]$)/u, '')
   return name === hostName(base)
     || LOOPBACK.has(name)
     || name.endsWith('.localhost')
     || name.startsWith('127.')
-    || /^\[::(?:ffff:)?7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/u.test(name)
+    || /^\[::(?:ffff:(?:0:)?)?(?:7f[0-9a-f]{2}:[0-9a-f]{1,4}|0:0)\]$/u.test(name)
 }
 
 export const credentialFree = url => url.username === '' && url.password === ''

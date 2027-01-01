@@ -780,6 +780,18 @@ test('a download canceled after the navigation bound still opens the panel then 
     assert.equal(ui.getSnapshot(), closedSidebar, 'delayed fallback restores the closed sidebar')
     assert.equal(ctl.browsers.tabs.getSnapshot().a, undefined)
 
+    const delayed = ctl.actions.browserOpenUrlResult('a', 'https://example.com/slow', true)
+    await tick()
+    ctl.cancelPendingOpen()
+    const restored = { ...closedSidebar, details: 'a' }
+    ui.set(restored)
+    t.mock.timers.tick(8_000)
+    await tick()
+    assert.equal(ui.getSnapshot(), restored, 'explicit panel intent survives the navigation timer')
+    release('download-canceled')
+    await delayed
+    ui.set(closedSidebar)
+
     // Unrelated UI state updates (e.g. a toast) during the provisional load do not block
     // restoring the prior panel state, and the unrelated update itself is preserved.
     ui.set(closedSidebar)
