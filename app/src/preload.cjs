@@ -106,6 +106,22 @@ if (startPage !== undefined) {
       ipcRenderer.on('ds-bot:open-settings', handler)
       return () => { ipcRenderer.removeListener('ds-bot:open-settings', handler) }
     },
+    // The Bot whose chat is on screen, for the native link menu's sidebar entry; null when none.
+    setSidebarLinkContext: (botId) => {
+      const id = typeof botId === 'string' ? botId.trim() : ''
+      const clean = id && id.length <= 200 ? id : null
+      ipcRenderer.send('ds-bot:sidebar-link-context', clean)
+    },
+    onOpenSidebarLink: (run) => {
+      if (typeof run !== 'function') return () => {}
+      ipcRenderer.removeAllListeners('ds-bot:open-sidebar-link')
+      const handler = (_event, payload) => {
+        if (typeof payload?.botId !== 'string' || payload.botId === '' || typeof payload?.url !== 'string' || payload.url === '') return
+        run({ botId: payload.botId, url: payload.url })
+      }
+      ipcRenderer.on('ds-bot:open-sidebar-link', handler)
+      return () => { ipcRenderer.removeListener('ds-bot:open-sidebar-link', handler) }
+    },
     computer: (entries) => { ipcRenderer.send('ds-bot:computer', computerEntriesOf(entries)) },
     computerCursor: (event) => { const clean = cursorEventOf(event); if (clean !== undefined) ipcRenderer.send('ds-bot:computer-cursor', clean) },
     onComputerAction: (run) => {
@@ -815,7 +831,7 @@ function browserBridge() {
       create: (botId, tabId, url) => ipcRenderer.invoke('ds-bot:browser-view-create', String(botId), String(tabId), typeof url === 'string' ? url : undefined),
       sync: botId => ipcRenderer.invoke('ds-bot:browser-view-sync', String(botId)),
       place: (tabId, rect, visible) => ipcRenderer.invoke('ds-bot:browser-view-place', String(tabId), rect, visible === true),
-      navigate: (botId, tabId, url) => ipcRenderer.invoke('ds-bot:browser-view-navigate', String(botId), String(tabId), String(url)),
+      navigate: (botId, tabId, url, downloadFallback) => ipcRenderer.invoke('ds-bot:browser-view-navigate', String(botId), String(tabId), String(url), downloadFallback === true),
       command: (botId, tabId, command) => ipcRenderer.invoke('ds-bot:browser-view-command', String(botId), String(tabId), String(command)),
       focus: (botId, tabId) => ipcRenderer.invoke('ds-bot:browser-view-focus', String(botId), String(tabId)),
       read: (botId, tabId, script) => ipcRenderer.invoke('ds-bot:browser-view-read', String(botId), String(tabId), String(script)),

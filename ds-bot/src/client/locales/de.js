@@ -1233,6 +1233,7 @@ export const DE = {
   'Text width': 'Textbreite',
   'Show thinking': 'Denkprozess anzeigen',
   'Enter sends message': 'Enter sendet Nachricht',
+  'Open chat links in the sidebar browser': 'Chat-Links im Seitenleisten-Browser öffnen',
   'Bring up related memory': 'Verwandte Erinnerungen automatisch einbeziehen',
   'Group memory size': 'Kapazität des Gruppengedächtnisses',
   'Bot memory size': 'Kapazität des Bot-Gedächtnisses',

@@ -1238,6 +1238,7 @@ export const JA = {
   "Text width": "本文の幅",
   "Show thinking": "思考プロセスを表示",
   "Enter sends message": "Enter キーでメッセージを送信",
+  "Open chat links in the sidebar browser": "チャットのリンクをサイドバーブラウザで開く",
   "Bring up related memory": "関連するメモリを自動的に参照",
   "Group memory size": "グループメモリの容量",
   "Bot memory size": "Bot メモリの容量",

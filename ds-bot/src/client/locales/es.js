@@ -1233,6 +1233,7 @@ export const ES = {
   'Text width': 'Ancho de texto',
   'Show thinking': 'Mostrar razonamiento',
   'Enter sends message': 'Enter envía el mensaje',
+  'Open chat links in the sidebar browser': 'Abrir los enlaces del chat en el navegador lateral',
   'Bring up related memory': 'Traer memoria relacionada',
   'Group memory size': 'Tamaño de memoria del grupo',
   'Bot memory size': 'Tamaño de memoria del Bot',

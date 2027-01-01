@@ -1233,6 +1233,7 @@ export const KO = {
   'Text width': '본문 너비',
   'Show thinking': '사고 과정 표시',
   'Enter sends message': 'Enter 키로 메시지 전송',
+  'Open chat links in the sidebar browser': '채팅 링크를 사이드바 브라우저에서 열기',
   'Bring up related memory': '관련 메모리 자동으로 불러오기',
   'Group memory size': '그룹 메모리 용량',
   'Bot memory size': 'Bot 메모리 용량',

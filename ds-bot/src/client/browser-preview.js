@@ -2,6 +2,8 @@
 // Pure module (no React): URL classification, viewport/appearance/zoom presets,
 // Shadow-DOM-isolated element picker script, and chat prompt formatters.
 
+export { isLocalPreviewUrl } from '../shared/sidebar-link-url.js'
+
 export const PREVIEW_VIEWPORTS = [
   ['fit', null],
   ['desktop', 1280],
@@ -44,44 +46,6 @@ export function nextAppearance(current) {
 export function nextZoom(current) {
   const index = PREVIEW_ZOOMS.indexOf(Number(current))
   return PREVIEW_ZOOMS[(index + 1) % PREVIEW_ZOOMS.length]
-}
-
-function isLoopbackIpv4(host) {
-  const match = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
-  if (!match) return false
-  return Number(match[1]) <= 255 && Number(match[2]) <= 255 && Number(match[3]) <= 255
-}
-
-function isPrivateLanIpv4(host) {
-  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
-  if (!match) return false
-  const [a, b, c, d] = match.slice(1).map(Number)
-  if (a > 255 || b > 255 || c > 255 || d > 255) return false
-  if (a === 10) return true
-  if (a === 192 && b === 168) return true
-  if (a === 172 && b >= 16 && b <= 31) return true
-  return false
-}
-
-/**
- * Returns true when `rawUrl` looks like a local dev/preview server:
- * - Loopback hosts (`localhost`, `*.localhost`, `127.x.y.z`, `[::1]`, `0.0.0.0`) over http(s)
- * - RFC1918 LAN dev servers with an explicit non-default port (e.g. `192.168.1.5:5173`)
- */
-export function isLocalPreviewUrl(rawUrl) {
-  if (typeof rawUrl !== 'string') return false
-  const trimmed = rawUrl.trim()
-  if (trimmed === '') return false
-  let parsed
-  try {
-    parsed = new URL(trimmed)
-  } catch {
-    return false
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
-  if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '0.0.0.0' || isLoopbackIpv4(host)) return true
-  return isPrivateLanIpv4(host) && parsed.port !== '' && parsed.port !== '80' && parsed.port !== '443'
 }
 
 // Cancel any active in-page element picker cleanly without throwing.

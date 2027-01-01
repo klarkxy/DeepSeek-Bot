@@ -1238,6 +1238,7 @@ export const FR = {
   "Text width": "Largeur du texte",
   "Show thinking": "Afficher la réflexion",
   "Enter sends message": "Entrée envoie le message",
+  "Open chat links in the sidebar browser": "Ouvrir les liens du chat dans le navigateur latéral",
   "Bring up related memory": "Rappeler automatiquement les souvenirs liés",
   "Group memory size": "Capacité de mémoire du groupe",
   "Bot memory size": "Capacité de mémoire du Bot",

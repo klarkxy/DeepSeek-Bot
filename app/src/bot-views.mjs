@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFil
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
+import { setTimeout as delay } from 'node:timers/promises'
 import { basename, dirname, isAbsolute, join, relative as relativePath, resolve, sep } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { allowedNavigation } from './bot-browser.mjs'
@@ -194,7 +195,7 @@ export class BotViews {
     }
   }
 
-  create(botId, { url = 'about:blank', createdByBot = false, openerId, tabId: requestedTabId, activate = true } = {}) {
+  create(botId, { url = 'about:blank', createdByBot = false, openerId, tabId: requestedTabId, activate = true, downloadFallback = false } = {}) {
     const tabId = requestedTabId ?? randomUUID()
     const existing = this.#views.get(tabId)
     if (existing) {
@@ -240,6 +241,7 @@ export class BotViews {
       consoleErrors: [],
       consolePublishTimer: null,
       initialLoading: false, rawInitialLoad: Promise.resolve(), initialLoad: Promise.resolve(),
+      downloadNavGen: 0,
       busy: 0,
       lastUsedAt: Date.now(), lastUsedSeq: ++this.#useSeq,
     }
@@ -258,7 +260,16 @@ export class BotViews {
       if (client.discover) this.#send(client.socket, { method: 'Target.targetCreated', params: { targetInfo: this.#targetInfo(entry) } })
       if (client.autoAttach) client.attach(entry)
     }
-    contents.on('did-navigate', () => {
+    contents.on('did-navigate', (_event, target) => {
+      const nav = entry.downloadNavigation
+      if (nav && !nav.settled && nav.token === entry.downloadNavGen && allowedNavigation(target, this.#origin())) {
+        let normalizedTarget = ''
+        try { normalizedTarget = new URL(target).href.split('#')[0] } catch { normalizedTarget = String(target ?? '').split('#')[0] }
+        if (nav.urls.has(normalizedTarget)) {
+          nav.committed = true
+          nav.settle(true)
+        }
+      }
       const navigated = contents.getURL()
       if (navigated) {
         entry.lastNavigatedUrl = navigated
@@ -399,9 +410,19 @@ export class BotViews {
       }
     })
     contents.on('will-navigate', (event, target) => { if (!allowedNavigation(target, this.#origin())) event.preventDefault() })
-    contents.on('will-redirect', (event, target) => { if (!allowedNavigation(target, this.#origin())) event.preventDefault() })
+    contents.on('will-redirect', (event, target, _isInPlace, isMainFrame) => {
+      if (!allowedNavigation(target, this.#origin())) {
+        event.preventDefault()
+        return
+      }
+      const nav = entry.downloadNavigation
+      if (nav && !nav.settled && nav.token === entry.downloadNavGen && isMainFrame !== false && typeof target === 'string' && target) {
+        try { nav.urls.add(new URL(target).href.split('#')[0]) } catch { nav.urls.add(target.split('#')[0]) }
+      }
+    })
     contents.on('will-frame-navigate', event => {
-      if (event.isMainFrame && !allowedNavigation(event.url, this.#origin())) event.preventDefault()
+      if (!event.isMainFrame) return
+      if (!allowedNavigation(event.url, this.#origin())) event.preventDefault()
     })
     contents.setWindowOpenHandler(({ url: target, postBody }) => {
       if (this.#views.get(tabId) === entry && postBody === undefined && allowedNavigation(target, this.#origin()) && this.#botTabCount(botId) < this.#maxTabsPerBot) {
@@ -448,8 +469,8 @@ export class BotViews {
     })
     if (activate) this.#active.set(botId, tabId)
     entry.initialLoading = wasDormant && url !== 'about:blank'
-    let rawLoad
-    try { rawLoad = Promise.resolve(contents.loadURL(url)) } catch (error) { rawLoad = Promise.reject(error) }
+    const rawLoad = this.#loadUrl(entry, url, downloadFallback)
+    if (url === 'about:blank') entry.bootstrapLoad = rawLoad.catch(() => {})
     entry.rawInitialLoad = rawLoad
     entry.initialLoad = rawLoad.then(
       () => {
@@ -469,6 +490,17 @@ export class BotViews {
   }
 
   #download(entry, event, item) {
+    const navigation = entry.downloadNavigation
+    if (navigation && !navigation.committed) {
+      const chain = item.getURLChain?.()
+      let firstUrl = chain?.[0]?.split('#')[0] ?? ''
+      try { if (firstUrl) firstUrl = new URL(firstUrl).href.split('#')[0] } catch {}
+      if ((firstUrl === navigation.url || navigation.urls.has(firstUrl)) && chain.every(url => allowedNavigation(url, this.#origin()))) {
+        event.preventDefault()
+        navigation.settle('download-canceled')
+        return
+      }
+    }
     if (entry.downloadPath === undefined || entry.sessions.size === 0) {
       event.preventDefault()
       return
@@ -498,6 +530,69 @@ export class BotViews {
       })
     } catch {
       event.preventDefault()
+    }
+  }
+
+  #cancelDownloadNavigation(entry) {
+    entry.downloadNavGen += 1
+    const previous = entry.downloadNavigation
+    if (previous) {
+      entry.downloadNavigation = undefined
+      previous.settle('navigation-canceled')
+    }
+    return entry.downloadNavGen
+  }
+
+  async #loadUrl(entry, url, downloadFallback, reservedToken) {
+    const token = reservedToken ?? this.#cancelDownloadNavigation(entry)
+    if (!downloadFallback) {
+      return entry.view.webContents.loadURL(url)
+    }
+    let resolveOutcome
+    const outcome = new Promise(resolve => { resolveOutcome = resolve })
+    const initialUrl = new URL(url).href.split('#')[0]
+    const navigation = {
+      token,
+      url: initialUrl,
+      urls: new Set([initialUrl]),
+      committed: false,
+      settled: false,
+      settle(value) {
+        if (this.settled) return
+        this.settled = true
+        resolveOutcome(value)
+      },
+    }
+    entry.downloadNavigation = navigation
+    try {
+      let loaded
+      try {
+        loaded = Promise.resolve(entry.view.webContents.loadURL(url)).then(
+          value => ({ ok: true, value }),
+          error => ({ ok: false, error }),
+        )
+      } catch (error) {
+        loaded = Promise.resolve({ ok: false, error })
+      }
+      // The main-frame commit settles the open: subresources and long-lived
+      // connections keep loading in the panel without blocking the caller.
+      const first = await Promise.race([
+        outcome.then(result => ({ kind: 'navigation', result })),
+        loaded.then(result => ({ kind: 'load', result })),
+      ])
+      if (first.kind === 'navigation') return first.result
+      if (first.result.ok) return first.result.value
+      const { error } = first.result
+      const aborted = error?.code === 'ERR_ABORTED' || error?.errno === -3
+      // loadURL can reject before will-download or will-frame-navigate fires.
+      if (aborted || (!navigation.committed && (error?.code === 'ERR_FAILED' || error?.errno === -2))) {
+        const result = await Promise.race([outcome, delay(500, undefined, { ref: false })])
+        if (result === 'download-canceled' || result === 'navigation-canceled' || (aborted && result === true)) return result
+      }
+      throw error
+    } finally {
+      navigation.settle(undefined)
+      if (entry.downloadNavigation === navigation) entry.downloadNavigation = undefined
     }
   }
 
@@ -580,7 +675,7 @@ export class BotViews {
         if (action === 'navigate') {
           const url = String(payload.url)
           if (!allowedNavigation(url, this.#origin())) throw new Error('This address is not allowed')
-          entry = this.create(botId, { tabId: dormant.tabId, url, createdByBot: dormant.createdByBot, activate: false })
+          entry = this.create(botId, { tabId: dormant.tabId, url, createdByBot: dormant.createdByBot, activate: false, downloadFallback: payload.downloadFallback === true })
           this.#touch(entry)
           entry.busy += 1
           try {
@@ -606,14 +701,34 @@ export class BotViews {
         case 'navigate': {
           const url = String(payload.url)
           if (!allowedNavigation(url, this.#origin())) throw new Error('This address is not allowed')
+          const downloadFallback = payload.downloadFallback === true
+          // Reserve a generation token before awaiting bootstrapLoad so Stop, close,
+          // or a newer navigate invalidates this await instead of running stale loadURL.
+          const navToken = this.#cancelDownloadNavigation(entry)
+          if (downloadFallback) {
+            // The blank bootstrap can otherwise settle Electron's next-load promise.
+            await entry.bootstrapLoad
+            if (this.#views.get(entry.tabId) !== entry || this.#liveContents(entry) !== contents || entry.downloadNavGen !== navToken) {
+              return 'navigation-canceled'
+            }
+          }
           entry.lastNavigatedUrl = url
-          return await contents.loadURL(url)
+          return await this.#loadUrl(entry, url, downloadFallback, navToken)
         }
         case 'command':
-          if (payload.command === 'back' && contents.canGoBack()) contents.goBack()
-          else if (payload.command === 'forward' && contents.canGoForward()) contents.goForward()
-          else if (payload.command === 'reload') contents.reload()
-          else if (payload.command === 'stop') contents.stop()
+          if (payload.command === 'back' && contents.canGoBack()) {
+            this.#cancelDownloadNavigation(entry)
+            contents.goBack()
+          } else if (payload.command === 'forward' && contents.canGoForward()) {
+            this.#cancelDownloadNavigation(entry)
+            contents.goForward()
+          } else if (payload.command === 'reload') {
+            this.#cancelDownloadNavigation(entry)
+            contents.reload()
+          } else if (payload.command === 'stop') {
+            this.#cancelDownloadNavigation(entry)
+            contents.stop()
+          }
           return true
         case 'focus':
           if (this.#isVisible(entry)) contents.focus()
@@ -670,6 +785,7 @@ export class BotViews {
       return true
     }
     const entry = this.#owned(botId, tabId)
+    this.#cancelDownloadNavigation(entry)
     for (const [socket, sessionId] of entry.sessions) {
       this.#send(socket, { method: 'Target.detachedFromTarget', params: { sessionId, targetId: tabId } })
       if ([...(this.#clients.get(botId) ?? [])].some(client => client.socket === socket && client.discover)) {
@@ -916,6 +1032,7 @@ export class BotViews {
     if (this.#persistTimer !== null) { clearTimeout(this.#persistTimer); this.#persistTimer = null }
     this.#persistSync()
     for (const entry of this.#views.values()) {
+      this.#cancelDownloadNavigation(entry)
       for (const { item } of entry.downloads.values()) { try { item.cancel?.() } catch {} }
       entry.downloads.clear()
       if (entry.consolePublishTimer !== null) {
@@ -1049,6 +1166,7 @@ export class BotViews {
       clearTimeout(entry.consolePublishTimer)
       entry.consolePublishTimer = null
     }
+    this.#cancelDownloadNavigation(entry)
     this.#views.delete(entry.tabId)
     this.#waiting.delete(entry.tabId)
     this.#window()?.contentView.removeChildView(entry.view)

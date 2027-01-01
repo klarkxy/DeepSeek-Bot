@@ -116,6 +116,8 @@ const appResolved = new Map([
   ['maplibre-gl', toVitePath(fileURLToPath(import.meta.resolve('maplibre-gl')))],
   ['ds-bot/deep-view/fence-languages', toVitePath(resolve(here, '../ds-bot/src/deep-view/fence-languages.js'))],
   ['ds-bot/deep-view/react', toVitePath(resolve(here, '../ds-bot/src/deep-view/react.js'))],
+  ['ds-bot/browser-url-policy', toVitePath(resolve(here, '../ds-bot/src/shared/browser-url-policy.js'))],
+  ['ds-bot/sidebar-link-url', toVitePath(resolve(here, '../ds-bot/src/shared/sidebar-link-url.js'))],
 ])
 const DSH_PRIMITIVES_SHIMMED_IMPORTS = new Set([
   'clsx',

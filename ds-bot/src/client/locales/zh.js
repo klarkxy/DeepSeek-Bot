@@ -1118,6 +1118,7 @@ export const ZH = {
   'Text width': '正文宽度',
   'Show thinking': '显示思考过程',
   'Enter sends message': '回车发送消息',
+  'Open chat links in the sidebar browser': '在侧边栏浏览器中打开聊天链接',
   'Background work': '后台工作',
   'New part after a break (hours)': '久未对话后换新的一段（小时）',
   'Background commands after (seconds)': '命令转后台（秒）',

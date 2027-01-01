@@ -1535,5 +1535,9 @@ export function createTeam({ onPluginsChange } = {}) {
     browserTabs: () => browserTabs.getSnapshot(),
     history: () => sessionHistory.snapshot(),
   }
-  return { actions, hooks, snapshots, sessionHook, chat, classic, start, attachDshSessionServices }
+  return {
+    actions, hooks, snapshots, sessionHook, chat, classic, start, attachDshSessionServices,
+    // Live stores the sidebar-link chunk subscribes to after it loads.
+    linkSources: { roster, ui, shown, surface },
+  }
 }

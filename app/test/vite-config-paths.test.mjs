@@ -133,6 +133,7 @@ test('vite.config.js emits POSIX forward-slash IDs under Windows path.win32 + fi
     // UI lazy aliases
     { source: './classic-adapter.js', importers: ['C:\\repo\\app\\ui\\src\\team.js', 'C:/repo/app/ui/src/team.js'], expected: 'C:/repo/app/ui/src/lazy-client/classic-adapter-lazy.js' },
     { source: './tool-card.js', importers: uiImporters, expected: 'C:/repo/app/ui/src/lazy-client/tool-card-lazy.js' },
+    { source: './modal-primitive.js', importers: ['C:\\repo\\app\\ui\\src\\primitives.js', 'C:/repo/app/ui/src/primitives.js'], expected: 'C:/repo/app/ui/src/lazy-client/modal-lazy.js' },
     { source: '.\\upload.js', importers: uiImporters, expected: 'C:/repo/app/ui/src/lazy-client/upload-lazy.js' },
     { source: 'C:\\repo\\app\\ui\\src\\tool-card.js', importers: uiImporters, expected: 'C:/repo/app/ui/src/lazy-client/tool-card-lazy.js' },
     // appResolved bare package aliases

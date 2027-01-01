@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { test } from 'node:test'
-import { attachContextMenu, buildContextMenuTemplate } from '../src/context-menu.mjs'
+import { attachContextMenu, buildContextMenuTemplate, isSidebarLinkUrl } from '../src/context-menu.mjs'
 
 function fakeWebContents() {
   const calls = []
@@ -189,6 +189,160 @@ test('attachContextMenu pops native Electron Menu only when template is non-empt
   detach()
   wc.emit('context-menu', {}, { isEditable: false, selectionText: 'again' })
   assert.equal(popped.length, 1, 'detached listener no longer pops')
+})
+
+test('sidebar link entry comes first, needs a Bot context and a qualified http(s) URL, and re-checks the Bot at click', () => {
+  const { wc, calls } = fakeWebContents()
+  wc.mainFrame = {}
+  const origin = 'http://127.0.0.1:43117'
+  const opened = []
+  const copied = []
+  const base = {
+    platform: 'win32',
+    lang: 'en',
+    webContents: wc,
+    origin,
+    clipboard: { writeText: text => copied.push(text) },
+    openExternal: url => opened.push(url),
+    onOpenSidebarLink: payload => calls.push(['sidebar', payload]),
+  }
+  let current = 'b1'
+  const tpl = buildContextMenuTemplate(
+    { linkURL: 'https://example.com/docs', pageURL: `${origin}/chat`, frameURL: `${origin}/chat`, frame: wc.mainFrame },
+    { ...base, sidebarBotId: 'b1', getSidebarBotId: () => current },
+  )
+  assert.deepEqual(tpl.map(i => i.label), ['Open in Sidebar Browser', 'Open Link in Browser', 'Copy Link Address'])
+  tpl[0].click()
+  assert.deepEqual(calls, [['sidebar', { botId: 'b1', url: 'https://example.com/docs' }]])
+  current = 'b2'
+  tpl[0].click()
+  assert.deepEqual(calls, [['sidebar', { botId: 'b1', url: 'https://example.com/docs' }]], 'a Bot switch while the menu is open drops the click')
+  tpl[1].click()
+  tpl[2].click()
+  assert.deepEqual(opened, ['https://example.com/docs'])
+  assert.deepEqual(copied, ['https://example.com/docs'])
+
+  const noBot = buildContextMenuTemplate({ linkURL: 'https://example.com/docs' }, base)
+  assert.deepEqual(noBot.map(i => i.label), ['Open Link in Browser', 'Copy Link Address'])
+  const noBridge = buildContextMenuTemplate(
+    { linkURL: 'https://example.com/docs' },
+    { ...base, sidebarBotId: 'b1', getSidebarBotId: () => 'b1', onOpenSidebarLink: undefined },
+  )
+  assert.deepEqual(noBridge.map(i => i.label), ['Open Link in Browser', 'Copy Link Address'])
+  assert.equal(isSidebarLinkUrl('http://127.0.0.1:43117/'), false)
+
+  const rejected = [
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    'http:not-a-host',
+    'https://user:pass@example.com/',
+    `${origin}/api/bot`,
+    'http://localhost:43117/',
+    'http://127.0.0.1:43117/',
+    'https://bot.mention.invalid/b1',
+    'https://bots.local/b1',
+    'https://example.com/a\nb',
+    'http://169.254.169.254/latest/meta-data',
+    'http://169.254.170.2/v2/credentials',
+    'http://100.100.100.200/latest/meta-data',
+    'http://168.63.129.16/',
+    'http://[::ffff:a83f:8110]/',
+    'http://[fe80::1]/',
+    'http://metadata.google.internal./x',
+    'http://metadata.goog/',
+    'http://[fd00:ec2::254]/x',
+    'http://[::ffff:169.254.169.254]/latest/meta-data',
+    'http://[::ffff:a9fe:a9fe]/',
+    'http://[::ffff:100.100.100.200]/x',
+  ]
+  for (const linkURL of rejected) {
+    const rejectedTpl = buildContextMenuTemplate(
+      { linkURL },
+      { ...base, sidebarBotId: 'b1', getSidebarBotId: () => 'b1' },
+    )
+    assert.equal(rejectedTpl.some(i => i.label === 'Open in Sidebar Browser'), false, `${JSON.stringify(linkURL)} must not offer the sidebar`)
+  }
+  const mailto = buildContextMenuTemplate(
+    { linkURL: 'mailto:user@example.com' },
+    { ...base, sidebarBotId: 'b1', getSidebarBotId: () => 'b1' },
+  )
+  assert.deepEqual(mailto.map(i => i.label), ['Open Link in Browser', 'Copy Link Address'])
+
+  const subframe = buildContextMenuTemplate(
+    { linkURL: 'https://example.com/docs', pageURL: `${origin}/chat`, frameURL: `${origin}/preview`, frame: {} },
+    { ...base, sidebarBotId: 'b1', getSidebarBotId: () => 'b1' },
+  )
+  assert.deepEqual(subframe.map(i => i.label), ['Open Link in Browser', 'Copy Link Address'])
+  const otherPage = buildContextMenuTemplate(
+    { linkURL: 'https://example.com/docs', pageURL: 'https://evil.example/page', frameURL: 'https://evil.example/page' },
+    { ...base, sidebarBotId: 'b1', getSidebarBotId: () => 'b1' },
+  )
+  assert.deepEqual(otherPage.map(i => i.label), ['Open Link in Browser', 'Copy Link Address'])
+})
+
+test('the sidebar link label covers all eight languages', () => {
+  const { wc } = fakeWebContents()
+  wc.mainFrame = {}
+  const expected = {
+    en: 'Open in Sidebar Browser',
+    zh: '在侧边栏浏览器中打开',
+    'zh-TW': '在側邊欄瀏覽器中開啟',
+    ja: 'サイドバーブラウザで開く',
+    ko: '사이드바 브라우저에서 열기',
+    es: 'Abrir en el navegador lateral',
+    fr: 'Ouvrir dans le navigateur latéral',
+    de: 'Im Seitenleisten-Browser öffnen',
+  }
+  for (const [lang, label] of Object.entries(expected)) {
+    const tpl = buildContextMenuTemplate(
+      { linkURL: 'https://example.com/' },
+      {
+        platform: 'win32',
+        lang,
+        webContents: wc,
+        origin: 'http://127.0.0.1:43117',
+        sidebarBotId: 'b1',
+        getSidebarBotId: () => 'b1',
+        onOpenSidebarLink: () => {},
+      },
+    )
+    assert.equal(tpl[0].label, label, lang)
+  }
+})
+
+test('attachContextMenu captures the Bot when the menu opens and re-checks it before sending', () => {
+  const { wc } = fakeWebContents()
+  wc.mainFrame = {}
+  const win = { webContents: wc, isDestroyed: () => false }
+  const popped = []
+  const sent = []
+  const Menu = { buildFromTemplate: template => ({ popup: opts => popped.push({ template, opts }) }) }
+  let current = 'b1'
+  const detach = attachContextMenu(win, {
+    Menu,
+    platform: 'win32',
+    getLang: () => 'en',
+    getOrigin: () => 'http://127.0.0.1:43117',
+    getSidebarBotId: () => current,
+    onOpenSidebarLink: payload => sent.push(payload),
+  })
+  wc.emit('context-menu', {}, {
+    linkURL: 'https://example.com/docs',
+    pageURL: 'http://127.0.0.1:43117/chat',
+    frameURL: 'http://127.0.0.1:43117/chat',
+    frame: wc.mainFrame,
+  })
+  assert.equal(popped.length, 1)
+  const item = popped[0].template.find(i => i.label === 'Open in Sidebar Browser')
+  assert.ok(item)
+  item.click()
+  assert.deepEqual(sent, [{ botId: 'b1', url: 'https://example.com/docs' }])
+  current = 'b2'
+  item.click()
+  assert.equal(sent.length, 1)
+  wc.emit('context-menu', {}, { linkURL: 'http://localhost:43117/secret' })
+  assert.equal(popped[1].template.some(i => i.label === 'Open in Sidebar Browser'), false)
+  detach()
 })
 
 const EDIT_AND_SPEECH_ROLES = [

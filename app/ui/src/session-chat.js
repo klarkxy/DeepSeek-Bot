@@ -40,6 +40,7 @@ import { getAppLocale } from './locale.js'
 import { MarkdownImageSession } from './markdown-image.js'
 import { ClassicGroupedRows, CompactionRow, ContextInjectionRow, DeliverablesRow, ModelRetryRow, SessionChangesRow, SessionEventGroupRow, SessionEventRow, TurnErrorRow, TurnProcessBar, TurnStatusRow, TurnTriggerRow } from './session-rare-rows.js'
 import { buildSessionRowParts, compactSessionRows, extractTurnFacts, pendingSendRow, resolvePendingInboxUsers, visibleTurnTailSet } from './session-transcript.js'
+import { handleClassicPreviewClick } from './sidebar-link-ui.js'
 import { CHAT_NODE_SLOT, SlotErrorBoundary, SlotOutlet, slots as defaultSlots, useSlotEntries } from './slots.js'
 import { UserMessageText, copyableUserText } from './user-text.js'
 
@@ -1326,6 +1327,7 @@ const AssistantRow = memo(function AssistantRow({
       h('div', {
         ref: classicBodyRef,
         className: 'dsb-dsh-asst-body',
+        onClickCapture: event => handleClassicPreviewClick(event, { sessionId: selfId, actions }),
         title: hasTime ? clockLabel(row.time) : undefined,
         'data-text-interaction-source': !row.streaming && hasTexts ? '' : undefined,
       },
@@ -1338,7 +1340,6 @@ const AssistantRow = memo(function AssistantRow({
           onOpenFile,
           onRevealFolder,
           fileMentions,
-          ...(typeof actions?.browserOpenUrl === 'function' && selfId ? { onOpenPreview: url => actions.browserOpenUrl(selfId, url) } : {}),
         }))),
       imageNodes),
       !inProcess && hasTexts ? h(ReplyGuide, { box: classicBodyRef, active: !row.streaming }) : null,

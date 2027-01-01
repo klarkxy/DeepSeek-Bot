@@ -6,6 +6,7 @@ import { shortcutsForHost } from './shortcuts-model.js'
 import { pluginText, shownPlugins } from './plugin-text.js'
 import { layoutOf } from './themes.js'
 import { IM_PLATFORMS } from '../shared/im-platforms.js'
+import { desktopChatLinkOpeningAvailable } from './chat-link-pref.js'
 import { t } from './i18n.js'
 
 // Every Settings page and real setting control, with English and Chinese keywords and
@@ -26,6 +27,7 @@ export const SEARCH_ENTRIES = [
   { id: 'language', label: 'Language', group: 'General', section: 'Basics', page: 'general', icon: 'general', settingId: 'language', requiresDshItem: 'language', keywords: 'language locale english chinese japanese korean french german spanish ui 语言 界面语言 中文 英文 简体 繁体 日语 韩语 切换语言' },
   { id: 'enter-send', label: 'Enter sends message', group: 'General', section: 'Basics', page: 'general', icon: 'general', settingId: 'enter-send', keywords: 'input keyboard enter send newline 回车 发送 换行 输入' },
   { id: 'enter-while-running', label: 'Enter while running', group: 'General', section: 'Basics', page: 'general', icon: 'general', settingId: 'enter-while-running', keywords: 'enter running busy queue steer interrupt send 运行中 回车 排队 插话 引导 发送' },
+  { id: 'chat-link-opening', label: 'Open chat links in the sidebar browser', group: 'General', section: 'Basics', page: 'general', icon: 'general', settingId: 'chat-link-opening', requiresDesktopBrowser: true, keywords: 'link links opening sidebar browser chat external system open 链接 侧边栏 浏览器 聊天 打开方式 系统浏览器 外部浏览器' },
   { id: 'settings-expanded', label: 'Always open full settings', group: 'General', section: 'Basics', page: 'general', icon: 'general', settingId: 'settings-expanded', keywords: 'classic full expanded traditional compact intent bar settings window default open 传统 完整 展开 设置页 默认 传统模式 新版 新版设置 简洁 输入框' },
   { id: 'approval-model', label: 'Approval model', group: 'General', section: 'Approvals', page: 'general', icon: 'general', settingId: 'approval-model', keywords: 'approval model auto approve review safety risk 审批模型 审批 模型 自动审批 审查' },
   { id: 'locations', label: 'Locations', group: 'General', page: 'general', icon: 'general', settingId: 'locations', keywords: 'team workspace data location folder path directory 目录 位置 文件夹 总工作区 数据位置 路径' },
@@ -455,10 +457,12 @@ export function settingEntries({ roster, extra = [], dsh = null, pageAvailable =
       : []),
   ]
   const hasDesktopProxy = Boolean(globalThis.dsBotApp?.proxy)
+  const hasDesktopBrowser = desktopChatLinkOpeningAvailable(roster)
   const baseSettings = SEARCH_ENTRIES
     .filter(entry => pageAvailable(entry.page)
       && (!entry.requiresSurface || hasSurface)
       && (!entry.requiresDesktopProxy || hasDesktopProxy)
+      && (!entry.requiresDesktopBrowser || hasDesktopBrowser)
       && (!entry.requiresMemoryReview || roster.memoryReviewAvailable === true)
       && (!entry.requiresLearning || roster.learningAvailable === true)
       && (!entry.requiresOwnWindow || ownWindow)

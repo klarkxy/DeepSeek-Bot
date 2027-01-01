@@ -1,6 +1,6 @@
 // Shared team action orchestration, update polling, Bot browser bridge actions,
 // navigation helpers, and computer-use desktop bridge shared by both hosts.
-import { blockedAddress, browserAddress, createBotBrowsers, serveBrowserReads } from '../bot-browsers.js'
+import { createBotBrowsers, serveBrowserReads } from '../bot-browsers.js'
 import { noteClientError } from '../diagnostics.js'
 import { chatOfSession } from '../draft-keep.js'
 import { sameVersion } from '../dsh-offer.js'
@@ -150,6 +150,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     openInbox: () => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), inbox: true, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false })) },
     closeInbox: () => { ui.set(state => (state.inbox ? { ...state, inbox: false, inboxTarget: null } : state)) },
     setChatCovered: covered => ui.set(state => (Boolean(state.chatCovered) === Boolean(covered) ? state : { ...state, chatCovered: Boolean(covered) })),
+    setOverlayModal: covered => ui.set(state => (Boolean(state.overlayModal) === Boolean(covered) ? state : { ...state, overlayModal: Boolean(covered) })),
     finishMessageJump: (jump) => { if (jump) ui.set(state => (state.messageJump === jump ? { ...state, messageJump: null } : state)) },
     openPalette: (query = '') => { ui.set(state => ({ ...state, ...clearShortcutsPatch(state), palette: { query, token: Date.now() }, newChat: null, menu: null })) },
     // The token keeps a late exit timer from closing a palette opened again since.
@@ -1171,6 +1172,25 @@ export function createBrowserController({
   }
   const ownerOf = resolveOwner ?? defaultResolveOwner
 
+  // A segment rollover keeps the same chat. Switching chats cancels only the panel
+  // intent, while a disabled browser or a lost owner invalidates the whole open.
+  function browserOpenGuards(inst, target, resolveTarget) {
+    const mode = () => surface?.getSnapshot?.()?.mode
+    const chat = () => {
+      const id = shown?.getSnapshot?.()
+      return chatOfSession(roster.getSnapshot(), id)?.id ?? id ?? null
+    }
+    const initialMode = mode()
+    const initialChat = chat()
+    const targetHolds = () => {
+      if (currentBrowsers !== inst || roster.getSnapshot().browser === false) return false
+      const now = resolveTarget()
+      return Boolean(now && now.ownerId === target.ownerId && now.isClassic === target.isClassic)
+    }
+    const panelIntentHolds = () => targetHolds() && mode() === initialMode && chat() === initialChat
+    return { targetHolds, panelIntentHolds }
+  }
+
   const actions = {}
   if (hasBrowser) {
     // Wait until the browser controller has a readable active tab before committing
@@ -1183,20 +1203,8 @@ export function createBrowserController({
       clearPendingOpen()
       const seq = pendingOpenSeq
       const uiAtRequest = ui.getSnapshot()
-      const surfaceAtRequest = surface?.getSnapshot?.()?.mode
-      const shownChat = (snap, sid) => chatOfSession(snap, sid)?.id ?? sid ?? null
-      const shownAtRequest = shown ? shownChat(roster.getSnapshot(), shown.getSnapshot?.()) : null
-
-      const stillValid = () => {
-        if (pendingOpenSeq !== seq || currentBrowsers !== inst) return false
-        const snap = roster.getSnapshot()
-        if (snap.browser === false) return false
-        if (surface && surface.getSnapshot?.()?.mode !== surfaceAtRequest) return false
-        if (shown && shownChat(snap, shown.getSnapshot?.()) !== shownAtRequest) return false
-        const currentTarget = ownerOf(id)
-        if (!currentTarget || currentTarget.ownerId !== target.ownerId || currentTarget.isClassic !== target.isClassic) return false
-        return true
-      }
+      const { panelIntentHolds } = browserOpenGuards(inst, target, () => ownerOf(id))
+      const stillValid = () => pendingOpenSeq === seq && panelIntentHolds()
 
       const commit = (browsers) => {
         if (!stillValid()) return null
@@ -1258,14 +1266,10 @@ export function createBrowserController({
               }
             }),
           ]
-          if (typeof surface?.subscribe === 'function') {
-            offs.push(surface.subscribe(() => {
-              if (surface.getSnapshot?.()?.mode !== surfaceAtRequest) clearPendingOpen()
-            }))
-          }
-          if (typeof shown?.subscribe === 'function') {
-            offs.push(shown.subscribe(() => {
-              if (shownChat(roster.getSnapshot(), shown.getSnapshot?.()) !== shownAtRequest) clearPendingOpen()
+          for (const source of [surface, shown]) {
+            if (typeof source?.subscribe !== 'function') continue
+            offs.push(source.subscribe(() => {
+              if (pendingOpenSeq === seq && !panelIntentHolds()) clearPendingOpen()
             }))
           }
           cleanup = () => { for (const off of offs) off() }
@@ -1334,6 +1338,7 @@ export function createBrowserController({
       // `open_browser` (host) and a clicked local-preview link both land here: a fresh
       // tab for that Bot, in its own strip, and the right panel switches to the browser.
       browserOpenUrl: (botId, url) => openBrowserUrlResult(botId, url).then(result => result.ok),
+      browserOpenUrlResult: openBrowserUrlResult,
       browserCommand: (tabId, name) => ensureBrowsers()?.command(tabId, name),
       browserFocus: tabId => ensureBrowsers()?.focus(tabId),
       browserExecute: (tabId, script, options) => ensureBrowsers()?.execute(tabId, script, options),
@@ -1378,33 +1383,16 @@ export function createBrowserController({
     })
   }
 
-  async function openBrowserUrlResult(botId, url) {
+  async function openBrowserUrlResult(botId, url, downloadFallback) {
+    const noPanel = { ok: false, error: 'This Bot has no browser panel here.' }
+    if (roster.getSnapshot().browser === false) return noPanel
     const inst = ensureBrowsers()
-    if (!inst || typeof botId !== 'string' || botId === '') return { ok: false, error: 'This Bot has no browser panel here.' }
+    if (!inst || typeof botId !== 'string' || botId === '') return noPanel
     // Callers may hold a Session id (a chat row) rather than the Bot id.
     const resolveTarget = () => ownerOf(botId) ?? ownerOf(chatOfSession(roster.getSnapshot(), botId)?.id)
     const target = resolveTarget()
-    if (!target) return { ok: false, error: 'This Bot has no browser panel here.' }
-    const resolved = browserAddress(url)
-    if (resolved === null || blockedAddress(resolved)) {
-      return { ok: false, error: resolved === null ? 'Only http and https addresses open here.' : 'Cloud metadata addresses do not open here.' }
-    }
-    const surfaceAtRequest = surface?.getSnapshot?.()?.mode
-    // The chat the user looks at, not its Session id: an automatic segment switch of the
-    // same Bot keeps the request current.
-    const shownChat = (snap, id) => chatOfSession(snap, id)?.id ?? id ?? null
-    const shownAtRequest = shown ? shownChat(roster.getSnapshot(), shown.getSnapshot?.()) : null
-    // Loading the browser chunk or the page takes time: the Bot may be deleted and the
-    // controller stopped meanwhile, which must neither open a tab nor pull the panel back.
-    const targetHolds = () => {
-      if (currentBrowsers !== inst) return false
-      const now = resolveTarget()
-      return Boolean(now && now.ownerId === target.ownerId && now.isClassic === target.isClassic)
-    }
-    // The right panel only follows while the user still looks where the request came from.
-    const panelIntentHolds = () => targetHolds()
-      && (!surface || surface.getSnapshot?.()?.mode === surfaceAtRequest)
-      && (!shown || shownChat(roster.getSnapshot(), shown.getSnapshot?.()) === shownAtRequest)
+    if (!target) return noPanel
+    const { targetHolds, panelIntentHolds } = browserOpenGuards(inst, target, resolveTarget)
     let browsers = inst
     if (typeof inst.ready === 'function') {
       try {
@@ -1413,39 +1401,11 @@ export function createBrowserController({
         return { ok: false, error: error instanceof Error ? error.message : String(error) }
       }
     }
-    if (!browsers || !targetHolds()) return { ok: false, error: 'This Bot has no browser panel here.' }
-    browsers.ensureTabs(target.ownerId)
-    const prevActive = browsers.tabs.getSnapshot()[target.ownerId]?.active ?? null
-    const tabId = browsers.openTab(target.ownerId)
-    if (!tabId) return { ok: false, error: 'Could not open a browser tab.' }
-    let opened = false
-    let navError
-    try {
-      opened = (await browsers.navigate(tabId, resolved)) === true
-      if (!opened) navError = browsers.pages.getSnapshot()[tabId]?.error
-    } catch (error) {
-      navError = error instanceof Error ? error.message : String(error)
-    }
-    if (!opened) {
-      await browsers.closeTab(target.ownerId, tabId).catch(() => {})
-      if (prevActive && browsers.tabs.getSnapshot()[target.ownerId]?.ids.includes(prevActive)) {
-        browsers.activate(target.ownerId, prevActive)
-      }
-      return { ok: false, error: navError || 'Could not open that page.' }
-    }
-    if (!targetHolds()) return { ok: false, error: 'This Bot has no browser panel here.' }
-    if (!panelIntentHolds()) return { ok: true }
-    clearPendingOpen()
-    ui.set(state => ({
-      ...state,
-      inbox: false,
-      details: target.detailsId,
-      view: 'browser',
-      renaming: false,
-      tab: null,
-      panelYield: yieldBrowser(state),
-    }))
-    return { ok: true }
+    if (!browsers || !targetHolds()) return noPanel
+    return browsers.openUrlResult({
+      target, url, downloadFallback, targetHolds, panelIntentHolds,
+      ui, clearPendingOpen, yieldBrowser, onTabsEmptied,
+    })
   }
 
   const start = () => {
@@ -1747,6 +1707,7 @@ export function assembleTeamActions({
     },
     // The panel as it was left: the same tab in front, the others beside it.
     openPanel: (id) => {
+      browserCtrl.cancelPendingOpen?.()
       const { view = 'details', side = null, worker = null, fileTab = null, rightPanel } = store.closedPanel(id) ?? {}
       const empty = view === 'task' || (view === 'workspace' && !rightPanel?.tabs?.length)
       ui.set(state => ({ ...state, inbox: false, details: id, view: empty ? 'details' : view, side, worker, fileTab, task: null, renaming: false, tab: null, panelYield: true }))

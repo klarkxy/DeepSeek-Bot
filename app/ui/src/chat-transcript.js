@@ -19,6 +19,7 @@ import { resolveSubagentCatalog } from './subagent-job-tool-views.js'
 import { SubagentLineageBar } from './subagent-viewer.js'
 import { useTailEase } from './use-tail-ease.js'
 import { UserMessageText } from './user-text.js'
+import { handleChatLinkClick } from './sidebar-link-ui.js'
 
 // The chat follows its end while the user is this close to it.
 const FOLLOW_PX = 80
@@ -1000,6 +1001,7 @@ export const Transcript = memo(function Transcript({
   onSubagentCatalogChange,
   actions,
   hooks,
+  snapshots,
   feed,
   registry,
 }) {
@@ -1866,7 +1868,10 @@ export const Transcript = memo(function Transcript({
   }
 
   const onFlowPointerDownCapture = (event) => noteFlowInteraction(event.target, false)
-  const onFlowClickCapture = (event) => noteFlowInteraction(event.target, true)
+  const onFlowClickCapture = (event) => {
+    noteFlowInteraction(event.target, true)
+    handleChatLinkClick(event, { snapshots, sessionId, actions })
+  }
   const onFlowKeyDownCapture = (event) => {
     if (event.key === 'Enter' || event.key === ' ') noteFlowInteraction(event.target, true)
   }
