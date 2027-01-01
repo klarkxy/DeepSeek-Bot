@@ -2645,19 +2645,40 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
   }
 
   async function maskedScreenshot(target, quality) {
-    if (setupPages.has(target) || (setupPaths.size && setupPaths.has(documentPath(target)))) throw new Error('Screenshots are unavailable on a credential setup page. Navigate away first.')
+    if (setupPages.has(target) || (setupPaths.size && setupPaths.has(documentPath(target)))) {
+      throw new Error('Screenshots of this credential setup page are unavailable for the rest of this browser session.')
+    }
     return withMaskedScreenshotCss(target, async () => {
       const mask = []
       for (const frame of framesOf(target)) {
         if (frame.isDetached?.()) continue
         if (groupIdentifiers.size && frame.evaluate) {
           // Compare in the worker so identifiers are never sent into other frames.
-          const visible = await bounded(frame.evaluate(() => document.body?.innerText ?? ''))
-          if (typeof visible !== 'string' || [...groupIdentifiers].some(id => id.length < 4 ? shortIdentifier(id).test(visible) : visible.includes(id))) {
+          const visible = await bounded(frame.evaluate(() => {
+            const visibleParts = [document.body?.innerText ?? '']
+            const roots = [document]
+            let size = visibleParts[0].length
+            while (roots.length) {
+              for (const node of roots.pop().querySelectorAll('*')) {
+                if (!node.shadowRoot) continue
+                roots.push(node.shadowRoot)
+                const text = node.shadowRoot.textContent ?? ''
+                size += text.length
+                if (size > 512_000) return null
+                visibleParts.push(text)
+              }
+            }
+            return size <= 512_000 ? visibleParts.join('\n') : null
+          }))
+          if (typeof visible !== 'string' || [...groupIdentifiers].some(id => id.length < 4 ? shortIdentifier(id).test(visible) : scrubSecretText(visible, id) !== visible)) {
             throw new Error('Screenshot blocked because a vault identifier may be visible.')
           }
         }
-        if (secretMaskedPages.has(target) && frame.locator) mask.push(frame.locator('[data-dsbot-blind-secret="1"]'))
+        if (secretMaskedPages.has(target) && frame.locator) {
+          // Playwright CSS locators pierce open shadow roots. Also cover copied
+          // values in other inputs and pixels that cannot be inspected as text.
+          mask.push(frame.locator('[data-dsbot-blind-secret="1"], input, textarea, canvas'))
+        }
         // Never pass a literal OTP to a page or to Playwright diagnostics.
         if (recentOtps.size && frame.getByText) mask.push(frame.getByText(/\d{6,8}/))
       }

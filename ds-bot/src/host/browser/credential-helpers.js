@@ -752,14 +752,14 @@ export async function scanPageForTotp() {
     seenText.add(clean)
     secretTexts.push({ text: clean, explicit })
   }
-  const explicitSelector = '[data-secret], [data-totp-secret], [class*="secret" i], [id*="secret" i], [data-testid*="secret" i], [class*="setup-key" i], [id*="setup-key" i]'
+  const explicitSelector = '[data-totp-secret], [class*="setup-key" i], [id*="setup-key" i]'
   for (const el of document.querySelectorAll(explicitSelector)) {
     pushText(el.getAttribute('data-secret') || el.getAttribute('data-totp-secret') || el.value || el.innerText || el.textContent, true)
   }
-  for (const el of document.querySelectorAll('code, pre, kbd, samp, input[readonly], input[type="text"]')) {
-    const val = el.value || el.innerText || el.textContent || ''
+  for (const el of document.querySelectorAll('code, pre, kbd, samp, input[readonly], input[type="text"], [data-secret]')) {
+    const val = el.getAttribute('data-secret') || el.value || el.innerText || el.textContent || ''
     const near = [el.getAttribute('aria-label'), el.previousElementSibling?.innerText?.slice(0, 120), el.parentElement?.innerText?.slice(0, 200)].join(' ')
-    pushText(val, hintRe.test(near) || /setup[ _-]?key|secret[ _-]?key|设置密钥/i.test(near))
+    pushText(val, /setup[ _-]?key|authenticator|totp|2fa|mfa|otp[ _-]?secret|two.?factor|设置密钥|验证器|双因素/i.test(near))
   }
 
   return { uris, qrCandidates, secretTexts }

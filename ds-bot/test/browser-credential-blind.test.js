@@ -119,6 +119,7 @@ function mockCredentialPage({
       if (fn.name === 'scanPageForRecovery') return onScanRecovery ? onScanRecovery() : null
       if (src.includes('data-dsbot-qr-idx')) return null
       if (src.includes('hasPasswordField')) return pageMeta
+      if (src.includes('visibleParts')) return currentYaml
       return null
     },
     locator: (selector) => ({
@@ -443,7 +444,13 @@ test('OTP and group username echoes stay masked in subsequent snapshots', async 
     try {
       await session.fillCredential('e1', { accountId: 'acct_1', field })
       assert.equal((await session.snapshotText()).includes(value), false)
-      if (field === 'username') await assert.rejects(session.shot(), /vault identifier/)
+      if (field === 'username') {
+        await assert.rejects(session.shot(), /vault identifier/)
+        page.setYaml(`- text ${encodeURIComponent(value)}`)
+        await assert.rejects(session.shot(), /vault identifier/)
+        page.setYaml('- text Public page')
+        assert.ok((await session.shot()).image)
+      }
     } finally {
       await session.close()
     }
