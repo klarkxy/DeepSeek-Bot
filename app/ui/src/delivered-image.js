@@ -5,7 +5,8 @@ import { t } from '../../../ds-bot/src/client/i18n.js'
 import { ImageIcon } from '../../../ds-bot/src/client/icons.js'
 import { fileChunks } from '../../../ds-bot/src/shared/file-chunks.js'
 import { buildImageUrl, imageSizeCache, isInlineImageUrl, previewImageCache, reservedImageStyle, sentPreviews } from './image-cache.js'
-import { ImageContextMenu, ImageLightbox, defaultImageFilename } from './image-lightbox.js'
+import { defaultImageFilename } from './image-filename.js'
+import { ImageContextMenu, ImageLightbox } from './image-lightbox.js'
 
 const IMAGE_TYPE = /^image\/(png|jpeg|gif|webp)$/
 const INLINE_IMAGE_MIME_RE = /^image\/[a-z\d.+-]+$/i

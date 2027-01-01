@@ -3,7 +3,8 @@ import { call } from '../../../ds-bot/src/client/api.js'
 import { t } from '../../../ds-bot/src/client/i18n.js'
 import { ImageIcon } from '../../../ds-bot/src/client/icons.js'
 import { buildImageUrl, imageSizeCache, previewImageCache } from './image-cache.js'
-import { ImageContextMenu, ImageLightbox, defaultImageFilename } from './image-lightbox.js'
+import { defaultImageFilename } from './image-filename.js'
+import { ImageContextMenu, ImageLightbox } from './image-lightbox.js'
 import { MarkdownImageSession, isLocalMarkdownImage, normalizeMarkdownImageContext } from './markdown-image-context.js'
 export { MarkdownImageSession, isLocalMarkdownImage, normalizeMarkdownImageContext }
 

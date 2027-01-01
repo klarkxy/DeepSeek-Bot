@@ -30,7 +30,8 @@ const entryCode = `
   export { parseFileTarget, parseLocalFileHref, isInlineCodeFilePath, extractUserFileRefs, extractProseFileRefs, matchFileMention } from './ui/src/file-references.js'
   export { UserMessageText, tokenizeUserText, copyableUserText } from './ui/src/user-text.js'
   export { SessionTranscript } from './ui/src/session-chat.js'
-  export { adaptRoomItem } from './ui/src/chat-transcript.js'
+  export { adaptRoomItem, Transcript, canRevealFileRefLocally, isRevealableFileRefPath } from './ui/src/chat-transcript.js'
+  export { FileRefMenu } from './ui/src/file-ref-menu.js'
   export { buildSessionRows } from './ui/src/session-transcript.js'
   export { feedbackErrorMessage } from './ui/src/classic-feedback.js'
   export { FilePreview } from './ui/src/file-preview.js'
@@ -121,8 +122,10 @@ const sandbox = {
   Node,
   Event,
   TextEncoder,
+  TextDecoder,
   AbortController,
   URL,
+  URLSearchParams,
   Blob,
   setTimeout,
   clearTimeout,
@@ -165,6 +168,10 @@ const {
   copyableUserText,
   SessionTranscript,
   adaptRoomItem,
+  Transcript,
+  canRevealFileRefLocally,
+  isRevealableFileRefPath,
+  FileRefMenu,
   buildSessionRows,
   feedbackErrorMessage,
   FilePreview,
@@ -2108,5 +2115,987 @@ test('desktop GFM terminates URL tokens and fallback links at full-width punctua
       assert.deepEqual(rendered.links, ['https://example.com/a'], source)
       assert.equal(rendered.text, 'https://example.com/a.' + char + '说明', source)
     }
+  }
+})
+
+function createTestSseControl() {
+  const streams = new Map()
+  const encoder = new TextEncoder()
+  const fetchImpl = async (url, { signal } = {}) => {
+    const parsed = new URL(url, 'http://localhost')
+    const id = parsed.searchParams.get('id') ?? ''
+    const queue = []
+    let waiter = null
+    let closed = false
+    const finish = () => {
+      if (closed) return
+      closed = true
+      if (waiter) { const w = waiter; waiter = null; w({ value: undefined, done: true }) }
+    }
+    signal?.addEventListener?.('abort', finish)
+    const entry = {
+      url,
+      push(event, data) {
+        if (closed) return
+        const chunk = encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+        if (waiter) { const w = waiter; waiter = null; w({ value: chunk, done: false }) }
+        else queue.push(chunk)
+      },
+      close: finish,
+    }
+    streams.set(id, entry)
+    return {
+      ok: true,
+      body: {
+        getReader: () => ({
+          read: () => {
+            if (queue.length > 0) return Promise.resolve({ value: queue.shift(), done: false })
+            if (closed) return Promise.resolve({ value: undefined, done: true })
+            return new Promise((resolve) => { waiter = resolve })
+          },
+          cancel: () => { finish(); return Promise.resolve() },
+        }),
+      },
+    }
+  }
+  return {
+    fetch: fetchImpl,
+    get: id => streams.get(id),
+    clear: () => { for (const s of streams.values()) s.close(); streams.clear() },
+  }
+}
+
+function makeTranscriptHooks(roster) {
+  return {
+    useRoster: sel => sel(roster),
+    useUi: sel => sel({}),
+    useSessionStatus: sel => sel(new Map()),
+    useSessions: sel => sel({ ids: [], byId: {} }),
+    useWork: sel => sel({ bots: {}, approvals: [] }),
+    useHeldCards: sel => sel({}),
+    useComputer: sel => sel({}),
+    useBrowserHolds: sel => sel({}),
+    useBrowserTabs: sel => sel({}),
+    useBrowserPages: sel => sel({}),
+    useConnection: sel => sel({ status: 'connected' }),
+  }
+}
+
+function dispatchFlowContextMenu(flow, target, extra = {}) {
+  let defaultPrevented = Boolean(extra.defaultPrevented)
+  let propagationStopped = false
+  const ev = {
+    type: 'contextmenu',
+    target,
+    currentTarget: flow,
+    clientX: extra.clientX ?? 120,
+    clientY: extra.clientY ?? 200,
+    get defaultPrevented() { return defaultPrevented },
+    preventDefault() { defaultPrevented = true },
+    stopPropagation() { propagationStopped = true },
+  }
+  React.act(() => {
+    reactProps(flow).onContextMenu?.(ev)
+  })
+  return { defaultPrevented, propagationStopped }
+}
+
+test('file reference context menu validates local hosts and revealable file paths cleanly', () => {
+  const prevLocation = window.location
+  const prevWindowBridge = window.dsBotApp
+  const prevSandboxBridge = sandbox.dsBotApp
+  try {
+    delete window.dsBotApp
+    delete sandbox.dsBotApp
+
+    window.location = { href: 'http://localhost:8787/', protocol: 'http:' }
+    assert.equal(canRevealFileRefLocally(), true)
+    window.location = { href: 'http://127.0.0.1:8787/', hostname: '127.0.0.1', protocol: 'http:' }
+    assert.equal(canRevealFileRefLocally(), true)
+    window.location = { href: 'http://[::1]:8787/', hostname: '[::1]', protocol: 'http:' }
+    assert.equal(canRevealFileRefLocally(), true)
+    window.location = { href: 'http://[::1]:8787/', hostname: '::1', protocol: 'http:' }
+    assert.equal(canRevealFileRefLocally(), true)
+    // Match host workspace-open loopback allowlist (localhost, 127.0.0.1, ::1 only).
+    window.location = { href: 'http://app.localhost:8787/', hostname: 'app.localhost', protocol: 'http:' }
+    assert.equal(canRevealFileRefLocally(), false)
+    window.location = { href: 'http://127.0.0.2:8787/', hostname: '127.0.0.2', protocol: 'http:' }
+    assert.equal(canRevealFileRefLocally(), false)
+    window.location = { href: 'https://remote.example.com/', hostname: 'remote.example.com', protocol: 'https:' }
+    assert.equal(canRevealFileRefLocally(), false)
+    window.location = { href: 'http://192.168.1.25:8787/', hostname: '192.168.1.25', protocol: 'http:' }
+    assert.equal(canRevealFileRefLocally(), false)
+    window.dsBotApp = {}
+    assert.equal(canRevealFileRefLocally(), true, 'desktop bridge always allows local reveal')
+
+    for (const valid of ['H:/Video/『天堂制造』[BV1xP4y1s7t7].mp4', 'src/app.js', 'Makefile', 'scripts/build', '/tmp/report']) {
+      assert.equal(isRevealableFileRefPath(valid), true, valid)
+    }
+    for (const invalid of ['', '   ', '/', '\\', 'C:/', 'C:\\', 'C:', 'H:/Video/', 'src/', '.', '..', null, undefined]) {
+      assert.equal(isRevealableFileRefPath(invalid), false, String(invalid))
+    }
+  } finally {
+    window.location = prevLocation
+    if (prevWindowBridge === undefined) delete window.dsBotApp
+    else window.dsBotApp = prevWindowBridge
+    if (prevSandboxBridge === undefined) delete sandbox.dsBotApp
+    else sandbox.dsBotApp = prevSandboxBridge
+  }
+})
+
+test('Transcript file-ref context menu reveals real Markdown & user chips, respects boundaries, switches targets, and handles errors & dismissals', async () => {
+  const prevCall = sandbox.__testCall
+  const prevFetch = sandbox.fetch
+  const prevLocation = window.location
+  const prevSelection = window.getSelection
+  const prevWindowBridge = window.dsBotApp
+  const prevSandboxBridge = sandbox.dsBotApp
+  const sse = createTestSseControl()
+  const revealCalls = []
+  const openFileCalls = []
+  const revealFolderCalls = []
+  const notices = []
+  let revealMode = 'ok'
+
+  sandbox.fetch = sse.fetch
+  sandbox.__testCall = async (endpoint, body) => {
+    if (endpoint === 'workspace-open') {
+      revealCalls.push(plain(body))
+      if (revealMode === 'reject') throw new Error('ENOENT')
+      if (revealMode === 'non-ok') return { ok: false }
+      return { ok: true, action: body.action, path: body.path }
+    }
+    return {}
+  }
+  window.location = { href: 'http://127.0.0.1:8787/', hostname: '127.0.0.1', protocol: 'http:' }
+  delete window.dsBotApp
+  delete sandbox.dsBotApp
+  window.getSelection = () => ({ isCollapsed: true, toString: () => '' })
+
+  const bot = { id: 'b1', name: 'Chief', sessionId: 'dm-part-2', parts: ['dm-part-1'] }
+  const roster = { bots: [bot], byId: { b1: bot, 'dm-part-2': bot }, rooms: [], roomsById: {}, prefs: {} }
+  const hooks = makeTranscriptHooks(roster)
+  const scrollerRef = { current: null }
+  const feed = { on: () => () => {} }
+  const actions = {
+    openFile: target => { openFileCalls.push(plain(target)) },
+    revealFolder: target => { revealFolderCalls.push(plain(target)) },
+    notice: msg => { notices.push(msg) },
+    earlier: async () => ({
+      items: [{ kind: 'bot', text: 'See [legacy/old.txt](legacy/old.txt)', time: 500, sessionId: 'dm-part-1' }],
+      partIndex: 0,
+      cursor: null,
+    }),
+  }
+
+  const baseProps = {
+    sessionId: 'dm-part-2',
+    activeSessionId: 'dm-part-2',
+    viewedSessionId: 'dm-part-2',
+    bot,
+    isRoom: false,
+    isAgent: false,
+    isClassic: false,
+    name: 'Chief',
+    pending: [],
+    transcriptPending: [],
+    scrollerRef,
+    transcriptRef: { current: null },
+    actions,
+    hooks,
+    feed,
+  }
+
+  const view = mountDom(React.createElement(Transcript, baseProps))
+  try {
+    await flush()
+    const stream = sse.get('dm-part-2')
+    assert.ok(stream, 'DM transcript opened session follow stream')
+    const assistantMd = [
+      'Video: [『天堂制造』[BV1xP4y1s7t7].mp4](file:///H:/Video/%E3%80%8E%E5%A4%A9%E5%A0%82%E5%88%B6%E9%80%A0%E3%80%8F%5BBV1xP4y1s7t7%5D.mp4)',
+      'Code: [src/app.js:42-50](src/app.js:42-50)',
+      'Build: [Makefile](Makefile)',
+      'Folder: [H:/Video/](file:///H:/Video/)',
+      'Web: [Docs](https://example.com/file.mp4)',
+      '![Pic](https://example.com/pic.png)',
+      '```js\nconst x = 1\n```',
+    ].join('\n\n')
+    stream.push('frame', {
+      type: 'snapshot',
+      header: { id: 'dm-part-2', cwd: '/repo' },
+      records: [
+        { event: { seq: 1, time: 1000, type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'Please check @docs/spec.md' }] } } },
+        { event: { seq: 2, time: 2000, type: 'assistant/message', data: { turn: 1, message: { content: [{ type: 'text', text: assistantMd }] } } } },
+      ],
+      cursor: 2,
+      hasMore: false,
+      activeAttempt: null,
+    })
+    await flush(50)
+
+    const flow = view.host.querySelector('[data-bt-flow]')
+    const scroller = view.host.querySelector('[data-bt-scroll]')
+    assert.ok(flow && scroller, 'Transcript renders flow and scroller')
+
+    const chips = Array.from(flow.querySelectorAll('.dsb-file-ref'))
+    const chipFor = refPath => chips.find(el => el.getAttribute('data-file-ref') === refPath)
+    const videoChip = chipFor('H:/Video/『天堂制造』[BV1xP4y1s7t7].mp4')
+    const lineChip = chipFor('src/app.js')
+    const makefileChip = chipFor('Makefile')
+    const dirChip = chips.find(el => el.hasAttribute('data-file-dir'))
+    const userChip = chipFor('docs/spec.md')
+    const earlierChip = chipFor('legacy/old.txt')
+    assert.ok(videoChip, 'renders Chinese/bracket .mp4 file chip')
+    assert.ok(lineChip && lineChip.getAttribute('data-file-line') === '42', 'renders line-numbered file chip')
+    assert.ok(makefileChip, 'renders extensionless file chip')
+    assert.ok(dirChip, 'renders directory chip with data-file-dir')
+    assert.ok(userChip, 'renders user message file chip')
+    assert.ok(earlierChip, 'renders earlier part file chip')
+
+    const revealMenuItem = () => document.querySelector('[data-file-ref-action="reveal"]')
+
+    // 1. Right-clicking child label text/span & icon opens menu without triggering left-click openFile.
+    const labelSpan = videoChip.querySelector('.dsb-file-ref-label')
+    const labelText = labelSpan.firstChild
+    assert.equal(labelText.nodeType, Node.TEXT_NODE)
+    const hit1 = dispatchFlowContextMenu(flow, labelText, { clientX: 160, clientY: 220 })
+    assert.equal(hit1.defaultPrevented, true)
+    assert.equal(hit1.propagationStopped, true)
+    assert.equal(openFileCalls.length, 0, 'right-click must never trigger left-click openFile')
+    assert.equal(revealFolderCalls.length, 0, 'right-click must never trigger in-app revealFolder')
+    await flush()
+    assert.ok(revealMenuItem(), 'menu renders Show in folder item')
+    assert.equal(revealMenuItem().textContent, 'Show in folder')
+    assert.equal(document.activeElement, revealMenuItem(), 'opening menu focuses menuitem')
+
+    await React.act(async () => { clickEl(revealMenuItem()) })
+    await flush()
+    assert.equal(revealMenuItem(), null, 'clicking item closes menu')
+    assert.equal(openFileCalls.length, 0)
+    assert.deepEqual(revealCalls, [{
+      sessionId: 'dm-part-2',
+      path: 'H:/Video/『天堂制造』[BV1xP4y1s7t7].mp4',
+      action: 'reveal',
+      botId: 'b1',
+    }])
+    assert.deepEqual(notices, [])
+
+    // 2. Right-clicking icon child on line-numbered chip sends path without line number.
+    const icoSpan = lineChip.querySelector('.dsb-file-ref-ico')
+    const hit2 = dispatchFlowContextMenu(flow, icoSpan)
+    assert.equal(hit2.defaultPrevented, true)
+    await React.act(async () => { clickEl(revealMenuItem()) })
+    await flush()
+    assert.deepEqual(revealCalls.at(-1), {
+      sessionId: 'dm-part-2',
+      path: 'src/app.js',
+      action: 'reveal',
+      botId: 'b1',
+    })
+
+    // 3. Extensionless file chip works.
+    assert.equal(dispatchFlowContextMenu(flow, makefileChip).defaultPrevented, true)
+    await React.act(async () => { clickEl(revealMenuItem()) })
+    await flush()
+    assert.deepEqual(revealCalls.at(-1), {
+      sessionId: 'dm-part-2',
+      path: 'Makefile',
+      action: 'reveal',
+      botId: 'b1',
+    })
+
+    // 4. User message chip works.
+    assert.equal(dispatchFlowContextMenu(flow, userChip).defaultPrevented, true)
+    await React.act(async () => { clickEl(revealMenuItem()) })
+    await flush()
+    assert.deepEqual(revealCalls.at(-1), {
+      sessionId: 'dm-part-2',
+      path: 'docs/spec.md',
+      action: 'reveal',
+      botId: 'b1',
+    })
+
+    // 5. Earlier part chip resolves original part sessionId (`dm-part-1`), not current `dm-part-2`.
+    assert.equal(dispatchFlowContextMenu(flow, earlierChip).defaultPrevented, true)
+    await React.act(async () => { clickEl(revealMenuItem()) })
+    await flush()
+    assert.deepEqual(revealCalls.at(-1), {
+      sessionId: 'dm-part-1',
+      path: 'legacy/old.txt',
+      action: 'reveal',
+      botId: 'b1',
+    })
+
+    // 6. Directory chip, external link, image, and code block pass through without preventDefault.
+    const extLink = Array.from(flow.querySelectorAll('a')).find(a => a.getAttribute('href') === 'https://example.com/file.mp4')
+    const imgEl = flow.querySelector('img')
+    const codeEl = flow.querySelector('code')
+    for (const [label, el] of [['dirChip', dirChip], ['extLink', extLink], ['img', imgEl], ['code', codeEl]]) {
+      assert.ok(el, `${label} exists in transcript`)
+      const res = dispatchFlowContextMenu(flow, el)
+      assert.equal(res.defaultPrevented, false, `${label} must not be intercepted`)
+      assert.equal(revealMenuItem(), null, `${label} must not open menu`)
+    }
+
+    // 7. Non-collapsed text selection passes through; already-prevented event passes through.
+    window.getSelection = () => ({ isCollapsed: false, toString: () => 'selected text' })
+    assert.equal(dispatchFlowContextMenu(flow, videoChip).defaultPrevented, false)
+    assert.equal(revealMenuItem(), null)
+    window.getSelection = () => ({ isCollapsed: true, toString: () => '' })
+    assert.equal(dispatchFlowContextMenu(flow, videoChip, { defaultPrevented: true }).defaultPrevented, true)
+    assert.equal(revealMenuItem(), null, 'already-prevented event must not open menu')
+
+    // 8. Remote non-loopback origin without desktop bridge passes through.
+    window.location = { href: 'https://remote.example.com/', hostname: 'remote.example.com', protocol: 'https:' }
+    assert.equal(dispatchFlowContextMenu(flow, videoChip).defaultPrevented, false)
+    assert.equal(revealMenuItem(), null)
+    window.location = { href: 'http://127.0.0.1:8787/', hostname: '127.0.0.1', protocol: 'http:' }
+
+    // 9. Sequential right-click switches target cleanly; right-clicking non-file closes open menu without preventing native menu.
+    assert.equal(dispatchFlowContextMenu(flow, makefileChip, { clientX: 50, clientY: 60 }).defaultPrevented, true)
+    assert.ok(revealMenuItem())
+    assert.equal(dispatchFlowContextMenu(flow, lineChip, { clientX: 90, clientY: 110 }).defaultPrevented, true)
+    const countBeforeSwitch = revealCalls.length
+    await React.act(async () => { clickEl(revealMenuItem()) })
+    await flush()
+    assert.equal(revealCalls.length, countBeforeSwitch + 1)
+    assert.equal(revealCalls.at(-1).path, 'src/app.js', 'sequential right-click switches target to second chip')
+
+    assert.equal(dispatchFlowContextMenu(flow, makefileChip).defaultPrevented, true)
+    assert.ok(revealMenuItem())
+    assert.equal(dispatchFlowContextMenu(flow, dirChip).defaultPrevented, false)
+    assert.equal(revealMenuItem(), null, 'right-clicking directory dismisses previously open file menu')
+
+    // 10. Keyboard Enter activates once and closes menu (subsequent click cannot double-fire).
+    assert.equal(dispatchFlowContextMenu(flow, makefileChip).defaultPrevented, true)
+    const itemForKey = revealMenuItem()
+    assert.equal(document.activeElement, itemForKey)
+    const countBeforeKey = revealCalls.length
+    await React.act(async () => {
+      window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Enter' }))
+      clickEl(itemForKey)
+    })
+    await flush()
+    assert.equal(revealCalls.length, countBeforeKey + 1, 'Enter + click fires workspace-open only once')
+    assert.equal(revealMenuItem(), null)
+
+    // 11. Failure notices on rejected promise and non-ok response.
+    revealMode = 'reject'
+    assert.equal(dispatchFlowContextMenu(flow, makefileChip).defaultPrevented, true)
+    await React.act(async () => { clickEl(revealMenuItem()) })
+    await flush()
+    assert.deepEqual(notices, ['Could not reveal this file'])
+
+    revealMode = 'non-ok'
+    assert.equal(dispatchFlowContextMenu(flow, makefileChip).defaultPrevented, true)
+    await React.act(async () => { clickEl(revealMenuItem()) })
+    await flush()
+    assert.deepEqual(notices, ['Could not reveal this file', 'Could not reveal this file'])
+    revealMode = 'ok'
+
+    // 12. Escape closes menu and restores focus to trigger chip.
+    assert.equal(dispatchFlowContextMenu(flow, videoChip).defaultPrevented, true)
+    assert.ok(revealMenuItem())
+    await React.act(async () => {
+      window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }))
+    })
+    assert.equal(revealMenuItem(), null, 'Escape closes menu')
+    assert.equal(document.activeElement, videoChip, 'Escape restores focus to trigger chip')
+
+    // 13. Outside pointerdown closes menu.
+    assert.equal(dispatchFlowContextMenu(flow, videoChip).defaultPrevented, true)
+    assert.ok(revealMenuItem())
+    await React.act(async () => {
+      const outsideEv = new Event('pointerdown')
+      outsideEv.target = document.body
+      window.dispatchEvent(outsideEv)
+    })
+    assert.equal(revealMenuItem(), null, 'outside pointerdown closes menu')
+
+    // 14. Scrolling transcript closes menu.
+    assert.equal(dispatchFlowContextMenu(flow, videoChip).defaultPrevented, true)
+    assert.ok(revealMenuItem())
+    await React.act(async () => {
+      reactProps(scroller).onScroll?.({ currentTarget: scroller, target: scroller })
+    })
+    assert.equal(revealMenuItem(), null, 'scrolling transcript closes menu')
+
+    // 15. Switching session closes menu.
+    assert.equal(dispatchFlowContextMenu(flow, videoChip).defaultPrevented, true)
+    assert.ok(revealMenuItem())
+    view.update(React.createElement(Transcript, {
+      ...baseProps,
+      sessionId: 'dm-other',
+      activeSessionId: 'dm-other',
+      viewedSessionId: 'dm-other',
+    }))
+    assert.equal(revealMenuItem(), null, 'switching session closes menu')
+  } finally {
+    view.unmount()
+    sse.clear()
+    sandbox.__testCall = prevCall
+    sandbox.fetch = prevFetch
+    window.location = prevLocation
+    window.getSelection = prevSelection
+    if (prevWindowBridge === undefined) delete window.dsBotApp
+    else window.dsBotApp = prevWindowBridge
+    if (prevSandboxBridge === undefined) delete sandbox.dsBotApp
+    else sandbox.dsBotApp = prevSandboxBridge
+  }
+})
+
+test('Transcript file-ref context menu scopes group chat botId for same-named files and omits botId in Classic & room user messages', async () => {
+  const prevCall = sandbox.__testCall
+  const prevFetch = sandbox.fetch
+  const prevLocation = window.location
+  const prevSelection = window.getSelection
+  const sse = createTestSseControl()
+  const revealCalls = []
+
+  sandbox.fetch = sse.fetch
+  window.location = { href: 'http://localhost:8787/', hostname: 'localhost', protocol: 'http:' }
+  window.getSelection = () => ({ isCollapsed: true, toString: () => '' })
+
+  const botA = { id: 'bot-a', name: 'Alpha', color: 'blue' }
+  const botB = { id: 'bot-b', name: 'Beta', color: 'green' }
+  const room = { id: 'room-1', name: 'Design', sessionId: 'room-1', members: ['bot-a', 'bot-b'] }
+  const roster = {
+    bots: [botA, botB],
+    byId: { 'bot-a': botA, 'bot-b': botB },
+    rooms: [room],
+    roomsById: { 'room-1': room },
+    prefs: {},
+  }
+  const hooks = makeTranscriptHooks(roster)
+  const feed = { on: () => () => {} }
+
+  sandbox.__testCall = async (endpoint, body) => {
+    if (endpoint === 'room-chat') {
+      return {
+        sessionId: 'room-1',
+        cursor: null,
+        items: [
+          { id: 'm1', kind: 'bot', botId: 'bot-a', name: 'Alpha', color: 'blue', text: 'Check [README.md](README.md)', time: 1000, sessionId: 'room-1' },
+          { id: 'm2', kind: 'bot', botId: 'bot-b', name: 'Beta', color: 'green', text: 'Check [README.md](README.md)', time: 2000, sessionId: 'room-1' },
+          { id: 'm3', kind: 'user', text: 'Look at @shared/notes.md', time: 3000, sessionId: 'room-1' },
+        ],
+      }
+    }
+    if (endpoint === 'workspace-open') {
+      revealCalls.push(plain(body))
+      return { ok: true, action: body.action, path: body.path }
+    }
+    return {}
+  }
+
+  let roomView = null
+  let classicView = null
+  try {
+    roomView = mountDom(React.createElement(Transcript, {
+      sessionId: 'room-1',
+      activeSessionId: 'room-1',
+      viewedSessionId: 'room-1',
+      room,
+      isRoom: true,
+      isAgent: false,
+      isClassic: false,
+      name: 'Design',
+      pending: [],
+      transcriptPending: [],
+      scrollerRef: { current: null },
+      transcriptRef: { current: null },
+      actions: { openSession() {}, openFile() {}, notice() {} },
+      hooks,
+      feed,
+    }))
+    await flush(50)
+    const flow = roomView.host.querySelector('[data-bt-flow]')
+    const readmeChips = Array.from(flow.querySelectorAll('.dsb-file-ref'))
+      .filter(el => el.getAttribute('data-file-ref') === 'README.md')
+    assert.equal(readmeChips.length, 2, 'both Bots rendered a README.md chip')
+    const roomUserChip = Array.from(flow.querySelectorAll('.dsb-file-ref'))
+      .find(el => el.getAttribute('data-file-ref') === 'shared/notes.md')
+    assert.ok(roomUserChip, 'room user message rendered a file chip')
+
+    assert.equal(dispatchFlowContextMenu(flow, readmeChips[0]).defaultPrevented, true)
+    await React.act(async () => { clickEl(document.querySelector('[data-file-ref-action="reveal"]')) })
+    await flush()
+
+    assert.equal(dispatchFlowContextMenu(flow, readmeChips[1]).defaultPrevented, true)
+    await React.act(async () => { clickEl(document.querySelector('[data-file-ref-action="reveal"]')) })
+    await flush()
+
+    assert.equal(dispatchFlowContextMenu(flow, roomUserChip).defaultPrevented, true)
+    await React.act(async () => { clickEl(document.querySelector('[data-file-ref-action="reveal"]')) })
+    await flush()
+
+    assert.deepEqual(revealCalls, [
+      { sessionId: 'room-1', path: 'README.md', action: 'reveal', botId: 'bot-a' },
+      { sessionId: 'room-1', path: 'README.md', action: 'reveal', botId: 'bot-b' },
+      { sessionId: 'room-1', path: 'shared/notes.md', action: 'reveal' },
+    ])
+    roomView.unmount()
+    roomView = null
+
+    // Classic session omits botId.
+    revealCalls.length = 0
+    classicView = mountDom(React.createElement(Transcript, {
+      sessionId: 'classic-1',
+      activeSessionId: 'classic-1',
+      viewedSessionId: 'classic-1',
+      bot: undefined,
+      isRoom: false,
+      isAgent: true,
+      isClassic: true,
+      name: 'Classic',
+      pending: [],
+      transcriptPending: [],
+      scrollerRef: { current: null },
+      transcriptRef: { current: null },
+      actions: { openFile() {}, notice() {} },
+      hooks,
+      feed,
+    }))
+    await flush()
+    sse.get('classic-1').push('frame', {
+      type: 'snapshot',
+      header: { id: 'classic-1', cwd: '/repo' },
+      records: [
+        { event: { seq: 1, time: 1000, type: 'assistant/message', data: { turn: 1, message: { content: [{ type: 'text', text: 'Read [notes.md](notes.md)' }] } } } },
+      ],
+      cursor: 1,
+      hasMore: false,
+      activeAttempt: null,
+    })
+    await flush(50)
+    const classicFlow = classicView.host.querySelector('[data-bt-flow]')
+    const chip = Array.from(classicFlow.querySelectorAll('.dsb-file-ref')).find(el => el.getAttribute('data-file-ref') === 'notes.md')
+    assert.ok(chip, 'Classic session rendered file chip')
+    assert.equal(dispatchFlowContextMenu(classicFlow, chip).defaultPrevented, true)
+    await React.act(async () => { clickEl(document.querySelector('[data-file-ref-action="reveal"]')) })
+    await flush()
+    assert.deepEqual(revealCalls, [{ sessionId: 'classic-1', path: 'notes.md', action: 'reveal' }])
+  } finally {
+    roomView?.unmount()
+    classicView?.unmount()
+    sse.clear()
+    sandbox.__testCall = prevCall
+    sandbox.fetch = prevFetch
+    window.location = prevLocation
+    window.getSelection = prevSelection
+  }
+})
+
+test('FileRefMenu clamps to the 8px viewport margin using unscaled offsetWidth/offsetHeight during entrance animation', () => {
+  const prevInnerWidth = window.innerWidth
+  const prevInnerHeight = window.innerHeight
+  const prevVisualViewport = window.visualViewport
+  const prevGetRect = Element.prototype.getBoundingClientRect
+  const prevOffsetWidthDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'offsetWidth')
+  const prevOffsetHeightDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'offsetHeight')
+
+  let mockOffset = { width: 220, height: 50 }
+  let mockRect = { width: 211.2, height: 48 }
+  window.innerWidth = 1120
+  window.innerHeight = 760
+  window.visualViewport = undefined
+  Object.defineProperty(Element.prototype, 'offsetWidth', {
+    configurable: true,
+    get() { return this.classList?.contains('dsb-file-ref-menu') ? mockOffset.width : 0 },
+  })
+  Object.defineProperty(Element.prototype, 'offsetHeight', {
+    configurable: true,
+    get() { return this.classList?.contains('dsb-file-ref-menu') ? mockOffset.height : 0 },
+  })
+  Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+    if (this.classList?.contains('dsb-file-ref-menu')) {
+      return { top: 0, left: 0, right: mockRect.width, bottom: mockRect.height, width: mockRect.width, height: mockRect.height }
+    }
+    return prevGetRect.call(this)
+  }
+
+  const view = mountDom(React.createElement(FileRefMenu, {
+    target: { x: 1100, y: 740, path: 'src/app.js', sessionId: 's1' },
+    onReveal() {},
+    onClose() {},
+  }))
+  try {
+    const menu = document.querySelector('.dsb-file-ref-menu')
+    assert.ok(menu, 'renders FileRefMenu')
+    const left = Number.parseFloat(menu.style.left)
+    const bottom = Number.parseFloat(menu.style.bottom)
+    assert.equal(left, 1120 - 220 - 8, 'prefers unscaled offsetWidth so right edge keeps the 8px viewport margin')
+    assert.equal(left + 220 <= 1120 - 8, true)
+    assert.equal(bottom, 8, 'preserves the 8px bottom viewport margin when lifted')
+
+    // When offsetWidth/offsetHeight are 0, falls back cleanly to getBoundingClientRect().
+    mockOffset = { width: 0, height: 0 }
+    mockRect = { width: 240, height: 56 }
+    view.update(React.createElement(FileRefMenu, {
+      target: { x: 1100, y: 740, path: 'src/other.js', sessionId: 's1' },
+      onReveal() {},
+      onClose() {},
+    }))
+    const fallbackLeft = Number.parseFloat(document.querySelector('.dsb-file-ref-menu').style.left)
+    assert.equal(fallbackLeft, 1120 - 240 - 8, 'falls back to getBoundingClientRect when offset dimensions are 0')
+
+    // When visualViewport is smaller than layout innerHeight (e.g. on-screen keyboard or zoom),
+    // fixed-position CSS `bottom` is measured from window.innerHeight so the lifted menu stays
+    // inside the visible region rather than sinking behind the keyboard.
+    mockOffset = { width: 200, height: 48 }
+    window.innerWidth = 1280
+    window.innerHeight = 800
+    window.visualViewport = { width: 1280, height: 450, offsetTop: 0 }
+    view.update(React.createElement(FileRefMenu, {
+      target: { x: 160, y: 430, path: 'src/keyboard.js', sessionId: 's1' },
+      onReveal() {},
+      onClose() {},
+    }))
+    const kbMenu = document.querySelector('.dsb-file-ref-menu')
+    const kbBottom = Number.parseFloat(kbMenu.style.bottom)
+    assert.equal(kbMenu.classList.contains('bt-menu-up'), true, 'lifted menu keeps upward lift class')
+    assert.equal(kbBottom, 800 - (450 - 8), 'anchors fixed bottom from layout innerHeight so menu stays above visualViewport bottom')
+
+    // With non-zero visualViewport.offsetTop (e.g. zoomed & scrolled), bottom edge still aligns 8px above visual bottom.
+    window.visualViewport = { width: 640, height: 400, offsetTop: 150 }
+    view.update(React.createElement(FileRefMenu, {
+      target: { x: 160, y: 530, path: 'src/zoomed.js', sessionId: 's1' },
+      onReveal() {},
+      onClose() {},
+    }))
+    const zoomedBottom = Number.parseFloat(document.querySelector('.dsb-file-ref-menu').style.bottom)
+    assert.equal(zoomedBottom, 800 - (400 + 150 - 8), 'accounts for visualViewport.offsetTop when converting lifted position to layout bottom')
+
+    // With non-zero visualViewport.offsetLeft (zoomed & panned right), horizontal clamping stays
+    // inside [offsetLeft + 8, offsetLeft + visual.width - menuWidth - 8] instead of pushing off-screen left.
+    mockOffset = { width: 220, height: 50 }
+    window.visualViewport = { width: 640, height: 400, offsetLeft: 500, offsetTop: 150 }
+    view.update(React.createElement(FileRefMenu, {
+      target: { x: 800, y: 300, path: 'src/panned-mid.js', sessionId: 's1' },
+      onReveal() {},
+      onClose() {},
+    }))
+    const pannedMid = document.querySelector('.dsb-file-ref-menu')
+    assert.equal(Number.parseFloat(pannedMid.style.left), 800, 'does not clamp pointer in panned visualViewport back past offsetLeft')
+    assert.equal(Number.parseFloat(pannedMid.style.top), 300)
+    assert.equal(pannedMid.style.getPropertyValue('--bt-origin'), 'top left')
+
+    // Near the bottom-right corner of the panned visualViewport, clamps inside visual right/bottom edges and flips origin.
+    view.update(React.createElement(FileRefMenu, {
+      target: { x: 1100, y: 530, path: 'src/panned-corner.js', sessionId: 's1' },
+      onReveal() {},
+      onClose() {},
+    }))
+    const pannedCorner = document.querySelector('.dsb-file-ref-menu')
+    assert.equal(Number.parseFloat(pannedCorner.style.left), 500 + 640 - 220 - 8, 'clamps right edge against offsetLeft + visualViewport.width')
+    assert.equal(Number.parseFloat(pannedCorner.style.bottom), 800 - (150 + 400 - 8))
+    assert.equal(pannedCorner.style.getPropertyValue('--bt-origin'), 'bottom right')
+
+    // Near the top-left corner of the panned visualViewport, enforces the 8px inset from offsetLeft and offsetTop.
+    view.update(React.createElement(FileRefMenu, {
+      target: { x: 502, y: 152, path: 'src/panned-top-left.js', sessionId: 's1' },
+      onReveal() {},
+      onClose() {},
+    }))
+    const pannedTopLeft = document.querySelector('.dsb-file-ref-menu')
+    assert.equal(Number.parseFloat(pannedTopLeft.style.left), 508, 'respects 8px margin from visualViewport.offsetLeft')
+    assert.equal(Number.parseFloat(pannedTopLeft.style.top), 158, 'respects 8px margin from visualViewport.offsetTop')
+    assert.equal(pannedTopLeft.style.getPropertyValue('--bt-origin'), 'top left')
+
+    // Keyboard-triggered contextmenu (0, 0) falls back to the trigger chip's bounding rect.
+    window.visualViewport = undefined
+    view.update(React.createElement(FileRefMenu, {
+      target: {
+        x: 0,
+        y: 0,
+        path: 'src/key-anchor.js',
+        sessionId: 's1',
+        trigger: { getBoundingClientRect: () => ({ left: 200, bottom: 260, width: 120, height: 24 }) },
+      },
+      onReveal() {},
+      onClose() {},
+    }))
+    const keyAnchored = document.querySelector('.dsb-file-ref-menu')
+    assert.equal(Number.parseFloat(keyAnchored.style.left), 224)
+    assert.equal(Number.parseFloat(keyAnchored.style.top), 260)
+  } finally {
+    view.unmount()
+    window.innerWidth = prevInnerWidth
+    window.innerHeight = prevInnerHeight
+    window.visualViewport = prevVisualViewport
+    Element.prototype.getBoundingClientRect = prevGetRect
+    if (prevOffsetWidthDesc) Object.defineProperty(Element.prototype, 'offsetWidth', prevOffsetWidthDesc)
+    else delete Element.prototype.offsetWidth
+    if (prevOffsetHeightDesc) Object.defineProperty(Element.prototype, 'offsetHeight', prevOffsetHeightDesc)
+    else delete Element.prototype.offsetHeight
+  }
+})
+
+test('Transcript keeps FileRefMenu open during async streaming pinTail scroll while closing on real user or external scroll', async () => {
+  const prevCall = sandbox.__testCall
+  const prevFetch = sandbox.fetch
+  const prevLocation = window.location
+  const prevSelection = window.getSelection
+  const prevWindowBridge = window.dsBotApp
+  const prevSandboxBridge = sandbox.dsBotApp
+  const prevResizeObserver = sandbox.ResizeObserver
+  const prevQuerySelector = Element.prototype.querySelector
+  const sse = createTestSseControl()
+  const revealCalls = []
+  const observers = []
+
+  Element.prototype.querySelector = function querySelector(selector) {
+    if (selector === ':scope > .dsb-column') {
+      return this.childNodes.find(child => child.nodeType === 1 && child.classList?.contains('dsb-column')) ?? null
+    }
+    return prevQuerySelector.call(this, selector)
+  }
+  sandbox.ResizeObserver = class MockResizeObserver {
+    constructor(cb) {
+      this.cb = cb
+      this.targets = new Set()
+      observers.push(this)
+    }
+    observe(el) { this.targets.add(el) }
+    unobserve(el) { this.targets.delete(el) }
+    disconnect() { this.targets.clear() }
+  }
+  sandbox.fetch = sse.fetch
+  sandbox.__testCall = async (endpoint, body) => {
+    if (endpoint === 'workspace-open') {
+      revealCalls.push(plain(body))
+      return { ok: true, action: body.action, path: body.path }
+    }
+    return {}
+  }
+  window.location = { href: 'http://127.0.0.1:8787/', hostname: '127.0.0.1', protocol: 'http:' }
+  delete window.dsBotApp
+  delete sandbox.dsBotApp
+  window.getSelection = () => ({ isCollapsed: true, toString: () => '' })
+
+  const bot = { id: 'b1', name: 'Chief', sessionId: 'dm-stream' }
+  const roster = { bots: [bot], byId: { b1: bot, 'dm-stream': bot }, rooms: [], roomsById: {}, prefs: {} }
+  const hooks = makeTranscriptHooks(roster)
+  const scrollerRef = { current: null }
+  const feed = { on: () => () => {} }
+  const view = mountDom(React.createElement(Transcript, {
+    sessionId: 'dm-stream',
+    activeSessionId: 'dm-stream',
+    viewedSessionId: 'dm-stream',
+    bot,
+    isRoom: false,
+    isAgent: false,
+    isClassic: false,
+    name: 'Chief',
+    pending: [],
+    transcriptPending: [],
+    scrollerRef,
+    transcriptRef: { current: null },
+    actions: { openFile() {}, notice() {} },
+    hooks,
+    feed,
+  }))
+  try {
+    await flush()
+    sse.get('dm-stream').push('frame', {
+      type: 'snapshot',
+      header: { id: 'dm-stream', cwd: '/repo' },
+      records: [
+        { event: { seq: 1, time: 1000, type: 'assistant/message', data: { turn: 1, message: { content: [{ type: 'text', text: 'Inspect [src/app.js](src/app.js)' }] } } } },
+      ],
+      cursor: 1,
+      hasMore: false,
+      activeAttempt: null,
+    })
+    await flush(50)
+
+    const flow = view.host.querySelector('[data-bt-flow]')
+    const scroller = view.host.querySelector('[data-bt-scroll]')
+    const column = scroller.querySelector('.dsb-column')
+    const chip = Array.from(flow.querySelectorAll('.dsb-file-ref')).find(el => el.getAttribute('data-file-ref') === 'src/app.js')
+    assert.ok(flow && scroller && column && chip, 'streaming transcript renders scroller, column, and chip')
+    assert.equal(observers.some(obs => obs.targets.has(column)), true, 'Transcript ResizeObserver observes .dsb-column')
+
+    let metrics = { clientHeight: 500, clientWidth: 800, scrollHeight: 1000, scrollTop: 500 }
+    Object.defineProperties(scroller, {
+      clientHeight: { configurable: true, get: () => metrics.clientHeight },
+      clientWidth: { configurable: true, get: () => metrics.clientWidth },
+      scrollHeight: { configurable: true, get: () => metrics.scrollHeight },
+      scrollTop: {
+        configurable: true,
+        get: () => metrics.scrollTop,
+        set: (v) => { metrics.scrollTop = Math.max(0, Math.min(metrics.scrollHeight - metrics.clientHeight, Number(v) || 0)) },
+      },
+    })
+    scroller.scrollTo = () => {}
+
+    const fireColumnResize = () => {
+      React.act(() => {
+        for (const obs of observers) {
+          if (obs.targets.has(column)) obs.cb([{ target: column }])
+        }
+      })
+    }
+    const dispatchAsyncScrollerScroll = () => {
+      React.act(() => {
+        const scrollEv = new Event('scroll')
+        scrollEv.target = scroller
+        window.dispatchEvent(scrollEv)
+        reactProps(scroller).onScroll?.({ currentTarget: scroller, target: scroller })
+      })
+    }
+    const revealMenuItem = () => document.querySelector('[data-file-ref-action="reveal"]')
+
+    // Establish initial tail-following layout metrics.
+    fireColumnResize()
+    await flush(30)
+
+    // 1. Streaming growth pins tail via ResizeObserver -> writeScrollTop; async scroll events
+    //    (both window capture listener and React onScroll) must keep FileRefMenu open.
+    assert.equal(dispatchFlowContextMenu(flow, chip).defaultPrevented, true)
+    await flush()
+    assert.ok(revealMenuItem(), 'menu opens on right-click')
+
+    metrics.scrollHeight = 1080
+    fireColumnResize()
+    assert.equal(metrics.scrollTop, 580, 'pinTail advances scrollTop to new tail')
+    dispatchAsyncScrollerScroll()
+    assert.ok(revealMenuItem(), 'async scroll after streaming pinTail must not close FileRefMenu')
+
+    metrics.scrollHeight = 1160
+    fireColumnResize()
+    assert.equal(metrics.scrollTop, 660)
+    dispatchAsyncScrollerScroll()
+    assert.ok(revealMenuItem(), 'repeated streaming chunks keep FileRefMenu open')
+
+    await React.act(async () => { clickEl(revealMenuItem()) })
+    await flush()
+    assert.deepEqual(revealCalls, [{ sessionId: 'dm-stream', path: 'src/app.js', action: 'reveal', botId: 'b1' }])
+
+    // 2. Real user scroll away from the programmatic target closes FileRefMenu immediately,
+    //    even before the animation frame settles.
+    assert.equal(dispatchFlowContextMenu(flow, chip).defaultPrevented, true)
+    assert.ok(revealMenuItem())
+    metrics.scrollHeight = 1240
+    fireColumnResize()
+    assert.equal(metrics.scrollTop, 740)
+    metrics.scrollTop = 600
+    dispatchAsyncScrollerScroll()
+    assert.equal(revealMenuItem(), null, 'real user scroll away from programmatic target closes FileRefMenu immediately')
+
+    // 3. Scroll on another container (e.g. document.body) still closes FileRefMenu even while
+    //    a programmatic transcript scroll is pending.
+    metrics.scrollTop = 740
+    dispatchAsyncScrollerScroll()
+    await flush(30)
+    assert.equal(dispatchFlowContextMenu(flow, chip).defaultPrevented, true)
+    assert.ok(revealMenuItem())
+    metrics.scrollHeight = 1320
+    fireColumnResize()
+    assert.equal(metrics.scrollTop, 820)
+    React.act(() => {
+      const externalEv = new Event('scroll')
+      externalEv.target = document.body
+      window.dispatchEvent(externalEv)
+    })
+    assert.equal(revealMenuItem(), null, 'scroll outside transcript scroller still closes FileRefMenu')
+
+    // 4. After the programmatic scroll frame settles, a subsequent transcript scroll closes the menu.
+    assert.equal(dispatchFlowContextMenu(flow, chip).defaultPrevented, true)
+    assert.ok(revealMenuItem())
+    metrics.scrollHeight = 1400
+    fireColumnResize()
+    assert.equal(metrics.scrollTop, 900)
+    await flush(30)
+    dispatchAsyncScrollerScroll()
+    assert.equal(revealMenuItem(), null, 'transcript scroll after programmatic frame settles closes FileRefMenu')
+
+    // 5. Programmatic smooth scrollToBottom keeps menu open during forward glide frames,
+    //    then closes immediately if the user reverses upward.
+    const room = { id: 'room-smooth', name: 'Smooth', sessionId: 'room-smooth', members: ['b1'] }
+    const roomRoster = { bots: [bot], byId: { b1: bot }, rooms: [room], roomsById: { 'room-smooth': room }, prefs: {} }
+    sandbox.__testCall = async (endpoint) => {
+      if (endpoint === 'room-chat') {
+        return {
+          sessionId: 'room-smooth',
+          cursor: null,
+          items: [{ id: 'rm1', kind: 'bot', botId: 'b1', name: 'Chief', text: 'See [src/app.js](src/app.js)', time: 1000, sessionId: 'room-smooth' }],
+        }
+      }
+      return { ok: true }
+    }
+    const roomView = mountDom(React.createElement(Transcript, {
+      sessionId: 'room-smooth',
+      activeSessionId: 'room-smooth',
+      viewedSessionId: 'room-smooth',
+      room,
+      isRoom: true,
+      isAgent: false,
+      isClassic: false,
+      name: 'Smooth',
+      pending: [],
+      transcriptPending: [],
+      scrollerRef: { current: null },
+      transcriptRef: { current: null },
+      actions: { openSession() {}, openFile() {}, notice() {} },
+      hooks: makeTranscriptHooks(roomRoster),
+      feed,
+    }))
+    try {
+      await flush(50)
+      const roomFlow = roomView.host.querySelector('[data-bt-flow]')
+      const roomScroller = roomView.host.querySelector('[data-bt-scroll]')
+      const roomChip = Array.from(roomFlow.querySelectorAll('.dsb-file-ref')).find(el => el.getAttribute('data-file-ref') === 'src/app.js')
+      let roomMetrics = { clientHeight: 500, clientWidth: 800, scrollHeight: 1400, scrollTop: 900 }
+      Object.defineProperties(roomScroller, {
+        clientHeight: { configurable: true, get: () => roomMetrics.clientHeight },
+        clientWidth: { configurable: true, get: () => roomMetrics.clientWidth },
+        scrollHeight: { configurable: true, get: () => roomMetrics.scrollHeight },
+        scrollTop: {
+          configurable: true,
+          get: () => roomMetrics.scrollTop,
+          set: (v) => { roomMetrics.scrollTop = Math.max(0, Math.min(roomMetrics.scrollHeight - roomMetrics.clientHeight, Number(v) || 0)) },
+        },
+      })
+      roomScroller.scrollTo = () => {}
+      const dispatchRoomScroll = () => {
+        React.act(() => {
+          const ev = new Event('scroll')
+          ev.target = roomScroller
+          window.dispatchEvent(ev)
+          reactProps(roomScroller).onScroll?.({ currentTarget: roomScroller, target: roomScroller })
+        })
+      }
+      // Seed initial tail offsets, then scroll well away from tail (dist = 500 > FOLLOW_PX) so Back to bottom appears.
+      dispatchRoomScroll()
+      roomMetrics.scrollTop = 400
+      dispatchRoomScroll()
+      const toBottomBtn = roomView.host.querySelector('[data-bt-to-bottom]')
+      assert.ok(toBottomBtn, 'scrolling away from tail shows Back to bottom button')
+      React.act(() => { clickEl(toBottomBtn) })
+      assert.equal(dispatchFlowContextMenu(roomFlow, roomChip).defaultPrevented, true)
+      assert.ok(revealMenuItem())
+      roomMetrics.scrollTop = 550
+      dispatchRoomScroll()
+      assert.ok(revealMenuItem(), 'forward smooth scrollToBottom frame keeps menu open')
+      roomMetrics.scrollTop = 500
+      dispatchRoomScroll()
+      assert.equal(revealMenuItem(), null, 'reversing upward during smooth scroll closes menu')
+    } finally {
+      roomView.unmount()
+    }
+  } finally {
+    view.unmount()
+    sse.clear()
+    Element.prototype.querySelector = prevQuerySelector
+    sandbox.ResizeObserver = prevResizeObserver
+    sandbox.__testCall = prevCall
+    sandbox.fetch = prevFetch
+    window.location = prevLocation
+    window.getSelection = prevSelection
+    if (prevWindowBridge === undefined) delete window.dsBotApp
+    else window.dsBotApp = prevWindowBridge
+    if (prevSandboxBridge === undefined) delete sandbox.dsBotApp
+    else sandbox.dsBotApp = prevSandboxBridge
   }
 })

@@ -157,6 +157,7 @@ const EAGER_IMPORTERS = new Set([
   'app/ui/src/tool-card.js',
   'app/ui/src/delivered-image.js',
   'app/ui/src/markdown-image.js',
+  'app/ui/src/math-render.js',
   'app/ui/src/primitives.js',
   'app/ui/src/team.js',
 ])
@@ -214,6 +215,8 @@ const UI_LAZY_ALIASES = new Map([
   ['failed-send-bar.js', lazyTarget('failed-send-bar-lazy.js')],
   ['image-lightbox.js', lazyTarget('image-lightbox-lazy.js')],
   ['markdown-image.js', lazyTarget('markdown-image-lazy.js')],
+  ['math-katex.js', lazyTarget('math-katex-lazy.js')],
+  ['modal-primitive.js', lazyTarget('modal-lazy.js')],
   ['queue-dock.js', lazyTarget('queue-dock-lazy.js')],
   ['session-rare-rows.js', lazyTarget('session-rare-rows-lazy.js')],
   ['text-selection-overlay.js', lazyTarget('text-selection-overlay-lazy.js')],

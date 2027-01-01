@@ -1,4 +1,4 @@
-import { createElement as h, Fragment, memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createElement as h, Fragment, memo, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { call } from '../../../ds-bot/src/client/api.js'
 import { ChatRows, Shimmer } from '../../../ds-bot/src/client/cells.js'
 import { isHiddenTurn } from '../../../ds-bot/src/client/text.js'
@@ -12,6 +12,7 @@ import { pageBefore, writingBlocks } from '../../../ds-bot/src/client/session-lo
 import { mentionableBots } from '../../../ds-bot/src/client/user-message.js'
 import { AgentEmptyHero } from './classic-sidebar.js'
 import { NO_OBJ_HOOK, NO_WORK_HOOK, NO_SESSIONS_HOOK } from './empty-hooks.js'
+import { createChunkLoader, createRetryableLazy } from './retryable-lazy.js'
 import { EMPTY_AUTO_FILL_PAGE_SIZE, SessionTranscript, UserAttachments, baseTurnTailKey, rowSessionOf, useSessionFollow } from './session-chat.js'
 import { hasUserInputTurn, isBareHandoffTurn, resolvePendingInboxUsers, sendIdOf } from './session-transcript.js'
 import { resolveSubagentCatalog } from './subagent-job-tool-views.js'
@@ -940,6 +941,32 @@ const TRANSCRIPT_ROSTER_FIELDS = [
   'btwCards', 'browser', 'computer', 'readOnly', 'ready',
 ]
 
+const loadFileRefMenu = createChunkLoader(() => import('./file-ref-menu.js'), 'file-ref-menu')
+const LazyFileRefMenu = createRetryableLazy(loadFileRefMenu, m => m.FileRefMenu)
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+
+export function canRevealFileRefLocally() {
+  if (typeof window === 'undefined') return false
+  if (window.dsBotApp || globalThis.dsBotApp) return true
+  const loc = window.location ?? globalThis.location
+  try {
+    return LOOPBACK_HOSTS.has(loc.hostname || new URL(loc.href).hostname)
+  } catch { return false }
+}
+
+export function isRevealableFileRefPath(p) {
+  return typeof p === 'string' && p.trim() !== '' && p !== '.' && p !== '..' && !/(?:[\\/]|^[A-Za-z]:)$/.test(p)
+}
+
+function findInFlow(start, flow, match) {
+  for (let cur = start; cur && cur !== flow; cur = cur.parentElement) {
+    const hit = match(cur)
+    if (hit) return hit
+  }
+  return null
+}
+
 // Scrollable conversation transcript that owns the live streaming subscription
 // (`useSessionFollow` for DM / Classic / Subagent sessions and `useRoomChat` for group chats).
 export const Transcript = memo(function Transcript({
@@ -1042,11 +1069,31 @@ export const Transcript = memo(function Transcript({
   const messageJumpRef = useRef(messageJump)
   messageJumpRef.current = messageJump
   const programmaticScrollRef = useRef(false)
+  const pendingScrollRef = useRef(null)
+
+  const isProgrammaticScroll = (node) => {
+    if (programmaticScrollRef.current) return true
+    if (!node) return false
+    const top = node.scrollTop ?? 0
+    const pending = pendingScrollRef.current
+    if (pending && Math.abs(top - pending.top) <= 1.5) return true
+    const smooth = smoothScrollRef.current
+    return Boolean(smooth && top >= smooth.lastTop - 2 && Date.now() <= smooth.until)
+  }
+
+  const markPendingScroll = (top) => {
+    const mark = { top }
+    pendingScrollRef.current = mark
+    const clear = () => { if (pendingScrollRef.current === mark) pendingScrollRef.current = null }
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(clear))
+    else setTimeout(clear, 0)
+  }
 
   // Programmatic positioning must never read back as user scrolling: sync the tracked
-  // offsets first, and ignore any scroll event a synchronous setter fires before the
-  // write's matching ref update.
+  // offsets first, ignore any synchronous scroll event, and hold the written target until
+  // the browser's async scroll frame settles so streaming pinTail does not close FileRefMenu.
   const writeScrollTop = (node, top) => {
+    const prevTop = node.scrollTop ?? 0
     lastScrollTopRef.current = top
     lastScrollEndRef.current = scrollEnd(node)
     programmaticScrollRef.current = true
@@ -1056,7 +1103,9 @@ export const Transcript = memo(function Transcript({
     } finally {
       programmaticScrollRef.current = false
     }
-    lastScrollTopRef.current = node.scrollTop ?? top
+    const nextTop = node.scrollTop ?? top
+    lastScrollTopRef.current = nextTop
+    if (nextTop !== prevTop) markPendingScroll(nextTop)
   }
 
   const pinTail = useCallback((node, end = scrollEnd(node)) => {
@@ -1135,6 +1184,7 @@ export const Transcript = memo(function Transcript({
     } else if ((node.scrollHeight ?? 0) <= (node.clientHeight ?? 0) + 1) return
     wasHiddenRef.current = false
     smoothScrollRef.current = null
+    pendingScrollRef.current = null
     compactRevealRef.current = null
     userBrokeFollowRef.current = true
     lastScrollTopRef.current = node.scrollTop ?? 0
@@ -1336,6 +1386,26 @@ export const Transcript = memo(function Transcript({
 
   const dmDisplaySessionId = dmChat.displaySessionId ?? viewedSessionId
   dmDisplaySessionIdRef.current = dmDisplaySessionId
+  const displayedSessionId = (isRoom ? sessionId : dmDisplaySessionId) || ''
+  const [fileRefMenu, setFileRefMenu] = useState(null)
+  const closeFileRefMenu = useCallback(() => setFileRefMenu(null), [])
+  useEffect(closeFileRefMenu, [closeFileRefMenu, sessionId, activeSessionId, viewedSessionId, dmDisplaySessionId, isRoom])
+  const onFlowContextMenu = (event) => {
+    const { currentTarget: flow, target } = event
+    if (event.defaultPrevented || !canRevealFileRefLocally() || window.getSelection?.()?.isCollapsed === false || !flow.contains(target)) return closeFileRefMenu()
+    const chip = findInFlow(target, flow, el => el.tagName === 'BUTTON' && el.classList.contains('dsb-file-ref') && el)
+    const path = chip && !chip.hasAttribute('data-file-dir') ? chip.getAttribute('data-file-ref') : null
+    if (!isRevealableFileRefPath(path)) return closeFileRefMenu()
+    const attrInFlow = name => findInFlow(chip, flow, el => el.getAttribute?.(name)?.trim() || null)
+    const resolvedSessionId = attrInFlow('data-bt-message-session') || attrInFlow('data-bt-row-session') || displayedSessionId
+    if (!resolvedSessionId) return closeFileRefMenu()
+    const resolvedBotId = isRoom
+      ? (findInFlow(chip, flow, el => (el.classList?.contains('bt-group-msg') ? el.getAttribute?.('data-bot-id')?.trim() || null : null)) || undefined)
+      : (!isClassic && typeof bot?.id === 'string' ? bot.id.trim() || undefined : undefined)
+    event.preventDefault()
+    event.stopPropagation()
+    setFileRefMenu({ x: event.clientX, y: event.clientY, path, sessionId: resolvedSessionId, botId: resolvedBotId, trigger: chip })
+  }
   const dmWritingHidden = !isRoom
     && dmChat.log.writing !== null
     && !hasUserInputTurn(dmChat.log, dmChat.log.writing.turn)
@@ -1696,6 +1766,10 @@ export const Transcript = memo(function Transcript({
 
   const onScroll = () => {
     const node = scrollerRef.current
+    if (!isProgrammaticScroll(node)) {
+      pendingScrollRef.current = null
+      if (fileRefMenu) closeFileRefMenu()
+    }
     if (!node || messageJump || stopJumpCentering.current) return
     // Ignore transient zero-box scroll events fired while a conversation seat is `display: none`.
     if (node.clientHeight === 0 || node.clientWidth === 0) {
@@ -2258,6 +2332,7 @@ export const Transcript = memo(function Transcript({
     if (!node || !Number.isFinite(delta) || delta === 0) return
     lastScrollTopRef.current = node.scrollTop ?? (lastScrollTopRef.current + delta)
     lastScrollEndRef.current = scrollEnd(node)
+    markPendingScroll(lastScrollTopRef.current)
   }, [scrollerRef])
   const onDmDeferState = useCallback((deferring, _mounted, visibleCount = 0, hasEarlierBridge = false, preparing = false) => {
     const wasPreparing = dmVisibleRef.current.preparing
@@ -2538,6 +2613,7 @@ export const Transcript = memo(function Transcript({
           onPointerDownCapture: onFlowPointerDownCapture,
           onClickCapture: onFlowClickCapture,
           onKeyDownCapture: onFlowKeyDownCapture,
+          onContextMenu: onFlowContextMenu,
         },
           !isRoom && dmChat.historyReloaded ? h('div', { key: 'history-reloaded', className: 'bt-time-sep', role: 'separator', 'data-bt-history-reloaded': '' }, t('Conversation history was reloaded')) : null,
           isRoom
@@ -2596,5 +2672,13 @@ export const Transcript = memo(function Transcript({
       'aria-label': t('Back to bottom'),
       title: t('Back to bottom'),
       onClick: scrollToBottom,
-    }, h(ArrowDownIcon)) : null)
+    }, h(ArrowDownIcon)) : null,
+    fileRefMenu
+      ? h(Suspense, { fallback: null }, h(LazyFileRefMenu, {
+        target: fileRefMenu,
+        onNotice: actions?.notice,
+        onClose: closeFileRefMenu,
+        shouldIgnoreScroll: e => e?.target === scrollerRef.current && isProgrammaticScroll(scrollerRef.current),
+      }))
+      : null)
 })
