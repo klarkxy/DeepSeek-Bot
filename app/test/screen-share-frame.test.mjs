@@ -87,6 +87,10 @@ test('captureScreenShareFrame draws one frame at max 1920 and returns a marked J
 test('captureScreenShareFrame rejects not-ready video, encode failure and count/budget clearly', async () => {
   const doc = makeDocument([])
   await assert.rejects(
+    captureScreenShareFrame({ video: { readyState: 2, videoWidth: 10, videoHeight: 10 }, limits: { ...baseLimits(), imageTypes: new Set(['image/png']) }, document: doc, File: FakeFile }),
+    error => error.code === 'type' && /JPEG/.test(error.message) && !/too large/.test(error.message),
+  )
+  await assert.rejects(
     captureScreenShareFrame({ video: { readyState: 1, videoWidth: 10, videoHeight: 10 }, limits: baseLimits(), document: doc, File: FakeFile }),
     error => error instanceof ScreenShareFrameError && error.code === 'not-ready' && /Pause screen sharing/.test(error.message),
   )

@@ -110,7 +110,9 @@ export function handleClassicPreviewClick(event, ctx) {
   try {
     const parsed = new URL(href)
     const host = bareHost(parsed)
-    if (!LOCAL_HOST_RE.test(host) && !(LAN_HOST_RE.test(host) && parsed.port !== '' && parsed.port !== '80' && parsed.port !== '443')) return
+    // Let the canonical policy check same-port aliases, including translated IPv6.
+    const appPort = parsed.port !== '' && parsed.port === globalThis.location?.port
+    if (!appPort && !LOCAL_HOST_RE.test(host) && !(LAN_HOST_RE.test(host) && parsed.port !== '' && parsed.port !== '80' && parsed.port !== '443')) return
   } catch {
     return
   }

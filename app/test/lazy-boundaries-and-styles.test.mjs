@@ -341,13 +341,13 @@ test('handleChatLinkClick prevents native navigation while sidebar-links chunk i
   // externally via canonical openSafeExternalLink while blocked URLs report error and never open externally.
   let resolveChanged
   onChatReturn = false
-  const { handleChatLinkClick: handleChanged } = runInNewContext(
-    `${source}\n;({ handleChatLinkClick })`,
+  const { handleChatLinkClick: handleChanged, handleClassicPreviewClick: handleClassic } = runInNewContext(
+    `${source}\n;({ handleChatLinkClick, handleClassicPreviewClick })`,
     {
       URL,
       Promise,
       readChatLinkOpening: () => 'sidebar',
-      globalThis: { localStorage: { getItem: () => 'system' }, dsBotApp: { setSidebarLinkContext() {} }, location: { origin: 'http://127.0.0.1:4123' } },
+      globalThis: { localStorage: { getItem: () => 'system' }, dsBotApp: { setSidebarLinkContext() {} }, location: { origin: 'http://127.0.0.1:4123', port: '4123' } },
       createChunkLoader: () => () => new Promise(resolve => { resolveChanged = () => resolve(loadedMod) }),
       noteClientError: () => {},
     },
@@ -371,8 +371,17 @@ test('handleChatLinkClick prevents native navigation while sidebar-links chunk i
   for (const href of blockedUrls) {
     assert.equal(handleChanged(makeEvent(href), changedRun.ctx), true, href)
   }
+  const classic = makeCtx()
+  loadedMod.onClassicPreviewClick = () => false
+  for (const href of ['http://localhost:4123/', 'http://[::ffff:0:7f00:1]:4123/']) {
+    const event = makeEvent(href)
+    handleClassic(event, classic.ctx)
+    assert.equal(event.defaultPrevented, true)
+  }
   resolveChanged()
   await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(classic.external, [])
+  assert.equal(classic.reported.length, 2)
   assert.deepEqual(changedRun.external, ['https://example.com/after-switch'])
   assert.equal(changedRun.reported.length, blockedUrls.length)
   assert.ok(changedRun.reported.every(([msg, where]) => msg === 'This address is not allowed.' && where === 'sidebar-link'))

@@ -2373,6 +2373,10 @@ export const Composer = memo(function Composer({
             return
           }
           if (shot !== null) {
+            if (!attachmentLimitsOf(rosterRef.current).imageTypes.has(shot.file.type)) {
+              setError(`JPEG · ${t('Not supported')}`)
+              return
+            }
             const built = buildAttachmentEntries([shot.file])
             if (built.next.length === 0 || !built.next[0]?.isImage || built.overImageCount || built.overImageBytes || built.oversizedBytes || built.overBudgetBytes) {
               setError(built.overImageCount ? t('Too many images (max {count})', { count: built.overImageCount })

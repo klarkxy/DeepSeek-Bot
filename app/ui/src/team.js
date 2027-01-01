@@ -903,7 +903,7 @@ export function createTeam({ onPluginsChange } = {}) {
       attachPreviewQuote: async (sessionId, excerpt) => {
         if (roster.getSnapshot().readOnly) return actions.notice(t('Read-only'))
         const mod = await import('./preview-quote.js').catch(() => null)
-        if (!mod) return actions.notice(t(roster.getSnapshot().readOnly ? 'Read-only' : 'Select text'))
+        if (!mod) return actions.notice(t(roster.getSnapshot().readOnly ? 'Read-only' : 'Failed to load'))
         mod.dispatchPreviewQuote({ sessionId, excerpt, roster, chat, actions, currentPart, t })
       },
       refreshLocale: () => pull().catch(() => {}),

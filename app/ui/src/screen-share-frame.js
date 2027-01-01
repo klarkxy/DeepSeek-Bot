@@ -78,7 +78,8 @@ export async function captureScreenShareFrame({
   const budget = screenShareFrameBudget(limits, existingItems)
   if (!budget.ok) {
     if (budget.reason === 'count') throw new ScreenShareFrameError('count', t('Too many images (max {count})', { count: budget.count }))
-    throw new ScreenShareFrameError(budget.reason === 'type' ? 'type' : 'budget', t('Screen share too large. Pause sharing.'))
+    if (budget.reason === 'type') throw new ScreenShareFrameError('type', `JPEG · ${t('Not supported')}`)
+    throw new ScreenShareFrameError('budget', t('Screen share too large. Pause sharing.'))
   }
   if (!doc || typeof doc.createElement !== 'function' || typeof FileCtor !== 'function') {
     throw new ScreenShareFrameError('encode', t('Could not capture the screen. Pause screen sharing to send your message.'))

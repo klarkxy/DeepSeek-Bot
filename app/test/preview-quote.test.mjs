@@ -66,12 +66,10 @@ test('an outside-workspace preview quotes by file name, never by the host path',
   assert.equal(previewQuoteSource({ name: 'report.pdf' }), 'report.pdf')
 })
 
-test('the app page CSP lets the PDF worker compile its WebAssembly image decoders', () => {
+test('PDF selection keeps the app document script policy restricted to self', () => {
   const html = readFileSync(new URL('../ui/index.html', import.meta.url), 'utf8')
   const scriptSrc = html.match(/\bscript-src\s+([^;"]+)/)?.[1].trim().split(/\s+/) ?? []
-  assert.ok(scriptSrc.includes("'self'"))
-  assert.ok(scriptSrc.includes("'wasm-unsafe-eval'"), 'script-src must allow WebAssembly compilation')
-  assert.ok(!scriptSrc.includes("'unsafe-eval'"), 'only WebAssembly compilation is allowed, not eval')
+  assert.deepEqual(scriptSrc, ["'self'"])
 })
 
 test('PDF selections resolve the page range and reject a range crossing out of the preview', () => {

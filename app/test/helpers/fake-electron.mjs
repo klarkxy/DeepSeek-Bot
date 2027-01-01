@@ -529,7 +529,6 @@ export const systemPreferences = {
     state.mediaAccessStatusCalls = (state.mediaAccessStatusCalls ?? [])
     state.mediaAccessStatusCalls.push(mediaType)
     if (typeof state.mediaAccessStatus === 'function') return state.mediaAccessStatus(mediaType)
-    if (state.mediaAccessStatus !== undefined) return state.mediaAccessStatus
     if (mediaType === 'microphone') return state.microphoneStatus ?? 'granted'
     return state.mediaAccessStatus
   },

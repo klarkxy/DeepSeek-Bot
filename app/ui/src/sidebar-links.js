@@ -69,21 +69,26 @@ export function interceptChatLinkClick(event, { botId, actions, origin, preferen
   if (preference !== 'sidebar' || !botId || typeof actions?.browserOpenUrlResult !== 'function') return false
   const href = clickedMarkdownHref(event)
   const url = sidebarLinkUrl(href, origin)
-  if (!url) {
-    if (!/^https?:\/\//iu.test(href?.trim()) || !URL.canParse(href) || !isBlockedSidebarAddress(new URL(href), origin)) return false
-    event.preventDefault()
-    actions.reportError?.(new Error('This address is not allowed.'), 'sidebar-link')
-    return true
-  }
+  if (!url) return rejectBlockedClick(event, href, origin, actions)
   event.preventDefault()
   openSidebarLink(actions, botId, url, true)
   return true
 }
 
+function rejectBlockedClick(event, href, origin, actions) {
+  if (!/^https?:\/\//iu.test(href?.trim()) || !URL.canParse(href) || !isBlockedSidebarAddress(new URL(href), origin)) return false
+  event.preventDefault()
+  actions.reportError?.(new Error('This address is not allowed.'), 'sidebar-link')
+  return true
+}
+
 export function onClassicPreviewClick(event, { sessionId, actions } = {}) {
   if (!sessionId || typeof actions?.browserOpenUrlResult !== 'function') return false
-  const url = sidebarLinkUrl(clickedMarkdownHref(event), globalThis.location?.origin)
-  if (!url || !isLocalPreviewUrl(url)) return false
+  const href = clickedMarkdownHref(event)
+  const origin = globalThis.location?.origin
+  const url = sidebarLinkUrl(href, origin)
+  if (!url) return rejectBlockedClick(event, href, origin, actions)
+  if (!isLocalPreviewUrl(url)) return false
   event.preventDefault()
   openSidebarLink(actions, sessionId, url, false)
   return true

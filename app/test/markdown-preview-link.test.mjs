@@ -210,6 +210,13 @@ test('Classic assistant previews keep their sidebar route without changing publi
       onClassicPreviewClick(event, { sessionId: 'classic-session', actions })
       assert.equal(event.defaultPrevented, true)
     }
+    for (const href of ['http://localhost:4123/api/state', 'http://[::ffff:0:7f00:1]:4123/']) {
+      const event = makeEvent(href)
+      assert.equal(onClassicPreviewClick(event, { sessionId: 'classic-session', actions }), true)
+      assert.equal(event.defaultPrevented, true)
+      assert.deepEqual(calls.errors.pop(), ['This address is not allowed.', 'sidebar-link'])
+    }
+    assert.deepEqual(calls.external, [])
     for (const event of [makeEvent('https://example.com/'), makeEvent('http://localhost:5173/', { ctrlKey: true })]) {
       onClassicPreviewClick(event, { sessionId: 'classic-session', actions })
       assert.equal(event.defaultPrevented, false)
