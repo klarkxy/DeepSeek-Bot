@@ -80,6 +80,8 @@ export interface HostRuntime {
   answerQuestion: any
   /** @owner src/host/handoffs.js */
   answerText: any
+  /** @owner src/host/account-vault.js */
+  answerVaultSignupAsk: any
   /** @owner src/host/channel.js */
   answerView: any
   /** @owner src/host/handoffs.js */
@@ -198,6 +200,10 @@ export interface HostRuntime {
   botShot: any
   /** @owner src/host/chat-index.js */
   browseOwnChat: any
+  /** @owner src/host/browser-plugins.js */
+  browserCaptureRecovery: any
+  /** @owner src/host/browser-plugins.js */
+  browserCaptureTotp: any
   /** @owner src/host/browser.js */
   browserChannel: any
   /** @owner src/host/browser.js */
@@ -456,6 +462,8 @@ export interface HostRuntime {
   consumeEmptyTaskWake: any
   /** @owner src/host/capabilities.js */
   consumeFeaturePackDelta: any
+  /** @owner src/host/secrets.js */
+  containsVaultPlaintext: any
   /** @owner src/host/context-runtime.js */
   contextRuntime: any
   /** @owner src/host/coordination-db.js */
@@ -2176,12 +2184,34 @@ export interface HostRuntime {
   userAnswered: any
   /** @owner src/host/turns.js */
   userInTurn: any
+  /** @owner src/host/user-profile.js */
+  userProfile: any
+  /** @owner src/host/user-profile.js */
+  userProfileAlwaysBlock: any
+  /** @owner src/host/user-profile.js */
+  userProfileApplyReviewPatches: any
+  /** @owner src/host/user-profile.js */
+  userProfileCanonicalKeys: any
+  /** @owner src/host/user-profile.js */
+  userProfileRecall: any
+  /** @owner src/host/user-profile.js */
+  userProfileTidy: any
   /** @owner src/host/session-controls.js */
   userQuestionsView: any
   /** @owner src/host/turns.js */
   userSaidIn: any
   /** @owner src/host/roster.js */
   userWrote: any
+  /** @owner src/host/account-vault.js */
+  vaultAccountsForOrigin: any
+  /** @owner src/host/account-vault.js */
+  vaultFinalizeCredential: any
+  /** @owner src/host/account-vault.js */
+  vaultResolveCredential: any
+  /** @owner src/host/account-vault.js */
+  vaultSignupAsksView: any
+  /** @owner src/host/secrets.js */
+  vaultStorage: any
   /** @owner src/host/parts.js */
   waitForGroupNewPart: any
   /** @owner src/host/models.js */

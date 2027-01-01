@@ -18,7 +18,7 @@ const rawBrowserExecDef = (script.tools ?? script.toolDefs ?? []).find(tool => t
 const browserExecDef = rawBrowserExecDef
   ? {
       ...rawBrowserExecDef,
-      description: 'Run a JavaScript function body in this Bot\'s browser. Async helpers in scope: goto, snapshot(opts?), items, findRef(text, role?), click, hover, type, fill, select, upload, press, scroll, wait(msOrText), tabs("list"|"select"|"close", index?), screenshot, back, done. Batch multi-step actions into one script and return or call done(value). For login, payment, or captcha handoff, stop and call browser_handoff.',
+      description: 'Run async JS in this Bot\'s browser: goto, snapshot(opts?), items, findRef(text, role?), click, hover, type(ref,text|{credential},submit?), fill(ref,text|{credential}), select, upload, press, scroll, wait(msOrText), tabs("list"|"select"|"close",index?), screenshot, back. Batch steps, return or call done(value). For login, payment or captcha handoff call browser_handoff.',
       execute: (args, ctx) => rawBrowserExecDef.execute(args, {
         ...ctx,
         origin: {
@@ -241,6 +241,18 @@ export function install(rt) {
 
   let activeMounted = null
   rt.browserFrame = undefined
+  rt.browserCaptureTotp = async (botId, options = {}) => {
+    if (typeof activeMounted?.captureTotp !== 'function') {
+      return { ok: false, message: 'No interactive browser plugin is active.' }
+    }
+    return activeMounted.captureTotp(botId, options)
+  }
+  rt.browserCaptureRecovery = async (botId, options = {}) => {
+    if (typeof activeMounted?.captureRecovery !== 'function') {
+      return { ok: false, message: 'No interactive browser plugin is active.' }
+    }
+    return activeMounted.captureRecovery(botId, options)
+  }
   // Invoked from time-context.js's agent/pre-step hook so parts.js stays the outermost
   // pre-step middleware even when Bot Browser is mounted at startup.
   const preStepHooks = new Set()
@@ -289,9 +301,58 @@ export function install(rt) {
         const ids = [exec?.agent?.id, exec?.agent?.session?.id]
         return !ids.some(id => id !== undefined && rt.taskOwners?.has(id) === true) && rt.inScheduledCheck?.() !== true
       },
+      isGroupSession: async exec => {
+        const groupId = await rt.vaultStorage?.executionGroup?.(exec)
+        if (groupId) return groupId
+        const ids = [exec?.agent?.id, exec?.agent?.session?.header?.id, exec?.agent?.session?.id]
+          .filter(id => id !== undefined && id !== null)
+        return ids.find(id => (
+          rt.isGroupSession?.(id) === true
+          || rt.groupOwners?.has?.(id) === true
+          || rt.taskOwners?.get?.(id)?.roomId !== undefined
+          || rt.pastOwners?.get?.(id)?.roomId !== undefined
+        ))
+      },
       completeFor: rt.config.browserComplete
         ? () => rt.config.browserComplete
         : exec => sessionComplete(rt.ctx, exec, rt),
+      resolveCredential: req => (
+        typeof rt.vaultResolveCredential === 'function'
+          ? rt.vaultResolveCredential(req)
+          : Promise.resolve({ ok: false, code: 'unavailable', message: 'Account vault is unavailable.' })
+      ),
+      finalizeCredential: (botId, reservationId, opts) => (
+        typeof rt.vaultFinalizeCredential === 'function'
+          ? rt.vaultFinalizeCredential(botId, reservationId, { committed: opts?.committed === true })
+          : Promise.resolve({ ok: true })
+      ),
+      vaultHintForOrigin: async (botId, origin, callCtx) => {
+        if (typeof rt.vaultAccountsForOrigin !== 'function') return null
+        const accounts = await rt.vaultAccountsForOrigin(botId, origin)
+        if (!Array.isArray(accounts)) return null
+        if (callCtx?.isGroup === true) {
+          // Strip parent origins before crossing Worker IPC in group sessions so group transcripts never expose parent domains.
+          return {
+            isGroup: true,
+            accounts: accounts.map(acct => (
+              acct?.parent ? { ...acct, parent: { ...acct.parent, origins: [] } } : acct
+            )),
+          }
+        }
+        return accounts
+      },
+      redactScriptText: (botId, text, callCtx) => {
+        if (typeof text !== 'string' || text === '') return text
+        let out = typeof rt.redactSecrets === 'function' ? rt.redactSecrets(text) : text
+        if (callCtx?.isGroup === true) {
+          if (typeof rt.redactGroupVault === 'function' && typeof callCtx.sessionId === 'string' && callCtx.sessionId !== '') {
+            out = rt.redactGroupVault(callCtx.sessionId, out, { storage: true })
+          } else if (typeof rt.redactGroupVaultScope === 'function') {
+            out = rt.redactGroupVaultScope({ botId }, out, { storage: true })
+          }
+        }
+        return out
+      },
       keyOf,
       ...(resolvedOpenSession ? { openSession: resolvedOpenSession } : {}),
     })

@@ -435,6 +435,24 @@ async function createDesktopHarness({ callHandler, storageData = {}, dshUpdates 
   }
 }
 
+test('desktop vault and profile actions route settings requests to their own endpoints', async () => {
+  const { team, calls } = await createDesktopHarness()
+  const id = 'demo'
+  const key = 'identity.language'
+  await team.actions.vaultRpc('accounts-list', {})
+  await team.actions.vaultRpc('account-reveal', { id, field: 'totp' })
+  await team.actions.vaultRpc('account-update', { id, status: 'disabled' }, true)
+  await team.actions.userProfileRpc('set', { key, value: 'English' })
+  await team.actions.userProfileRpc('undo', { journalId: 'entry' })
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.filter(({ endpoint }) => /^(vault-|user-profile-)/.test(endpoint)))), [
+    { endpoint: 'vault-accounts-list', body: {} },
+    { endpoint: 'vault-account-reveal', body: { id, field: 'totp' } },
+    { endpoint: 'vault-account-update', body: { id, status: 'disabled' } },
+    { endpoint: 'user-profile-set', body: { key, value: 'English' } },
+    { endpoint: 'user-profile-undo', body: { journalId: 'entry' } },
+  ])
+})
+
 async function instantiateDesktopFace() {
   const { team } = await createDesktopHarness()
   return {

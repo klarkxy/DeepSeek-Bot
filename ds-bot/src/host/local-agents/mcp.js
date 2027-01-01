@@ -128,13 +128,14 @@ export const DEFAULT_CORE_TOOLS = Object.freeze([
   'browser_exec',
   'browser_snapshot',
   'browser_click',
+  // Keep resume available after a handoff even with the larger credential schema.
+  'browser_resume',
   'browser_type',
   'browser_open',
   'browser_tabs',
   'browser_press',
   'browser_select',
   'browser_handoff',
-  'browser_resume',
   'read_browser',
   'open_browser',
   // Tier 2: coordination, memory, and schedule follow-up tools.

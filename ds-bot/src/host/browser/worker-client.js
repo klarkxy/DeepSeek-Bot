@@ -3,7 +3,7 @@
 // keeps Playwright's CDP event loop isolated from the DSH Host process.
 import { fork, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { gateScope } from './gate.js'
+import { callContextScope, gateScope } from './gate.js'
 import { redactBrowserDiagnosticUrl } from './url-safety.js'
 
 const WORKER_ENTRY = fileURLToPath(new URL('./worker.js', import.meta.url))
@@ -128,6 +128,10 @@ export async function openIsolatedBotBrowser({
   subscribeHolds,
   onActivity,
   uploadRoots,
+  resolveCredential,
+  finalizeCredential,
+  vaultHintForOrigin,
+  redactScriptText,
   logger,
   workerEntry = WORKER_ENTRY,
   forkImpl = fork,
@@ -161,7 +165,9 @@ export async function openIsolatedBotBrowser({
   let unsubscribeHold = null
   const pending = new Map()
   const activeGates = new Map()
+  const activeCallContexts = new Map()
   const pendingCbAborts = new Map()
+  const inFlightReservations = new Set()
   const childExited = new Promise(resolve => {
     if (child.exitCode !== null || child.signalCode !== null) {
       resolve()
@@ -316,6 +322,14 @@ export async function openIsolatedBotBrowser({
       entry.reject(error)
     }
     activeGates.clear()
+    activeCallContexts.clear()
+    if (inFlightReservations.size > 0 && typeof finalizeCredential === 'function') {
+      const orphaned = [...inFlightReservations]
+      inFlightReservations.clear()
+      for (const reservationId of orphaned) {
+        void Promise.resolve(finalizeCredential({ reservationId, committed: false })).catch(() => {})
+      }
+    }
   }
 
   let postExitTimer = null
@@ -418,6 +432,7 @@ export async function openIsolatedBotBrowser({
         let cbAbort = null
         try {
           let value
+          let trackedReservationId = null
           if (name === 'gate') {
             const callEntry = pending.get(callId)
             if (callEntry?.abortError) throw callEntry.abortError
@@ -438,10 +453,51 @@ export async function openIsolatedBotBrowser({
           } else if (name === 'resume') {
             const msg = performResume(args[0])
             value = { message: msg }
+          } else if (name === 'resolveCredential') {
+            const callEntry = pending.get(callId)
+            if (callEntry?.abortError) throw callEntry.abortError
+            if (typeof resolveCredential !== 'function') {
+              value = { ok: false, code: 'unavailable', message: 'Account vault is unavailable.' }
+            } else {
+              cbAbort = new AbortController()
+              pendingCbAborts.set(cbId, { callId, controller: cbAbort })
+              value = await resolveCredential(args[0], cbAbort.signal)
+              const stillLive = pending.get(callId)
+              if (cbAbort.signal.aborted || !stillLive || stillLive.abortError) {
+                const abortedResId = value?.ok === true && typeof value.reservationId === 'string' && value.reservationId !== ''
+                  ? value.reservationId
+                  : null
+                if (abortedResId && typeof finalizeCredential === 'function') {
+                  void Promise.resolve(finalizeCredential({ reservationId: abortedResId, committed: false })).catch(() => {})
+                }
+                return
+              }
+              if (value?.ok === true && typeof value.reservationId === 'string' && value.reservationId !== '') {
+                trackedReservationId = value.reservationId
+                inFlightReservations.add(trackedReservationId)
+              }
+            }
+          } else if (name === 'finalizeCredential') {
+            const reservationId = typeof args[0]?.reservationId === 'string' ? args[0].reservationId : ''
+            if (reservationId) inFlightReservations.delete(reservationId)
+            value = typeof finalizeCredential === 'function'
+              ? await finalizeCredential({ reservationId, committed: args[0]?.committed === true })
+              : { ok: true }
+          } else if (name === 'vaultHintForOrigin') {
+            value = typeof vaultHintForOrigin === 'function'
+              ? await vaultHintForOrigin(args[0], activeCallContexts.get(callId))
+              : null
+          } else if (name === 'redactScriptText') {
+            value = typeof redactScriptText === 'function'
+              ? await redactScriptText(args[0], activeCallContexts.get(callId))
+              : args[0]
           } else {
             throw new Error(`Unknown browser worker callback: ${String(name)}`)
           }
           if (!send({ type: 'cb-reply', cbId, ok: true, value })) {
+            if (trackedReservationId && inFlightReservations.delete(trackedReservationId) && typeof finalizeCredential === 'function') {
+              void Promise.resolve(finalizeCredential({ reservationId: trackedReservationId, committed: false })).catch(() => {})
+            }
             send({ type: 'cb-reply', cbId, ok: false, error: serializeError(new TypeError(`Host callback "${name}" returned a non-serializable value.`)) })
           }
         } catch (error) {
@@ -456,6 +512,7 @@ export async function openIsolatedBotBrowser({
       const entry = pending.get(message.id)
       if (!entry) return
       pending.delete(message.id)
+      activeCallContexts.delete(message.id)
       entry.cleanup?.()
       if (typeof message.url === 'string' && message.url !== '') currentUrl = message.url
       if (message.hasLastImage) lastImage = typeof message.lastImage === 'string' ? message.lastImage : ''
@@ -490,6 +547,10 @@ export async function openIsolatedBotBrowser({
           hasDownloadDirFn: typeof downloadDir === 'function',
           staticDownloadDir: typeof downloadDir === 'string' ? downloadDir : undefined,
           hasUploadRootsFn: typeof uploadRoots === 'function',
+          hasResolveCredential: typeof resolveCredential === 'function',
+          hasFinalizeCredential: typeof finalizeCredential === 'function',
+          hasVaultHintForOrigin: typeof vaultHintForOrigin === 'function',
+          hasRedactScriptText: typeof redactScriptText === 'function',
           hasGetHold: typeof getHold === 'function',
           initialHold: getHold?.() ?? null,
           hasOnActivity: typeof onActivity === 'function',
@@ -571,6 +632,8 @@ export async function openIsolatedBotBrowser({
     const id = `req-${++nextReqId}`
     const gate = gateScope.getStore()
     if (gate) rememberGate(id, gate)
+    const callCtx = callContextScope.getStore()
+    if (callCtx) activeCallContexts.set(id, callCtx)
     return new Promise((resolve, reject) => {
       let onAbort
       const cleanup = () => {
@@ -579,6 +642,7 @@ export async function openIsolatedBotBrowser({
       if (signal) {
         if (signal.aborted) {
           activeGates.delete(id)
+          activeCallContexts.delete(id)
           reject(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason || 'The browser action was aborted.')))
           return
         }
@@ -608,6 +672,7 @@ export async function openIsolatedBotBrowser({
       if (!ok) {
         pending.delete(id)
         activeGates.delete(id)
+        activeCallContexts.delete(id)
         cleanup()
         reject(new Error('The browser session is closed.'))
       }
@@ -639,6 +704,9 @@ export async function openIsolatedBotBrowser({
     clickWithOptions: (ref, options) => rpc('clickWithOptions', [ref, options]),
     type: (ref, text, submit = false) => rpc('type', [ref, text, submit]),
     fill: (ref, text) => rpc('fill', [ref, text]),
+    fillCredential: (ref, credential, submit = false, signal) => rpc('fillCredential', [ref, credential, submit], { signal }),
+    captureTotp: (options = {}, signal) => rpc('captureTotp', [options], { signal }),
+    captureRecovery: (options = {}, signal) => rpc('captureRecovery', [options], { signal }),
     select: (ref, values) => rpc('select', [ref, values]),
     press: key => rpc('press', [key]),
     upload: (ref, paths) => rpc('upload', [ref, paths]),

@@ -30,7 +30,7 @@ export function waitsOf(roster, { botId, roomId }) {
 }
 
 const LINES = {
-  approval: 'Waiting for your approval', computer: 'Waiting for your approval', secret: 'Waiting for your approval',
+  approval: 'Waiting for your approval', computer: 'Waiting for your approval', secret: 'Waiting for your approval', 'vault-signup': 'Waiting for your approval',
   connector: 'Waiting for your approval', mail: 'Waiting for your approval', learning: 'Waiting for your approval',
   question: 'Waiting for your answer', view: 'Waiting for your answer',
   paused: 'Paused', 'room-paused': 'Paused',

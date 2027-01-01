@@ -23,6 +23,7 @@ const getBundle = () => (bundlePromise ??= build({
         const [saved, setSaved] = useState([])
         const actions = {
           holdCard: () => () => {},
+          ...(window.vaultRpc ? { vaultRpc: window.vaultRpc } : {}),
           secretSet: payload => {
             setSaved(list => [...list, payload])
             window.__saved = [...(window.__saved ?? []), payload]
@@ -87,6 +88,34 @@ async function launchBrowser() {
     return chromium.launch({ channel: 'chrome', headless: true }).catch(() => { throw error })
   }
 }
+
+test('collapsing a vault row invalidates late reveal results even after reopening', async t => {
+  const browser = await launchBrowser()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.setContent('<div id="root"></div>')
+  await page.evaluate(() => {
+    window.vaultRpc = endpoint => endpoint === 'accounts-list'
+      ? Promise.resolve({ accounts: [{ id: 'demo', label: 'Demo', scope: 'all', hasPassword: true, hasRecoveryCodes: true, passwordHistoryCount: 1 }] })
+      : new Promise(resolve => { window.finishReveal = resolve })
+  })
+  await page.addScriptTag({ content: await getBundle() })
+  const row = page.locator('.bt-acct-summary')
+  await row.click()
+  for (const name of ['Reveal password', 'Recovery codes', 'Password history']) {
+    const reveal = page.getByRole('button', { name, exact: true })
+    await reveal.click()
+    await row.click()
+    await row.click()
+    await page.evaluate(async () => {
+      const value = 'synthetic-late-response'
+      window.finishReveal({ password: value, recoveryCodes: [value], passwordHistory: [{ password: value }] })
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    assert.equal(await reveal.isEnabled(), true)
+    assert.equal((await page.locator('body').innerText()).includes('synthetic-late-response'), false)
+  }
+})
 
 test('secret inputs preserve multiline typing and pasting, stay masked, and grow without clipping', async (t) => {
   let browser

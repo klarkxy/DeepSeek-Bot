@@ -183,7 +183,7 @@ export const SchedulesPage = lazyPage(
 export const SecretsPage = lazyPage(
   () => import('../../../ds-bot/src/client/secret-card.js'),
   'SecretsPage',
-  { chunkPattern: /\/secret-card(?:-[^/?#]+)?\.js(?:$|[?#])/i },
+  { chunkPattern: /\/secret-card(?:-[^/?#]+)?\.js(?:$|[?#])/i, styles: [['accounts-section', 'ACCOUNTS_SECTION_CSS']] },
 )
 // DeepSeekServicesPage renders its own inline <style data-ds-bot="deepseek-services">.
 export const DeepSeekServicesPage = lazyPage(
@@ -209,6 +209,11 @@ export const UsagePage = lazyPage(
   'UsagePage',
   { chunkPattern: /\/usage-page(?:-[^/?#]+)?\.js(?:$|[?#])/i, styles: [['usage', 'USAGE_CSS']] },
 )
+export const UserProfilePage = lazyPage(
+  () => import('../../../ds-bot/src/client/user-profile-page.js'),
+  'UserProfilePage',
+  { chunkPattern: /\/user-profile-page(?:-[^/?#]+)?\.js(?:$|[?#])/i, styles: [['user-profile', 'USER_PROFILE_CSS']] },
+)
 // VoiceSettingsPage renders its own inline <style data-ds-bot="voice-settings">.
 export const VoiceSettingsPage = lazyPage(
   () => import('../../../ds-bot/src/client/voice-settings.js'),
@@ -223,7 +228,7 @@ const PRIMARY_PAGES = [
 ]
 const SECONDARY_PAGES = [
   VoiceSettingsPage, SchedulesPage, PluginsPage, ConnectorsPage, ImPage, PhonePage, ApiPage,
-  ComputerPage, BrowserPage, CapabilitiesPage, SecretsPage, UsagePage,
+  ComputerPage, BrowserPage, CapabilitiesPage, SecretsPage, UserProfilePage, UsagePage,
   AboutPage, PrivacyPage, FeedbackPage,
 ]
 

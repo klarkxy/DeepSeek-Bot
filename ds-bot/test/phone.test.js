@@ -333,6 +333,28 @@ test('the host enforces a default-deny browser allowlist across every channel ro
     assert.equal(remoteAccessError({ deviceId: 'x', kind: 'browser' }, endpoint)?.code, 'bot/refused', `a paired browser fails closed on ${endpoint}`)
   }
 
+  // Account Vault management & User Profile endpoints stay computer-only; only
+  // `vault-signup-answer` is a team endpoint (for one-time allow/deny on paired phones).
+  assert.equal(isTeamEndpoint('vault-signup-answer'), true)
+  assert.equal(BROWSER_ALLOWED.has('vault-signup-answer'), false)
+  assert.equal(remoteAccessError({ deviceId: 'x', kind: 'phone' }, 'vault-signup-answer'), undefined)
+  assert.equal(remoteAccessError({ deviceId: 'x', kind: 'browser' }, 'vault-signup-answer')?.code, 'bot/refused')
+  for (const endpoint of [
+    'vault-accounts-list', 'vault-account-create', 'vault-account-update',
+    'vault-account-delete', 'vault-account-reveal', 'vault-account-generate-password',
+    'vault-signup-rule-delete',
+    'user-profile-list', 'user-profile-set', 'user-profile-delete',
+    'user-profile-history', 'user-profile-undo',
+  ]) {
+    assert.equal(isClassifiedEndpoint(endpoint), true, `${endpoint} must be classified`)
+    assert.equal(isComputerOnlyEndpoint(endpoint), true, `${endpoint} must be computer-only`)
+    assert.equal(COMPUTER_ONLY_ENDPOINTS.has(endpoint), true, `${endpoint} must be in COMPUTER_ONLY_ENDPOINTS`)
+    assert.equal(TEAM_ENDPOINTS.has(endpoint), false, `${endpoint} must not widen to TEAM_ENDPOINTS`)
+    assert.equal(BROWSER_ALLOWED.has(endpoint), false, `${endpoint} must never reach a paired browser`)
+    assert.equal(remoteAccessError({ deviceId: 'x', kind: 'phone' }, endpoint)?.code, 'bot/refused', `a paired phone fails closed on ${endpoint}`)
+    assert.equal(remoteAccessError({ deviceId: 'x', kind: 'browser' }, endpoint)?.code, 'bot/refused', `a paired browser fails closed on ${endpoint}`)
+  }
+
   const home = mkdtempSync(join(tmpdir(), 'dsb-gated-'))
   const ctx = fakeContext()
   const rt = { home, ctx, state: { revision: 0 }, load: async () => {}, readOnly: () => undefined, feedTap: () => () => {}, agentOf: id => (id === 'agent-s1' ? { id: 'a1' } : undefined) }
@@ -591,6 +613,13 @@ test('paired browsers cannot see or answer Classic Agent approvals in state, liv
   const phoneComputerFull = await phoneLink.client.rpc('bot', { endpoint: 'computer-app-answer', payload: { id: 'ask-1', answer: 'full' } })
   assert.equal(phoneComputerFull.ok, false)
   assert.equal(phoneComputerFull.error.code, 'bot/refused')
+
+  // Paired phones are refused persistent signup rules (`always-allow`/`always-deny`) on vault-signup-answer.
+  for (const choice of ['always-allow', 'always-deny']) {
+    const phoneVaultAlways = await phoneLink.client.rpc('bot', { endpoint: 'vault-signup-answer', payload: { id: 'vs-1', choice } })
+    assert.equal(phoneVaultAlways.ok, false)
+    assert.equal(phoneVaultAlways.error.code, 'bot/refused')
+  }
 
   // Browser is refused when trying to answer a Classic Agent approval, but may still answer a Bot approval.
   const denied = await browserLink.client.rpc('bot', { endpoint: 'approval-answer', payload: { id: 'appr-agent', choice: 'allow' } })

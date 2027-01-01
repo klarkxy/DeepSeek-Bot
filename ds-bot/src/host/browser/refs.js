@@ -73,13 +73,36 @@ export const toolDefs = [
   {
     name: 'browser_type',
     needsBrowser: true,
-    description: 'Fill an element by its ARIA ref, optionally pressing Enter.',
+    description: 'Fill an element by ARIA ref with text or a vault credential, optionally pressing Enter.',
     parameters: {
       ref: REF,
-      text: { type: 'string', required: true, description: 'Text to enter' },
+      text: { type: 'string', description: 'Text to enter (omit with credential)' },
+      credential: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          accountId: { type: 'string', required: true, description: 'Account id' },
+          field: { type: 'string', required: true, enum: ['username', 'password', 'totp', 'recovery_code'], description: 'Field' },
+        },
+        description: 'Vault credential to blind-fill instead of text',
+      },
       submit: { type: 'boolean', description: 'Press Enter after filling' },
     },
     async execute(args, ctx) {
+      const hasText = args.text !== undefined && args.text !== null
+      const hasCredential = args.credential !== undefined && args.credential !== null
+      if (hasText && hasCredential) {
+        throw new Error('Provide either text or credential, not both.')
+      }
+      if (!hasText && !hasCredential) {
+        throw new Error('Provide either text or credential to fill.')
+      }
+      if (hasCredential) {
+        if (typeof ctx.session.fillCredential !== 'function') {
+          throw new Error('Credential blind-fill is unavailable in this browser session.')
+        }
+        return ctx.session.fillCredential(args.ref, args.credential, args.submit === true, ctx.signal)
+      }
       return ctx.session.type(args.ref, args.text, args.submit === true)
     },
   },

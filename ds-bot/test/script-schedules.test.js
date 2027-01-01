@@ -384,6 +384,7 @@ test('security: direct host module imports, privacy.js tools/execute fences, and
     { name: 'save_capability', description: 'save cap', parameters: {}, async execute() { return 'cap' } },
     { name: 'delete_section', description: 'delete a section', parameters: {}, async execute() { return 'gone' } },
     { name: 'browser_exec', description: 'run browser script', parameters: {}, async execute() { return 'scripted' } },
+    { name: 'browser_type', description: 'type', parameters: {}, async execute() { return 'typed' } },
     { name: 'browser_resume', description: 'resume browser handoff', parameters: {}, async execute() { return 'resumed' } },
     { name: 'read', description: 'read file', parameters: {}, async execute() { return 'ok' } },
   ]
@@ -453,6 +454,14 @@ test('security: direct host module imports, privacy.js tools/execute fences, and
   assert.equal(benign.ok, true)
   assert.equal(benign.value.result.outcome, 'triggered')
   assert.equal(benign.value.result.prompt, "Message from 'CI' — retry eval(x)")
+
+  const credentialCheck = await call('schedule-test', {
+    target: 'm1',
+    title: 'Credential fence',
+    script: 'return await tools.browser_type({ ref: "e1", credential: { accountId: "demo", field: "recovery_code" } });',
+  })
+  assert.equal(credentialCheck.value.result.outcome, 'error')
+  assert.match(JSON.stringify(credentialCheck.value.result), /cannot fill vault credentials/)
 
   const checkTools = await call('schedule-test', {
     target: 'm1',

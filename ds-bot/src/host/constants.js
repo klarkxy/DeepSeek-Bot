@@ -91,8 +91,8 @@ export const TEAM_TOOLS = [
   ...WORKER_TOOLS,
   'list_bots', 'delegate_work', 'ask_back', 'answer_work', 'cancel_work', 'note_bot', 'stop_bot', 'create_bot', 'update_bot', 'list_bot_models',
   'create_group', 'update_group', 'delete_group', 'delete_section', 'group_todo', 'post_to_group', 'group_schedule_create', 'schedule_script', 'ask_user', 'show_view', 'prepare_ds_bot_issue',
-  'request_secret', 'list_secrets', VAULT_SHELL_TOOL, 'group_relay', 'read_own_chat',
-  'read_group_chat', 'bot_remember', 'bot_forget', 'bot_recall', 'read_browser', 'open_browser', 'read_document',
+  'request_secret', 'list_secrets', 'vault_account', VAULT_SHELL_TOOL, 'group_relay', 'read_own_chat',
+  'read_group_chat', 'bot_remember', 'bot_forget', 'bot_recall', 'user_profile', 'read_browser', 'open_browser', 'read_document',
   'list_capabilities', 'save_capability', 'delete_capability',
   'attach_capability', 'detach_capability', 'use_pack', 'drop_pack', 'group_goal', 'group_task', 'list_connectors', 'request_connector', 'retry_connector',
   'mcp_search', 'mcp_call',
@@ -104,7 +104,7 @@ export const TEAM_TOOLS = [
 export const NON_WORK_TOOLS = new Set([
   'delegate_work', 'ask_back', 'answer_work', 'cancel_work', 'note_bot', 'message_bot', 'stop_bot',
   'list_bots', 'list_bot_models', 'post_to_group', 'group_relay',
-  'bot_remember', 'bot_forget', 'bot_recall', 'remember', 'forget', 'recall',
+  'bot_remember', 'bot_forget', 'bot_recall', 'user_profile', 'remember', 'forget', 'recall',
   'read_own_chat', 'read_group_chat', 'come_back',
   'list_secrets', 'list_capabilities', 'list_connectors', 'mcp_search',
   'list_watches', 'read_event', 'tool_search',
@@ -153,7 +153,7 @@ export const shouldHideSilentText = (text, botTriggered) => isPassSentinelText(t
 // Tools that render visible user-facing UI cards, interactive views, handoffs, or files.
 // A turn that invokes any of these must never be auto-hidden as a silent turn.
 export const USER_UI_TOOLS = new Set([
-  'show_view', 'ask_user', 'request_secret', 'request_connector',
+  'show_view', 'ask_user', 'request_secret', 'vault_account', 'request_connector',
   'mail_send', 'browser_handoff', 'computer_handoff', 'present', 'present_file',
   'open_canvas', 'open_reader', 'open_browser',
 ])

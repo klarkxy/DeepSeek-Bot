@@ -28,6 +28,7 @@ const CORE_NAMESPACE_TOOLS = new Set([
   'bot_remember',
   'bot_forget',
   'bot_recall',
+  'user_profile',
 ])
 
 export const ADAPTED_RETURN_TYPES = {
@@ -199,6 +200,7 @@ const NAMESPACE_TEAM_TOOLS = new Set([
   'bot_remember',
   'bot_recall',
   'bot_forget',
+  'user_profile',
   'use_pack',
   'drop_pack',
   'open_canvas',
@@ -220,6 +222,7 @@ const NAMESPACE_CONNECTOR_TOOLS = new Set([
   'retry_connector',
   'list_secrets',
   'request_secret',
+  'vault_account',
 ])
 const NAMESPACE_BROWSER_EXTRAS = new Set(['read_browser', 'open_browser'])
 const NAMESPACE_OFFICE_EXTRAS = new Set(['read_document'])

@@ -803,6 +803,39 @@ test('dsBot Remote RPC refuses Always allow and subagent parent image reads, str
   assert.equal(allowComputerOnce.ok, true)
   assert.equal(allowComputerOnce.value.ok, true)
 
+  // 1c. `vault-signup-answer` refuses persistent choices remotely while allowing one-time answers;
+  // computer-only vault/user-profile routes are refused before reaching channelCall.
+  for (const choice of ['always-allow', 'always-deny']) {
+    const deniedVaultAlways = await gateway.dispatchRpc(
+      `${RPC_NAMESPACE}/call`,
+      { args: { endpoint: 'vault-signup-answer', payload: { id: 'vs-1', choice } } },
+      new AbortController().signal,
+      ownerPeer(),
+    )
+    assert.equal(deniedVaultAlways.ok, true)
+    assert.equal(deniedVaultAlways.value.ok, false)
+    assert.equal(deniedVaultAlways.value.error.code, 'bot/refused')
+  }
+  const allowVaultOnce = await gateway.dispatchRpc(
+    `${RPC_NAMESPACE}/call`,
+    { args: { endpoint: 'vault-signup-answer', payload: { id: 'vs-1', choice: 'allow-once' } } },
+    new AbortController().signal,
+    ownerPeer(),
+  )
+  assert.equal(allowVaultOnce.ok, true)
+  assert.equal(allowVaultOnce.value.ok, true)
+  for (const endpoint of ['vault-account-reveal', 'vault-account-create', 'user-profile-list', 'user-profile-set']) {
+    const deniedLocal = await gateway.dispatchRpc(
+      `${RPC_NAMESPACE}/call`,
+      { args: { endpoint, payload: {} } },
+      new AbortController().signal,
+      ownerPeer(),
+    )
+    assert.equal(deniedLocal.ok, true)
+    assert.equal(deniedLocal.value.ok, false)
+    assert.equal(deniedLocal.value.error.code, 'bot/refused')
+  }
+
   // 2. `image` with non-empty `parent` (subagent child session read) is refused; plain `image` is allowed.
   const deniedParentImg = await gateway.dispatchRpc(
     `${RPC_NAMESPACE}/call`,

@@ -55,12 +55,12 @@ const DISALLOWED_SCRIPT_TOOLS = new Set([
   'create_group', 'update_group', 'delete_group', 'delete_section', 'group_relay',
   'delegate_work', 'cancel_work', 'ask_back', 'answer_work', 'post_to_group', 'send_message', 'session_send_message', 'timeline_reply',
   'ask_user', 'show_view', 'present', 'open_canvas', 'open_reader', 'prepare_ds_bot_issue',
-  'request_secret', 'request_connector', 'retry_connector',
+  'request_secret', 'vault_account', 'request_connector', 'retry_connector',
   'save_capability', 'delete_capability', 'attach_capability', 'detach_capability',
   'use_pack', 'drop_pack',
   'subagent', 'subagent_fork', 'team_task_create', 'team_task_update',
   'install_plugin', 'uninstall_plugin', 'plugin_manager',
-  'bot_remember', 'bot_forget',
+  'bot_remember', 'bot_forget', 'user_profile',
   'group_goal', 'group_task', 'group_todo', 'come_back',
   'mail_send', 'browser_handoff', 'browser_resume', 'computer_handoff',
 ])
@@ -739,6 +739,10 @@ export function createScriptSchedules(rt) {
         const args = rawArgs === undefined ? {} : toJsonValue(rawArgs, undefined)
         if (args === undefined || args === null || typeof args !== 'object' || Array.isArray(args)) {
           throw new Error(`Tool ${toolName} expects a JSON object argument`)
+        }
+        // Reject before worker IPC, whose callback may run outside scriptCheckScope.
+        if (toolName === 'browser_type' && args.credential != null) {
+          throw new Error('Scheduled checks cannot fill vault credentials.')
         }
         const callId = `${rootCallId}:${callCount}`
         if (pipeline !== null) {

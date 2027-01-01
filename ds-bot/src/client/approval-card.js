@@ -9,6 +9,7 @@ import { approvalNoteKeys, approvalViewOf } from './approval-match.js'
 import { isImeComposing } from './enter-key.js'
 import { t } from './i18n.js'
 import { hasEscapeLayer } from './overlay-hooks.js'
+import { currentPart } from './text.js'
 import { DeepView } from './ui/deep-view.js'
 import { DeepViewCode, useCardAction } from './ui/deep-view-blocks.js'
 import { WorkerFace, WorkSource } from './work-source.js'
@@ -267,6 +268,107 @@ export function AppAccessCard({ ask, botName, actions, readOnly = false, onAnswe
   })
 }
 
+const SIGNUP_AUTH_LABELS = Object.freeze({
+  password: 'Password',
+  oauth: 'OAuth / SSO',
+  magic_link: 'Magic link',
+})
+
+/**
+ * 4-state account signup approval card for `vault_account(action: "prepare")`.
+ * Rendered on DeepView so chat transcript, fallback tail, and Inbox share one carrier.
+ */
+export function AccountSignupCard({
+  ask,
+  botName,
+  actions,
+  readOnly = false,
+  onAnswer = null,
+  icon = null,
+  headMeta = null,
+  className = '',
+  ...frame
+}) {
+  const name = botName ?? ask?.botName ?? t('a Bot')
+  const origins = Array.isArray(ask?.origins)
+    ? ask.origins.filter(item => typeof item === 'string' && item.trim() !== '')
+    : (textOf(ask?.site) ? [textOf(ask.site)] : [])
+  const site = textOf(ask?.site) || origins[0] || t('this site')
+  const send = useCallback(
+    choice => (typeof onAnswer === 'function' ? onAnswer(choice) : actions?.vaultSignupAnswer?.(ask?.id, choice)),
+    [onAnswer, actions, ask?.id],
+  )
+  const { busy, error, run: answer } = useCardAction(send, { readOnly, keepBusyOnSuccess: true })
+  const off = busy || readOnly
+  const identifier = textOf(ask?.identifier)
+  const label = textOf(ask?.label)
+  const parentText = textOf(ask?.parentLabel) || textOf(ask?.parentAccountId)
+  const authKey = textOf(ask?.authMethod)
+  const authLabel = authKey ? t(SIGNUP_AUTH_LABELS[authKey] ?? authKey) : ''
+  const metaRows = [
+    origins.length > 0 ? { key: 'origins', label: t('Origins'), value: origins.join(', '), mono: true } : null,
+    identifier ? { key: 'identifier', label: t('Account identifier'), value: identifier, mono: true } : null,
+    label ? { key: 'label', label: t('Label'), value: label, mono: false } : null,
+    parentText ? { key: 'parent', label: t('Parent account'), value: parentText, mono: !textOf(ask?.parentLabel) } : null,
+    authLabel ? { key: 'auth', label: t('Sign-in method'), value: authLabel, mono: false } : null,
+  ].filter(Boolean)
+
+  return h(DeepView, {
+    ...frame,
+    className: ['bt-approval', 'bt-signup-approval', className].filter(Boolean).join(' '),
+    dataAttrs: { 'data-vault-signup-card': '' },
+    icon,
+    headMeta,
+    busy,
+    error,
+    title: t('Allow {name} to create an account on {site}?', { name, site }),
+    detail: t('The Bot never sees the generated password. You can change site signup rules in Settings.'),
+    buttons: [
+      { key: 'always-deny', label: t('Always deny'), variant: 'danger', disabled: off, onClick: () => { void answer('always-deny') } },
+      { key: 'deny-once', label: t('Deny once'), variant: 'secondary', disabled: off, onClick: () => { void answer('deny-once') } },
+      { key: 'always-allow', label: t('Always allow'), variant: 'secondary', disabled: off, onClick: () => { void answer('always-allow') } },
+      { key: 'allow-once', label: t('Allow once'), variant: 'primary', disabled: off, onClick: () => { void answer('allow-once') } },
+    ],
+  },
+  metaRows.length > 0
+    ? h('div', { className: 'bt-approval-meta' },
+        metaRows.map(row => h('div', { key: row.key, className: 'bt-q-kv-row' },
+          h('span', { className: 'bt-q-kv-key' }, row.label),
+          h('span', { className: row.mono ? 'bt-q-kv-val bt-approval-mono' : 'bt-q-kv-val', title: row.value }, row.value))))
+    : null)
+}
+
+/**
+ * Fallback conversation-tail renderer for pending 4-state account signup asks
+ * (`roster.vaultSignupAsks`) in a Bot's DM transcript.
+ */
+export function AccountSignupTail({ ctx }) {
+  const { sessionId, actions, use } = ctx
+  const bot = use.roster(value => value?.byId?.[sessionId])
+  const readOnly = use.roster(value => Boolean(value?.readOnly))
+  const rawAsks = use.roster(value => value?.vaultSignupAsks)
+  const cards = use.cards(state => state)
+  const heldCards = use.heldCards(state => state)
+  if (!bot || !actions?.vaultSignupAnswer) return null
+  const list = Array.isArray(rawAsks) ? rawAsks : Object.values(rawAsks ?? {})
+  const onCurrentPart = currentPart(bot) === sessionId
+  const pending = list.filter((item) => {
+    if (!item || item.botId !== bot.id || item.roomId !== undefined) return false
+    if (item.sessionId !== undefined && item.sessionId !== sessionId && !onCurrentPart) return false
+    const drawn = ctx.isDrawn(cards, item.callId)
+    const held = ctx.isHeld(heldCards, 'vault-signup', item.id)
+    return !drawn || held
+  })
+  if (pending.length === 0) return null
+  return pending.map(ask => h('div', { key: ask.id, className: 'bt-q-inline' },
+    h(AccountSignupCard, {
+      ask: { ...ask, botName: ask.botName ?? bot.name },
+      botName: bot.name,
+      actions,
+      readOnly,
+    })))
+}
+
 export const APPROVAL_CARD_CSS = `
 .bt-q.bt-approval{gap:10px}
 .bt-q.bt-approval>.bt-q-foot{margin-top:2px}
@@ -277,6 +379,8 @@ export const APPROVAL_CARD_CSS = `
 .bt-approval-reason{margin:0;font-size:13px;line-height:18px;color:var(--bt-ink-2);overflow-wrap:anywhere}
 .bt-approval-review{margin:0;font-size:12px;line-height:17px;color:var(--bt-ink-3);overflow-wrap:anywhere}
 .bt-approval-scope{margin:0;font-size:12px;line-height:17px;color:var(--bt-ink-2);overflow-wrap:anywhere}
+.bt-approval-meta{display:flex;flex-direction:column;gap:2px;padding:6px 4px;border-radius:10px;background:var(--bt-hover)}
+.bt-approval-mono{font-family:var(--bt-mono);font-size:12px}
 .bt-approval .bt-card-kbd{display:none}
 .bt-approval:focus-within .bt-card-kbd{display:inline-flex}
 .bt-approval .bt-q-btn:disabled,.bt-approval .bt-q-submit:disabled{opacity:.5;cursor:default}

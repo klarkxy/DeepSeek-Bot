@@ -15,8 +15,9 @@ import { CellEmpty } from './cell-empty.js'
 import { MiddleEllipsis, useStableBusyWidth } from './ui/controls.js'
 import { DeepView } from './ui/deep-view.js'
 import { DeepViewActions, DeepViewFields, MaskedInput, useCardAction } from './ui/deep-view-blocks.js'
+import { ACCOUNTS_SECTION_CSS, AccountsSection } from './accounts-section.js'
 
-export { MaskedInput }
+export { ACCOUNTS_SECTION_CSS, MaskedInput }
 
 const MIN_VALUE = 4
 const MAX_OP_REF_LENGTH = 512
@@ -622,6 +623,9 @@ export function SecretsPage({ roster, actions, run, Section, onDismissTour = nul
     h(Section, { key: 'list', title: secrets.length ? t('Saved keys · {count}', { count: secrets.length }) : null, action: addBtn },
       secrets.map(secret => h(SecretRow, { key: secret.name, secret, roster, actions, run, readOnly, open: open === secret.name, onToggle: () => setOpen(open === secret.name ? null : secret.name) })),
       adding && !readOnly ? h(AddSecret, { actions, run, onDone: () => setAdding(false) }) : null),
+    typeof actions?.vaultRpc === 'function' || Array.isArray(roster?.accounts)
+      ? h(AccountsSection, { key: 'accounts', roster, actions, run, Section, readOnly })
+      : null,
     h(SecretOptionsCard, { key: 'options', prefs: roster.prefs, hasExternal, actions, run, Section, readOnly }),
   ]
 }
