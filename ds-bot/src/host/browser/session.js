@@ -2644,6 +2644,61 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
     }
   }
 
+  const inspectionLimit = 512_000
+  function checkIdentifierText(text) {
+    if (typeof text !== 'string' || text.length > inspectionLimit) {
+      throw new Error('Screenshot blocked because the page exceeds the text inspection limit.')
+    }
+    if ([...groupIdentifiers].some(id => id.length < 4 ? shortIdentifier(id).test(text) : scrubSecretText(text, id) !== text)) {
+      throw new Error('Screenshot blocked because a vault identifier may be visible.')
+    }
+  }
+
+  // Page JavaScript cannot inspect closed roots or reliably enumerate generated
+  // CSS text. Chromium's layout snapshot includes both, without sending stored
+  // identifiers into the page. Only the masked input controls may be skipped.
+  async function checkRenderedIdentifiers(target) {
+    let cdp
+    let text = ''
+    try {
+      cdp = await bounded(context.newCDPSession(target))
+      const { documents, strings } = await bounded(cdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [] }))
+      if (documents.length < framesOf(target).filter(frame => !frame.isDetached?.()).length) throw new Error()
+      for (const { nodes, layout } of documents) {
+        const masked = new Set()
+        const closed = new Set()
+        const roots = nodes.shadowRootType
+        for (let i = 0; i < roots.index.length; i++) {
+          if (strings[roots.value[i]] === 'closed') closed.add(roots.index[i])
+        }
+        for (let i = 0; i < nodes.nodeName.length; i++) {
+          const parent = nodes.parentIndex[i]
+          if (closed.has(parent)) closed.add(i)
+          const tag = strings[nodes.nodeName[i]]
+          if (closed.has(i) && tag === 'CANVAS') throw new Error()
+          if (!closed.has(i) && (masked.has(parent) || (secretMaskedPages.has(target) && ['INPUT', 'TEXTAREA'].includes(tag)))) masked.add(i)
+        }
+        for (const values of [nodes.inputValue, nodes.textValue]) {
+          for (let i = 0; i < values.index.length; i++) {
+            if (!masked.has(values.index[i])) text += `\n${strings[values.value[i]]}\n`
+            if (text.length > inspectionLimit) break
+          }
+        }
+        for (let i = 0; i < layout.text.length; i++) {
+          if (masked.has(layout.nodeIndex[i])) continue
+          text += strings[layout.text[i]] ?? ''
+          if (text.length > inspectionLimit) break
+        }
+        if (text.length > inspectionLimit) break
+      }
+    } catch {
+      throw new Error('Screenshot blocked because rendered page text could not be verified.')
+    } finally {
+      await cdp?.detach().catch(() => {})
+    }
+    checkIdentifierText(text)
+  }
+
   async function maskedScreenshot(target, quality) {
     if (setupPages.has(target) || (setupPaths.size && setupPaths.has(documentPath(target)))) {
       throw new Error('Screenshots of this credential setup page are unavailable for the rest of this browser session.')
@@ -2670,9 +2725,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
             }
             return size <= 512_000 ? visibleParts.join('\n') : null
           }))
-          if (typeof visible !== 'string' || [...groupIdentifiers].some(id => id.length < 4 ? shortIdentifier(id).test(visible) : scrubSecretText(visible, id) !== visible)) {
-            throw new Error('Screenshot blocked because a vault identifier may be visible.')
-          }
+          checkIdentifierText(visible)
         }
         if (secretMaskedPages.has(target) && frame.locator) {
           // Playwright CSS locators pierce open shadow roots. Also cover copied
@@ -2682,7 +2735,10 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
         // Never pass a literal OTP to a page or to Playwright diagnostics.
         if (recentOtps.size && frame.getByText) mask.push(frame.getByText(/\d{6,8}/))
       }
-      return target.screenshot({ type: 'jpeg', quality, ...(mask.length ? { mask } : {}) })
+      if (groupIdentifiers.size) await checkRenderedIdentifiers(target)
+      const image = await target.screenshot({ type: 'jpeg', quality, ...(mask.length ? { mask } : {}) })
+      if (groupIdentifiers.size) await checkRenderedIdentifiers(target)
+      return image
     })
   }
 
@@ -2889,6 +2945,9 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
       }
       return finishAction(async () => {
         const response = await target.goto(safeUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+        // A non-null navigation response replaces the previous document. Keep
+        // identifier checks, but release its blanket input and canvas masks.
+        if (response) secretMaskedPages.delete(target)
         const server = await response?.serverAddr?.().catch(() => null)
         if (server?.ipAddress && isMetadataBrowserHost(server.ipAddress)) {
           await target.goto('about:blank').catch(() => {})

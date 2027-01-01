@@ -423,16 +423,9 @@ function isLikelyRecoveryCode(token) {
   if (!value || value.length < 6 || value.length > 40) return false
   if (ISO_DATE_RE.test(value)) return false
   if (PROSE_HYPHEN_BLACKLIST.has(value.toLowerCase()) || /^(?:2fa|mfa|otp|totp|one-time|verification|security|authenticator)-codes?$/i.test(value)) return false
-  if (HYPHEN_CODE_RE.test(value)) {
-    const parts = value.split('-')
-    const hasDigit = /\d/.test(value)
-    const isUpper = value === value.toUpperCase()
-    const uniformLong = parts.every(p => p.length === parts[0].length && p.length >= 4)
-    return hasDigit || isUpper || parts.length >= 3 || uniformLong
-  }
-  if (SPACE_GROUPED_CODE_RE.test(value)) {
-    return /\d/.test(value) || value === value.toUpperCase()
-  }
+  // Letter-only headings such as AUTO-SAVE have the same group lengths as
+  // generated codes. Leave ambiguous values to manual entry in Settings.
+  if (HYPHEN_CODE_RE.test(value) || SPACE_GROUPED_CODE_RE.test(value)) return /\d/.test(value)
   if (BARE_CODE_RE.test(value)) {
     return true
   }

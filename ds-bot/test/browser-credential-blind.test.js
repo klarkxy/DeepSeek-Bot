@@ -119,7 +119,7 @@ function mockCredentialPage({
       if (fn.name === 'scanPageForRecovery') return onScanRecovery ? onScanRecovery() : null
       if (src.includes('data-dsbot-qr-idx')) return null
       if (src.includes('hasPasswordField')) return pageMeta
-      if (src.includes('visibleParts')) return currentYaml
+      if (src.includes('visibleParts')) return page.visibleText ?? ''
       return null
     },
     locator: (selector) => ({
@@ -445,10 +445,23 @@ test('OTP and group username echoes stay masked in subsequent snapshots', async 
       await session.fillCredential('e1', { accountId: 'acct_1', field })
       assert.equal((await session.snapshotText()).includes(value), false)
       if (field === 'username') {
+        // An input's value appears in ARIA but not in body.innerText.
+        context.newCDPSession = async () => ({
+          send: async () => {
+            const empty = { index: [], value: [] }
+            const nodes = { nodeName: [], parentIndex: [], shadowRootType: empty, inputValue: empty, textValue: empty }
+            return { documents: [{ nodes, layout: { text: [] } }], strings: [] }
+          },
+          detach: async () => {},
+        })
+        assert.ok((await session.shot()).image)
+        page.visibleText = value
         await assert.rejects(session.shot(), /vault identifier/)
-        page.setYaml(`- text ${encodeURIComponent(value)}`)
+        page.visibleText = encodeURIComponent(value)
         await assert.rejects(session.shot(), /vault identifier/)
-        page.setYaml('- text Public page')
+        page.visibleText = 'x'.repeat(512_001)
+        await assert.rejects(session.shot(), /text inspection limit/)
+        page.visibleText = 'Public page'
         assert.ok((await session.shot()).image)
       }
     } finally {
@@ -1302,6 +1315,27 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   const evilPort = evilServer.address().port
 
   const mainServer = createServer((req, res) => {
+    if (req.url === '/closed-echo' || req.url === '/closed-input' || req.url === '/generated-echo') {
+      res.setHeader('Content-Type', 'text/html')
+      res.end(`<!doctype html><style>#copy::before { content: attr(data-echo) }</style>
+        <input autocomplete="username" aria-label="Username"><div id="copy"></div>
+        <script>
+          const copy = document.querySelector('#copy')
+          const root = location.pathname.startsWith('/closed-') ? copy.attachShadow({mode: 'closed'}) : null
+          document.querySelector('input').oninput = event => {
+            if (location.pathname === '/closed-input') root.appendChild(document.createElement('input')).value = event.target.value
+            else if (root) root.textContent = event.target.value
+            else copy.dataset.echo = event.target.value
+            document.title = 'Echo ready'
+          }
+        </script>`)
+      return
+    }
+    if (req.url === '/clean-public') {
+      res.setHeader('Content-Type', 'text/html')
+      res.end('<canvas width="100" height="100" style="background:lime"></canvas><input aria-label="Search">')
+      return
+    }
     if (req.url === '/otp-csp') {
       res.setHeader('Content-Security-Policy', "style-src 'none'")
       res.setHeader('Content-Type', 'text/html')
@@ -1509,6 +1543,21 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   await assert.rejects(session.shot(), /vault identifier/)
   assert.doesNotMatch(afterSignIn, /E2E-Blind-Pw!8842/)
 
+  for (const route of ['closed-echo', 'closed-input', 'generated-echo']) {
+    const login = await session.open(`${mainOrigin}/${route}`)
+    await session.fillCredential(refOf(login, 'Username'), { accountId: 'acct_e2e', field: 'username' })
+    assert.equal((await session.tabs()).some(tab => tab.title === 'Echo ready'), true)
+    for (const capture of [() => session.shot(), () => session.frame()]) {
+      await assert.rejects(capture(), error => error.message === 'Screenshot blocked because a vault identifier may be visible.')
+    }
+  }
+  await session.open(`${mainOrigin}/clean-public`)
+  for (const encoded of [(await session.shot()).image, (await session.frame()).data]) {
+    const { data, width } = jpeg.decode(Buffer.from(encoded, 'base64'))
+    const pixel = (width * 50 + 50) * 4
+    assert.ok(data[pixel + 1] > 200 && data[pixel] < 50, 'a clean document retains its green canvas')
+  }
+
   const otpPage = await session.open(`${mainOrigin}/otp-csp`)
   const otpResult = await session.fillCredential(refOf(otpPage, 'Authenticator'), { accountId: 'acct_e2e', field: 'totp' })
   assert.equal(otpResult.includes(oneTime), false)
@@ -1595,6 +1644,8 @@ test('parseOtpauthTotpUri tolerates malformed percent-encoding in URI path witho
   assert.deepEqual(extractRecoveryCodesFromText('12345678\n20260101'), [])
   assert.deepEqual(extractRecoveryCodesFromText('Order1234'), [])
   assert.deepEqual(extractRecoveryCodesFromText('2FA-CODE\nONE-TIME-CODE'), [])
+  assert.deepEqual(extractRecoveryCodesFromText('AUTO-SAVE\nLONG-TITLE\nAUTO SAVE', { labelled: true }), [])
+  assert.deepEqual(extractRecoveryCodesFromText('AUTO-SAVE\nab12-cd34\nLONG-TITLE'), ['ab12-cd34'])
   assert.equal(extractTotpFromText(TEST_B32_SEED, { requireContext: true }), null)
   assert.ok(extractTotpFromText(`Setup key: ${TEST_B32_SEED}`, { requireContext: true }))
   assert.deepEqual(extractRecoveryCodesFromText('20260101', { labelled: true }), [])
