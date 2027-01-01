@@ -35,6 +35,8 @@ const entryCode = `
 `
 const { outputFiles } = await build({
   stdin: { contents: entryCode, resolveDir: appDir, loader: 'js' },
+  // Match Vite even if a separately installed file:../ds-bot predates this checkout.
+  alias: { 'ds-bot/sidebar-link-url': join(appDir, '../ds-bot/src/shared/sidebar-link-url.js') },
   bundle: true,
   format: 'esm',
   platform: 'browser',
