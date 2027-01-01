@@ -10,6 +10,7 @@ import { t } from '../../ui/i18n.ts'
 import { DeepViewButton, DeepViewCard } from '../../ui/DeepViewCard.tsx'
 import { DotsIcon } from '../../ui/icons.tsx'
 import { radius, type as typeScale, type Palette } from '../../ui/tokens.ts'
+import { FlowNode } from './flow.tsx'
 import { Markdown, Selecting, registerDeepViewFenceRenderer } from './markdown.tsx'
 import { fenceDraftKey, fenceInputs, type FenceEdits } from './deep-view-fence.ts'
 import { sliderPercent, sliderValue } from './view-slider.ts'
@@ -65,7 +66,7 @@ export function ViewBlueprintBody({ sessionId, id, draftId, root, settledAnswer,
   onSettled?: () => void
 }) {
   const identity = id ?? draftId
-  const draftKey = identity === undefined ? undefined : `view:${sessionId}:${identity}`
+  const draftKey = identity === undefined ? undefined : id === undefined ? `display:${sessionId}:${identity}` : `view:${sessionId}:${identity}`
   const drafts = useDrafts()
   const [inputs, setInputs] = usePersistentState<Map<string, unknown>>(draftKey, () => {
     const defaults = collectInputs(root)
@@ -125,7 +126,7 @@ export function ViewBlueprintBody({ sessionId, id, draftId, root, settledAnswer,
 // Inputs seed the formula scope with their declared values.
 function collectInputs(blueprint: unknown, into = new Map<string, unknown>()): Map<string, unknown> {
   for (const node of walk(blueprint)) {
-    if (node?.id !== undefined && ['slider', 'number', 'choice', 'toggle', 'input'].includes(String(node.type))) {
+    if (node?.id !== undefined && ['slider', 'number', 'choice', 'toggle', 'input', 'flow'].includes(String(node.type))) {
       into.set(String(node.id), inputDefault(node))
     }
   }
@@ -159,7 +160,7 @@ function Node({ node, val, p, surfaceBg, readOnly, inputs, setInputs, answer, se
   const prose = (source: unknown, color: string, result = val(source)) => {
     const text = String(result ?? '')
     return !answer && isFormula(source)
-      ? <Text style={{ color }}>{text}</Text>
+      ? <Text style={{ color, fontSize: 16, lineHeight: 25 }}>{text}</Text>
       : <Markdown text={text} p={p} textColor={color} />
   }
   const kids = () => (Array.isArray(n.children) ? n.children.map((c, i) => <Node key={i} node={c} val={val} p={p} surfaceBg={surfaceBg} readOnly={readOnly} inputs={inputs} setInputs={setInputs} answer={answer} settledAnswer={settledAnswer} done={done} draftKey={draftKey} />) : null)
@@ -358,13 +359,15 @@ function Node({ node, val, p, surfaceBg, readOnly, inputs, setInputs, answer, se
         </View>
       )
     }
-    case 'flow':
+    case 'flow': {
+      const id = typeof n.id === 'string' ? n.id : ''
+      return <FlowNode key={id} node={n} p={p} selected={inputs.get(id)}
+        onSelect={readOnly || !id ? undefined : value => setInputs(prev => new Map(prev).set(id, value))} />
+    }
     case 'math':
     case 'map': {
       const caption = n.caption !== undefined ? String(val(n.caption) ?? '') : (n.label !== undefined ? String(val(n.label) ?? '') : '')
-      const summary = n.type === 'flow'
-        ? t('{nodes} nodes · {edges} edges', { nodes: Array.isArray(n.nodes) ? n.nodes.length : 0, edges: Array.isArray(n.edges) ? n.edges.length : 0 })
-        : n.type === 'math'
+      const summary = n.type === 'math'
           ? t('{count} curves', { count: Array.isArray(n.curves) ? n.curves.length : 0 })
           : t('{count} locations', { count: Array.isArray(n.locations) ? n.locations.length : 0 })
       return (

@@ -351,11 +351,13 @@ Adapted from @klarkxy/dsh-deep-view 0.4.0 (https://github.com/klarkxy/dsh-plugin
 Apache License, Version 2.0, Copyright (c) 2026 klarkxy, building on deep-view 0.1.2
 (Apache-2.0) with DS Bot backward compatibility for confirm, form, and html nodes.
 
+Flow rendering, layout, and contextual follow-ups additionally adapted from
+@klarkxy/dsh-deep-view (dsh-plugins e8cff88, Apache License, Version 2.0).
+
 Includes or depends on the following third-party components:
   - OpenUI Lang parser design (@openuidev/lang-core), MIT License, Copyright (c) OpenUI
   - morphdom (ds-bot/src/deep-view/react/canvas/vendor-morphdom.js), MIT License,
     Copyright (c) Patrick Steele-Idem
-  - @xyflow/react (https://github.com/xyflow/xyflow), MIT License, Copyright (c) webkid GmbH
   - @dagrejs/dagre (https://github.com/dagrejs/dagre), MIT License, Copyright (c) Chris Pettitt
   - mafs (https://github.com/stevenpetryk/mafs), MIT License, Copyright (c) Steven Petryk
   - maplibre-gl (https://github.com/maplibre/maplibre-gl-js), BSD-3-Clause License,

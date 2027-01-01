@@ -39,7 +39,6 @@ async function loadViteConfigUnderWin32() {
     ['qrcode-generator', 'file:///C:/repo/app/node_modules/qrcode-generator/qrcode.js'],
     ['@dagrejs/dagre', 'file:///C:/repo/app/node_modules/@dagrejs/dagre/dist/dagre.esm.js'],
     ['jsonrepair', 'file:///C:/repo/app/node_modules/jsonrepair/lib/esm/index.js'],
-    ['@xyflow/react', 'file:///C:/repo/app/node_modules/@xyflow/react/dist/esm/index.mjs'],
     ['mafs', 'file:///C:/repo/app/node_modules/mafs/build/index.js'],
     ['maplibre-gl', 'file:///C:/repo/app/node_modules/maplibre-gl/dist/maplibre-gl.js'],
     ['@deepseek-ai/dsh-client-ui-primitives', 'file:///C:/repo/app/node_modules/@deepseek-ai/dsh-client-ui-primitives/dist/index.js'],

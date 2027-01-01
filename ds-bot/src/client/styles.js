@@ -2074,7 +2074,6 @@ body[data-bt-layout=flat] .bt-think{max-width:calc(var(--bt-flat-w) * 100%)}
 .bt-q .bt-from::after{inset:-14px 0 -12px}
 /* Side by side, the two tap areas meet and do not overlap. */
 .bt-q .bt-q-head:has(>.bt-q-x) .dv-view-tools{margin-right:12px}
-.bt-q button.react-flow__controls-button{width:36px;height:36px;min-height:0}
 .bt-q-opt-label,.bt-q .dv-q-label{white-space:normal;overflow-wrap:anywhere}
 .bt-dialog-log{padding-left:12px;padding-right:12px}
 .bt-exchange .bt-dialog-log{padding-left:12px;padding-right:12px}

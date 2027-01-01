@@ -10,13 +10,15 @@ import { createStaticStreamingHtmlDocument } from '../deep-view/react/canvas/str
 
 export const DEEP_VIEW_RICH_ROUTE = 'api/bot/deep-view-rich.js'
 export const DEEP_VIEW_RICH_FILE = new URL('../../assets/deep-view-rich.js', import.meta.url)
+export const DEEP_VIEW_MAP_ROUTE = 'api/bot/deep-view-map.js'
+export const DEEP_VIEW_MAP_FILE = new URL('../../assets/deep-view-map.js', import.meta.url)
 export const DEEP_VIEW_HTML_FRAME_ROUTE = HTML_SHELL_PATH.slice(1)
 // `sandbox` keeps the document out of this origin wherever it is opened from.
 const HTML_FRAME_POLICY = `sandbox allow-scripts; ${INLINE_SELF_CONTAINED_CSP_POLICY}`
 
-export function createDeepViewRichRoute(fileUrl = DEEP_VIEW_RICH_FILE) {
+export function createDeepViewRichRoute(fileUrl = DEEP_VIEW_RICH_FILE, route = DEEP_VIEW_RICH_ROUTE) {
   return {
-    path: `/${DEEP_VIEW_RICH_ROUTE}`,
+    path: `/${route}`,
     methods: ['GET'],
     requestBody: 'buffered',
     fetch: async (request) => {
@@ -65,5 +67,6 @@ export function createDeepViewHtmlFrameRoute() {
 export function install(rt) {
   const { ctx } = rt
   ctx.effect(() => ctx.connection.fetch.register(createDeepViewRichRoute()), 'ds-bot: deep-view rich asset route')
+  ctx.effect(() => ctx.connection.fetch.register(createDeepViewRichRoute(DEEP_VIEW_MAP_FILE, DEEP_VIEW_MAP_ROUTE)), 'ds-bot: deep-view map asset route')
   ctx.effect(() => ctx.connection.fetch.register(createDeepViewHtmlFrameRoute()), 'ds-bot: deep-view html frame route')
 }

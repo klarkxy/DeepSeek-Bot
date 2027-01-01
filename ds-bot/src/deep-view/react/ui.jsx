@@ -1,7 +1,7 @@
 // Shared React primitives for Deep View: ViewUi host context, shared keyboard
 // shortcut registry (useOptionKeys), DvuiRoot theme wrapper, Segmented control,
 // and small inline SVG icons.
-import React, { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { createContext, useContext, useSyncExternalStore } from 'react'
 import { getDocumentColorSchemeSnapshot, subscribeDocumentColorScheme } from './canvas/theme-bridge.js'
 export { keyLetter, stepListFocus, useOptionKeys } from '../option-keys.js'
 
@@ -60,82 +60,8 @@ export const CloseIcon = () => (
 )
 
 export function Segmented({ label, value, className, children }) {
-  const root = useRef(null)
-  const valueRef = useRef(value)
-  valueRef.current = value
-  const [indicator, setIndicator] = useState({ x: 0, y: 0, width: 0, height: 0 })
-  const measureRef = useRef(() => {})
-  measureRef.current = () => {
-    const element = root.current
-    if (!element || !element.children) return
-    let active
-    let fallback
-    let buttonIndex = 0
-    for (let i = 0; i < element.children.length; i++) {
-      const child = element.children[i]
-      if (child?.tagName === 'BUTTON') {
-        if (child.getAttribute?.('aria-pressed') === 'true') {
-          active = child
-          break
-        }
-        if (buttonIndex === valueRef.current) fallback = child
-        buttonIndex += 1
-      }
-    }
-    const target = active ?? fallback
-    const x = target ? target.offsetLeft : 0
-    const y = target ? target.offsetTop : 0
-    const width = target ? target.offsetWidth : 0
-    const height = target ? target.offsetHeight : 0
-    setIndicator(prev => (prev.x === x && prev.y === y && prev.width === width && prev.height === height ? prev : { x, y, width, height }))
-  }
-  const observerRef = useRef(null)
-  const observedRef = useRef(new Set())
-  useLayoutEffect(() => {
-    const element = root.current
-    if (!element || typeof ResizeObserver !== 'function') return undefined
-    const observer = new ResizeObserver(() => measureRef.current())
-    observer.observe(element)
-    observerRef.current = observer
-    const observed = observedRef.current
-    observed.clear()
-    observed.add(element)
-    return () => {
-      observer.disconnect()
-      observerRef.current = null
-      observed.clear()
-    }
-  }, [])
-  useLayoutEffect(() => {
-    const element = root.current
-    if (!element) return
-    measureRef.current()
-    const observer = observerRef.current
-    if (!observer || !element.children) return
-    const observed = observedRef.current
-    let buttonCount = 0
-    for (let i = 0; i < element.children.length; i++) {
-      const child = element.children[i]
-      if (child?.tagName === 'BUTTON') {
-        buttonCount += 1
-        if (!observed.has(child)) {
-          observer.observe(child)
-          observed.add(child)
-        }
-      }
-    }
-    if (observed.size > buttonCount + 1) {
-      for (const entry of observed) {
-        if (entry !== element && entry.parentElement !== element) {
-          observer.unobserve(entry)
-          observed.delete(entry)
-        }
-      }
-    }
-  }, [value, children])
   return (
-    <div ref={root} className={className ? `dvui-seg dv-seg ${className}` : 'dvui-seg dv-seg'} role="group" aria-label={label} data-active={value}>
-      <span className="dvui-seg-indicator" aria-hidden="true" style={{ width: indicator.width, height: indicator.height, transform: `translate(${indicator.x}px, ${indicator.y}px)` }} />
+    <div className={className ? `dvui-seg dv-seg ${className}` : 'dvui-seg dv-seg'} role="group" aria-label={label} data-active={value}>
       {children}
     </div>
   )

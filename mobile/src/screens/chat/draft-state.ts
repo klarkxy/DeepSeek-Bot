@@ -71,7 +71,6 @@ export function clearDrafts(drafts: Drafts | null, prefix: string | undefined): 
   for (const key of [...drafts.keys()]) {
     if (under(key, prefix)) {
       drafts.delete(key)
-      notifyDraftKey(drafts, key)
     }
   }
 }
@@ -81,7 +80,6 @@ export function keepDrafts(drafts: Drafts, kind: string, waiting: string[]): voi
   for (const key of [...drafts.keys()]) {
     if (key.startsWith(kind) && !waiting.some(prefix => under(key, prefix))) {
       drafts.delete(key)
-      notifyDraftKey(drafts, key)
     }
   }
 }

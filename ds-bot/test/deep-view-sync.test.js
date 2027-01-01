@@ -485,7 +485,17 @@ test('deep-view-assets serves /api/bot/deep-view-rich.js and /api/bot/deep-view-
     connection: { fetch: { register: (route) => { routes.set(route.path, route); return () => {} } } },
   }
   install({ ctx })
-  assert.equal(routes.size, 2)
+  assert.equal(routes.size, 3)
+  const mapRoute = routes.get('/api/bot/deep-view-map.js')
+  assert.deepEqual(mapRoute.methods, ['GET'])
+  const mapResponse = await mapRoute.fetch(new Request('http://localhost/api/bot/deep-view-map.js'))
+  assert.equal(mapResponse.status, 200)
+  assert.match(mapResponse.headers.get('content-type'), /^application\/javascript/)
+  assert.match(await mapResponse.text(), /loadMapLibre/)
+  const request = new Request('http://localhost/api/bot/deep-view-map.js', {
+    headers: { 'if-none-match': mapResponse.headers.get('etag') },
+  })
+  assert.equal((await mapRoute.fetch(request)).status, 304)
   const route = routes.get(`/${DEEP_VIEW_RICH_ROUTE}`)
   assert.ok(route, 'deep-view rich asset route registered')
   assert.deepEqual(route.methods, ['GET'])

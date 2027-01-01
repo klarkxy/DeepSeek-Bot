@@ -9,7 +9,7 @@ import { HtmlFrame } from './frame.jsx'
 import { CheckIcon, CopyIcon, DotsIcon, DownloadIcon, InfoIcon, LinkIcon, Segmented, TableIcon, english, keyLetter, stepListFocus, useOptionKeys, useViewUi } from './ui.jsx'
 import { cardMarkdown, hasTabular } from './export.js'
 import { RichNode } from './rich-lazy.jsx'
-import { AskButton } from './ask.jsx'
+import { useRowFollowup } from './ask.jsx'
 import { followupText } from '../followup.js'
 import { SKELETON_BARS, SKELETON_MIN_HEIGHT } from '../lang/skeleton.js'
 
@@ -417,6 +417,7 @@ function WidgetTable({ node, lookup, Markdown, labels, ask, t }) {
   const sortable = node.sortable === true
   const frozen = node.freezeFirstColumn === true
   const highlight = new Set(Array.isArray(node.highlightRows) ? node.highlightRows : [])
+  const renderRow = useRowFollowup(ask, t)
   const [sort, setSort] = useState(null)
   const sortBy = index => setSort(current => (current === null || current.index !== index ? { index, desc: false } : current.desc ? null : { index, desc: true }))
   const maxima = columns.map((_, index) => Math.max(0, ...rawRows.map((row) => {
@@ -495,16 +496,12 @@ function WidgetTable({ node, lookup, Markdown, labels, ask, t }) {
                   </th>
                 )
               })}
-              {ask ? <th scope="col" className="dvui-ask-cell" /> : null}
             </tr>
           </thead>
           <tbody>
-            {order.map(rowIndex => (
-              <tr key={rowIndex} data-highlight={highlight.has(rowIndex) ? '' : undefined}>
-                {columns.map((column, index) => <td key={column.key ?? index} className={cellClass(index)}>{renderCell(rawRows[rowIndex][index], column, index)}</td>)}
-                {ask ? <td className="dvui-ask-cell"><AskButton ask={ask} element={rowElement(rawRows[rowIndex])} t={t} /></td> : null}
-              </tr>
-            ))}
+            {order.map(rowIndex => renderRow(rowIndex, rowElement(rawRows[rowIndex]),
+              columns.map((column, index) => <td key={column.key ?? index} className={cellClass(index)}>{renderCell(rawRows[rowIndex][index], column, index)}</td>),
+              columns.length, highlight.has(rowIndex)))}
           </tbody>
         </table>
       </div>
@@ -574,59 +571,13 @@ function WidgetProgress({ node, lookup, t }) {
   )
 }
 
-function useMetricCountUp(value, enabled) {
-  const canAnimate = enabled
-    && typeof requestAnimationFrame === 'function'
-    && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [shown, setShown] = useState(canAnimate ? 0 : value)
-  const renderedValue = useRef(canAnimate ? 0 : value)
-  useEffect(() => {
-    if (!canAnimate) {
-      if (renderedValue.current !== value) {
-        renderedValue.current = value
-        setShown(value)
-      }
-      return undefined
-    }
-    const from = renderedValue.current
-    if (from === value) return undefined
-    const decimals = Math.min(6, (String(value).split('.')[1] ?? '').length)
-    const factor = decimals === 0 ? 1 : 10 ** decimals
-    const started = performance.now()
-    let frame = 0
-    const tick = (now) => {
-      const ratio = Math.min(1, (now - started) / 600)
-      if (ratio >= 1) {
-        if (renderedValue.current !== value) {
-          renderedValue.current = value
-          setShown(value)
-        }
-        return
-      }
-      const eased = 1 - (1 - ratio) ** 3
-      const raw = from + (value - from) * eased
-      const rounded = decimals === 0 ? Math.round(raw) : Math.round(raw * factor) / factor
-      const next = rounded === 0 ? 0 : rounded
-      if (next !== renderedValue.current) {
-        renderedValue.current = next
-        setShown(next)
-      }
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [value, canAnimate])
-  return shown
-}
-
-function WidgetMetric({ node, lookup, t = english, noMotion = false }) {
+function WidgetMetric({ node, lookup, t = english }) {
   const tone = resolve(node.tone, lookup)
   const caption = node.caption === undefined ? '' : asText(resolve(node.caption, lookup, ''))
   const resolved = resolve(node.value, lookup, '—')
   const unit = node.unit === undefined ? '' : asText(resolve(node.unit, lookup, ''))
   const numeric = typeof resolved === 'number' && Number.isFinite(resolved)
-  const counted = useMetricCountUp(numeric ? resolved : 0, numeric && !noMotion)
-  const display = `${numeric ? grouped(counted) : asText(resolved)}${unit ? ` ${unit}` : ''}`
+  const display = `${numeric ? grouped(resolved) : asText(resolved)}${unit ? ` ${unit}` : ''}`
   const deltaValue = node.delta === undefined ? undefined : resolve(node.delta, lookup, undefined)
   const delta = typeof deltaValue === 'number' && Number.isFinite(deltaValue) ? deltaValue : undefined
   const deltaToneValue = resolve(node.deltaTone, lookup, undefined)
@@ -1091,6 +1042,12 @@ function TabsNode({ node, ctx, Markdown, labels, t, path, skeletons }) {
   const total = children.length + slots.length
   const [picked, setPicked] = useState(0)
   const current = Math.min(picked, Math.max(0, total - 1))
+  // A hidden map can still request tiles. Mount on first visit, then keep form state.
+  const [visited, setVisited] = useState(() => new Set([0]))
+  const visit = index => {
+    setVisited(previous => previous.has(index) ? previous : new Set(previous).add(index))
+    setPicked(index)
+  }
   const base = useId()
   const list = useRef(null)
   const panels = []
@@ -1116,7 +1073,7 @@ function TabsNode({ node, ctx, Markdown, labels, t, path, skeletons }) {
           : (current + step[event.key] + total) % total
     if (at === undefined) return
     event.preventDefault()
-    setPicked(at)
+    visit(at)
     list.current?.querySelectorAll('[role=tab]')?.[at]?.focus()
   }
   return (
@@ -1132,7 +1089,7 @@ function TabsNode({ node, ctx, Markdown, labels, t, path, skeletons }) {
             aria-selected={index === current}
             aria-controls={`${base}-panel-${index}`}
             tabIndex={index === current ? 0 : -1}
-            onClick={() => setPicked(index)}
+            onClick={() => visit(index)}
           >
             {panel.title}
           </button>
@@ -1148,7 +1105,7 @@ function TabsNode({ node, ctx, Markdown, labels, t, path, skeletons }) {
           tabIndex={0}
           hidden={index !== current}
         >
-          {panel.body}
+          {current === index || visited.has(index) ? panel.body : null}
         </div>
       ))}
     </div>
@@ -1170,7 +1127,7 @@ function WidgetNode({ node, ctx, Markdown, labels, t, path, skeletons }) {
       const text = <Markdown text={asText(resolve(node.text, lookup, ''))} labels={labels} variant="compact" />
       return node.tone === 'muted' ? <div className="dvui-muted">{text}</div> : text
     }
-    case 'metric': return <WidgetMetric node={node} lookup={lookup} t={t} noMotion={ctx.noMotion} />
+    case 'metric': return <WidgetMetric node={node} lookup={lookup} t={t} />
     case 'badge': return <BadgeNode node={node} lookup={lookup} />
     case 'image': return <ImageNode node={node} lookup={lookup} t={t} resolveImage={ctx.resolveImage} />
     case 'table': return <WidgetTable node={node} lookup={lookup} Markdown={Markdown} labels={labels} ask={ctx.ask} t={t} />
@@ -1206,7 +1163,7 @@ function WidgetNode({ node, ctx, Markdown, labels, t, path, skeletons }) {
     case 'math':
     case 'flow':
     case 'map':
-      return <RichNode node={node} lookup={lookup} setInput={ctx.setInput} editable={ctx.editable} t={t} ask={ctx.ask} />
+      return <RichNode key={node.type} Dialog={ctx.Dialog} node={node} lookup={lookup} setInput={ctx.setInput} editable={ctx.editable} t={t} ask={ctx.ask} />
     default: return null
   }
 }
@@ -1233,7 +1190,7 @@ export function WidgetView({
   resolveImage,
   ask,
   scopeRef,
-  noMotion = false,
+  Dialog,
 }) {
   const ui = useViewUi()
   const t = tProp ?? ui.t ?? english
@@ -1336,7 +1293,7 @@ export function WidgetView({
     refreshCharts,
     resolveImage,
     ask,
-    noMotion,
+    Dialog: Dialog ?? ui.Dialog,
   }
   if (scopeRef !== undefined) scopeRef.current = ctx.lookup
   return <WidgetNode node={view} ctx={ctx} Markdown={Markdown} labels={labels} t={t} path={ROOT_PATH} skeletons={skeletonAt} />
@@ -1467,7 +1424,7 @@ export function WidgetCard({
   streaming = false,
   resolveImage,
   actions,
-  noMotion = false,
+  Dialog,
 }) {
   const ui = useViewUi()
   const t = tProp ?? ui.t ?? english
@@ -1551,7 +1508,7 @@ export function WidgetCard({
           skeletons={skeletons}
           resolveImage={resolveImage}
           scopeRef={scopeRef}
-          noMotion={noMotion}
+          Dialog={Dialog}
         />
       </div>
       {note ? <p className="dvui-card-note" role="status">{note}</p> : null}

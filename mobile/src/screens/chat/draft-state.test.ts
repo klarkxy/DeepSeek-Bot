@@ -116,8 +116,19 @@ test('dual-mounted usePersistentState subscribers stay synced and never clobber 
   assert.deepEqual(savedFence.value, { qty: 7, rate: 2 })
   assert.deepEqual(activeDrafts.get(key), { qty: 7, rate: 2 })
 
-  // clearDrafts also notifies mounted subscribers.
+  // Retiring a request should not flash default values on its mounted card.
+  const submitted = mount('view:s:1')
+  submitted.set({ qty: 5 })
+  const display = mount('display:s:row')
+  display.set({ qty: 8 })
+  mod.exports.keepDrafts(activeDrafts, 'view:', [])
+  assert.equal(activeDrafts.has('view:s:1'), false)
+  assert.deepEqual(submitted.value, { qty: 5 })
+  assert.deepEqual(activeDrafts.get('display:s:row'), { qty: 8 })
   mod.exports.clearDrafts(activeDrafts, key)
-  assert.deepEqual(savedFence.value, {})
+  assert.equal(activeDrafts.has(key), false)
+  assert.deepEqual(savedFence.value, { qty: 7, rate: 2 })
+  submitted.unmount()
+  display.unmount()
   savedFence.unmount()
 })

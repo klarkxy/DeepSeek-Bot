@@ -5,7 +5,6 @@ import { themeStyles } from './react/theme-styles.js'
 import { viewStyles } from './react/view-styles.js'
 import { richStyles } from './react/rich-styles.js'
 import { mathStyles } from './react/math-styles.js'
-import { vendorCss } from './react/vendor-css.generated.js'
 
 const TOKEN_BRIDGE_CSS = `
 .dvui-root {
@@ -101,6 +100,5 @@ export const DEEP_VIEW_CSS = [
   viewStyles,
   richStyles,
   mathStyles,
-  vendorCss,
   COMPAT_CSS,
 ].join('\n')

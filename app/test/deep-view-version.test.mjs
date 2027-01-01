@@ -14,7 +14,7 @@ test('the app carries the deep-view engine dependency versions ds-bot requires',
     assert.ok(dsbot.dependencies[pkg], `ds-bot dependencies must declare ${pkg}`)
     assert.equal(app.dependencies[pkg], dsbot.dependencies[pkg], pkg)
   }
-  for (const pkg of ['@xyflow/react', 'mafs', 'maplibre-gl']) {
+  for (const pkg of ['mafs', 'maplibre-gl']) {
     assert.ok(dsbot.devDependencies[pkg], `ds-bot devDependencies must declare ${pkg}`)
     assert.equal(app.devDependencies[pkg], dsbot.devDependencies[pkg], pkg)
   }
