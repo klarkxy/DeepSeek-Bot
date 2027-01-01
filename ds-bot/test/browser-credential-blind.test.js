@@ -1270,6 +1270,12 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   const evilPort = evilServer.address().port
 
   const mainServer = createServer((req, res) => {
+    if (req.url === '/otp-csp') {
+      res.setHeader('Content-Security-Policy', "style-src 'none'")
+      res.setHeader('Content-Type', 'text/html')
+      res.end('<input aria-label="Authenticator" autocomplete="one-time-code" oninput="document.querySelector(\'output\').textContent=this.value"><output></output>')
+      return
+    }
     if (req.url === '/2fa-svg') {
       res.setHeader('content-type', 'text/html; charset=utf-8')
       res.end(`<!doctype html><html><body style="background:#fff;padding:24px">
@@ -1386,6 +1392,7 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   const mainOrigin = `http://127.0.0.1:${mainPort}`
 
   let resolveCalls = 0
+  const oneTime = String(100000 + Math.floor(Math.random() * 900000))
   const session = await openBotBrowser({
     botId: 'e2e-bot',
     profileRoot,
@@ -1398,6 +1405,7 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
       }
       if (req.field === 'password') return { ok: true, value: secretPw, accountId: req.accountId, field: req.field }
       if (req.field === 'username') return { ok: true, value: 'e2e-user', accountId: req.accountId, field: req.field }
+      if (req.field === 'totp') return { ok: true, value: oneTime, accountId: req.accountId, field: req.field }
       return { ok: false, code: 'unsupported', message: 'Unsupported' }
     },
     vaultHintForOrigin: async origin => (
@@ -1466,6 +1474,13 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   const afterSignIn = await session.click(signInRef)
   assert.match(afterSignIn, /submitted:e2e-user:len=17:styles=0/, 'real password value must be preserved for form submit and temp screenshot style must be removed')
   assert.doesNotMatch(afterSignIn, /E2E-Blind-Pw!8842/)
+
+  const otpPage = await session.open(`${mainOrigin}/otp-csp`)
+  const otpResult = await session.fillCredential(refOf(otpPage, 'Authenticator'), { accountId: 'acct_e2e', field: 'totp' })
+  assert.equal(otpResult.includes(oneTime), false)
+  assert.equal((await session.snapshotText()).includes(oneTime), false)
+  assert.equal((await session.runScript('return await snapshot()')).includes(oneTime), false)
+  await assert.rejects(session.shot(), /could not mask/i)
 
   // 6. Blind 2FA capture on inline SVG QR + recovery codes list (auto-scan, no ref).
   await session.open(`${mainOrigin}/2fa-svg`)
@@ -1538,6 +1553,10 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
 
 test('parseOtpauthTotpUri tolerates malformed percent-encoding in URI path without throwing URIError', () => {
   assert.equal(parseOtpauthTotpUri(`otpauth://totp/App:user?secret=${TEST_B32_SEED}&period=3`).period, 3)
+  assert.deepEqual(extractRecoveryCodesFromText('12345678\n20260101'), [])
+  assert.deepEqual(extractRecoveryCodesFromText('Order1234'), [])
+  assert.deepEqual(extractRecoveryCodesFromText('20260101', { labelled: true }), [])
+  assert.equal(extractRecoveryCodesFromText('12345678', { labelled: true }).length, 1)
   const parsed1 = parseOtpauthTotpUri(`otpauth://totp/100%App:user?secret=${TEST_B32_SEED}`)
   assert.ok(parsed1)
   assert.equal(parsed1.secret, TEST_B32_SEED)

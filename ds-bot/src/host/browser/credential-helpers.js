@@ -88,6 +88,8 @@ export function parseScriptTypeArgs(textOrOptions, submit) {
 export function scrubSecretText(text, secret) {
   if (typeof text !== 'string' || typeof secret !== 'string' || secret.length < 4) return text
   const variants = new Set([secret])
+  const compact = secret.replace(/[\s-]+/g, '')
+  if (compact.length >= 6 && compact !== secret) variants.add(compact)
   const trimmed = secret.trim()
   if (trimmed.length >= 4) variants.add(trimmed)
   try {
@@ -433,7 +435,7 @@ function isLikelyRecoveryCode(token) {
   return false
 }
 
-export function extractRecoveryCodesFromText(rawText, { minCount = 1, maxCount = 50 } = {}) {
+export function extractRecoveryCodesFromText(rawText, { minCount = 1, maxCount = 50, labelled = false } = {}) {
   if (typeof rawText !== 'string' || !rawText.trim()) return []
   const seen = new Set()
   const codes = []
@@ -476,7 +478,16 @@ export function extractRecoveryCodesFromText(rawText, { minCount = 1, maxCount =
     }
     if (codes.length >= maxCount) break
   }
-  return codes.length >= minCount ? codes : []
+  // A bare order number or date on an unrelated element is not evidence of
+  // a backup code. Numeric lists need consistent, grouped formatting or a label.
+  const hasLabel = labelled || /recovery|backup|scratch|emergency|恢复码|备用码|应急码/i.test(rawText)
+  const plausible = codes.filter(code => {
+    if (/^(?:19|20)\d\d[- ]?(?:0[1-9]|1[012])(?:0[1-9]|[12]\d|3[01])$/.test(code)) return false
+    if (/^\d+$/.test(code)) return hasLabel && code.length >= 8
+    if (/^\d{4}[- ]\d{4}$/.test(code)) return hasLabel || codes.length >= 2
+    return hasLabel || !BARE_CODE_RE.test(code) || codes.length >= 2
+  })
+  return plausible.length >= minCount ? plausible : []
 }
 
 function oneLine(value) {
@@ -757,14 +768,16 @@ export async function scanPageForTotp() {
 export function inspectRecoveryElement(el) {
   if (!el || el.nodeType !== 1) return ''
   const tag = String(el.tagName || '').toLowerCase()
+  const hint = [el.id, el.getAttribute?.('aria-label'), el.previousElementSibling?.innerText?.slice(0, 160)].join(' ')
+  const labelled = /recovery|backup|scratch|emergency|恢复码|备用码|应急码/i.test(hint)
   if ((tag === 'textarea' || tag === 'input') && typeof el.value === 'string' && el.value.trim()) {
-    return el.value
+    return { text: el.value, labelled }
   }
   const items = Array.from(el.querySelectorAll?.('li, code, pre, td') ?? [])
     .map(n => (n.innerText || n.textContent || '').trim())
     .filter(Boolean)
-  if (items.length > 0) return items.join('\n')
-  return (el.innerText || el.textContent || '').trim()
+  const text = items.length > 0 ? items.join('\n') : (el.innerText || el.textContent || '').trim()
+  return { text, labelled }
 }
 
 /**

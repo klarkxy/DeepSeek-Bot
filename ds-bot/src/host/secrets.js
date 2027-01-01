@@ -803,12 +803,14 @@ export function install(rt) {
   // The parsed body becomes the map. Only entries that name a key are kept.
   const clearLoadedVault = () => {
     secrets.clear()
+    retireAccountCredentials(accounts)
     accounts = []
     accountSignupRules = []
   }
   const fillSecrets = (parsed) => {
     rt.bumpLive?.('secrets', 'secretStore')
     secrets.clear()
+    retireAccountCredentials(accounts)
     accounts = Array.isArray(parsed.accounts)
       ? structuredClone(parsed.accounts.filter(entry => entry !== null && typeof entry === 'object' && typeof entry.id === 'string' && entry.id !== ''))
       : []
@@ -3134,6 +3136,7 @@ export function install(rt) {
 
   const vaultStorage = {
     groupRoomOf,
+    executionGroup,
     getAccounts: () => structuredClone(accounts),
     setAccounts: (next) => {
       if (!Array.isArray(next)) throw new TypeError('accounts must be an array')

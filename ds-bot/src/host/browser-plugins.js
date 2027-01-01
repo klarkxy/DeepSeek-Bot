@@ -301,10 +301,12 @@ export function install(rt) {
         const ids = [exec?.agent?.id, exec?.agent?.session?.id]
         return !ids.some(id => id !== undefined && rt.taskOwners?.has(id) === true) && rt.inScheduledCheck?.() !== true
       },
-      isGroupSession: exec => {
+      isGroupSession: async exec => {
+        const groupId = await rt.vaultStorage?.executionGroup?.(exec)
+        if (groupId) return groupId
         const ids = [exec?.agent?.id, exec?.agent?.session?.header?.id, exec?.agent?.session?.id]
           .filter(id => id !== undefined && id !== null)
-        return ids.some(id => (
+        return ids.find(id => (
           rt.isGroupSession?.(id) === true
           || rt.groupOwners?.has?.(id) === true
           || rt.taskOwners?.get?.(id)?.roomId !== undefined

@@ -69,7 +69,7 @@ const DEFAULT_CAP_RECLAIM_DELAY_MS = 30_000
 
 /**
  * @param {any} ctx
- * @param {{ toolDefs: any[], defineTool: Function, keyOf: (exec: any) => Promise<string|undefined>, profileRoot: string, downloadRoot?: string, downloadRoots?: (botId: string) => Promise<string[]>, uploadRoots?: (botId: string) => Promise<string[]>, headless: boolean, playwrightUrl?: string, executablePath?: string, actionTimeout?: number, downloadGraceMs?: number, idleTimeoutMs?: number, maxSessions?: number, capReclaimDelayMs?: number, authorize?: (exec: any, botId: string, action: any) => Promise<void>, canHandoff?: (exec: any) => boolean, isGroupSession?: (exec: any) => boolean, completeFor?: (exec: any) => Function, connect?: (botId: string, downloadRoots?: string[]) => Promise<string>, getHold?: (botId: string) => any, onHold?: (botId: string, hold: any) => void, subscribeHolds?: (listener: (botId: string, hold: any) => void) => (() => void) | undefined, onPreStep?: (fn: (payload: { agent: any, signal?: AbortSignal }) => Promise<void>) => (() => void) | undefined, resolveCredential?: (req: { botId: string, accountId: string, field: string, pageOrigin: string, frameOrigin: string, signal?: AbortSignal }) => Promise<any>, finalizeCredential?: (botId: string, reservationId: string, opts: { committed: boolean }) => Promise<any>, vaultHintForOrigin?: (botId: string, origin: string, callCtx?: { isGroup?: boolean }) => Promise<any>, openSession?: typeof openIsolatedBotBrowser, api?: object, register?: (tool: any) => void }} options
+ * @param {{ toolDefs: any[], defineTool: Function, keyOf: (exec: any) => Promise<string|undefined>, profileRoot: string, downloadRoot?: string, downloadRoots?: (botId: string) => Promise<string[]>, uploadRoots?: (botId: string) => Promise<string[]>, headless: boolean, playwrightUrl?: string, executablePath?: string, actionTimeout?: number, downloadGraceMs?: number, idleTimeoutMs?: number, maxSessions?: number, capReclaimDelayMs?: number, authorize?: (exec: any, botId: string, action: any) => Promise<void>, canHandoff?: (exec: any) => boolean, isGroupSession?: (exec: any) => boolean | Promise<string | undefined>, completeFor?: (exec: any) => Function, connect?: (botId: string, downloadRoots?: string[]) => Promise<string>, getHold?: (botId: string) => any, onHold?: (botId: string, hold: any) => void, subscribeHolds?: (listener: (botId: string, hold: any) => void) => (() => void) | undefined, onPreStep?: (fn: (payload: { agent: any, signal?: AbortSignal }) => Promise<void>) => (() => void) | undefined, resolveCredential?: (req: { botId: string, accountId: string, field: string, pageOrigin: string, frameOrigin: string, signal?: AbortSignal }) => Promise<any>, finalizeCredential?: (botId: string, reservationId: string, opts: { committed: boolean }) => Promise<any>, vaultHintForOrigin?: (botId: string, origin: string, callCtx?: { isGroup?: boolean }) => Promise<any>, openSession?: typeof openIsolatedBotBrowser, api?: object, register?: (tool: any) => void }} options
  */
 export function mountBrowserPlugin(ctx, { toolDefs, defineTool, keyOf, profileRoot, downloadRoot, downloadRoots, uploadRoots, headless, playwrightUrl, executablePath, actionTimeout, downloadGraceMs, idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS, maxSessions = DEFAULT_MAX_SESSIONS, capReclaimDelayMs = Math.min(idleTimeoutMs || DEFAULT_IDLE_TIMEOUT_MS, DEFAULT_CAP_RECLAIM_DELAY_MS), authorize, canHandoff, isGroupSession, completeFor, connect, getHold, onHold, subscribeHolds, onPreStep, resolveCredential, finalizeCredential, vaultHintForOrigin, redactScriptText, openSession = openIsolatedBotBrowser, api, register }) {
   const sessions = new Map()
@@ -529,9 +529,11 @@ export function mountBrowserPlugin(ctx, { toolDefs, defineTool, keyOf, profileRo
                   : (typeof exec?.agent?.session?.header?.id === 'string' && exec.agent.session.header.id !== ''
                     ? exec.agent.session.header.id
                     : undefined))
+              const group = await isGroupSession?.(exec)
+              const sessionId = typeof group === 'string' ? group : execSessionId
               const callCtx = {
-                isGroup: isGroupSession?.(exec) === true,
-                ...(execSessionId !== undefined ? { sessionId: execSessionId } : {}),
+                isGroup: Boolean(group),
+                ...(sessionId !== undefined ? { sessionId } : {}),
               }
               return saveShot(ctx, await callContextScope.run(callCtx, () => gateScope.run(gate, () => spec.execute(args ?? {}, {
                 botId,

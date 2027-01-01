@@ -1049,7 +1049,12 @@ export function install(rt) {
       if (bot === undefined) return 'Only Bots on the team can use vault_account.'
 
       const action = String(args?.action ?? '').trim()
-      const { sessionId, inGroup, isTask, roomId, activityTurn } = resolveExecutionContext(exec)
+      const groupSession = await st.executionGroup?.(exec)
+      const context = resolveExecutionContext(exec)
+      const { isTask, activityTurn } = context
+      const sessionId = groupSession ?? context.sessionId
+      const inGroup = groupSession !== undefined || context.inGroup
+      const roomId = context.roomId ?? st.groupRoomOf?.(sessionId)
 
       if (action === 'list') {
         let filterOrigins = null
@@ -1105,6 +1110,7 @@ export function install(rt) {
       }
 
       if (action === 'prepare') {
+        if (inGroup && !roomId) return 'Cannot route signup approval until the group session is ready.'
         let origins
         let authMethod
         try {

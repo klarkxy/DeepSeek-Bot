@@ -74,10 +74,12 @@ function start({
       },
     },
     sessionController: {
-      resolveAgent: async sessionId => ({ agent: { session: { id: sessionId, seq: (history[sessionId] ?? ownChat).at(-1).event.seq + 1 } } }),
+      // Catch-up probes every Bot. Unseeded sessions must stay empty so they
+      // cannot consume a reply intended for the chat under review.
+      resolveAgent: async sessionId => ({ agent: { session: { id: sessionId, seq: (history[sessionId]?.at(-1)?.event.seq ?? 0) + 1 } } }),
       selectModel: async () => {},
       page: async ({ address, beforeSeq, maxMessages }) => {
-        const all = (history[address.sessionId] ?? ownChat).filter(record => beforeSeq === undefined || record.event.seq < beforeSeq)
+        const all = (history[address.sessionId] ?? []).filter(record => beforeSeq === undefined || record.event.seq < beforeSeq)
         const records = maxMessages === undefined ? all : all.slice(-maxMessages)
         return { records, hasMore: records.length < all.length }
       },
@@ -592,6 +594,7 @@ test('always:true hard cap (5 entries / 300 chars), OWN_MEMORY_SOURCE merge, and
 test('memory-review extracts profilePatches for public Bots, skips Private Bots, and enforces owner-trust boundary', async (t) => {
   // Verify parseReview preserves exact backward-compatible shape without profilePatches and parses them when present.
   assert.deepEqual(parseReview('{"changes": []}'), { changes: [], leftOut: [] })
+  assert.equal(parseReview('{"changes": null, "profilePatches": []}'), undefined)
   const withPatches = parseReview(JSON.stringify({
     changes: [],
     profilePatches: [
@@ -609,6 +612,7 @@ test('memory-review extracts profilePatches for public Bots, skips Private Bots,
 
   // 1. Public Bot owner message -> review prompt includes canonical keys and applies profilePatches directly.
   const pub = start({
+    history: { b2: ownChat },
     replies: [
       JSON.stringify({
         changes: [],
@@ -633,6 +637,7 @@ test('memory-review extracts profilePatches for public Bots, skips Private Bots,
 
   // 2. Private Bot idle review -> NEVER prompts for profilePatches and NEVER writes global User Profile.
   const priv = start({
+    history: { p1: ownChat },
     replies: [
       JSON.stringify({
         changes: [],
@@ -947,6 +952,19 @@ test('Private Bot user_profile(set) preserves a user until edit made while appro
   const saved = bench.readJson('profile.json').entries['context.project']
   assert.equal(saved.value, 'alpha')
   assert.equal(saved.until, '2027-06-30', 'user until date edited during approval wait must not be overwritten with stale null')
+})
+
+test('creating or editing stale profile entries cannot overwrite intervening writes', async t => {
+  const bench = start()
+  t.after(() => bench.stop())
+  const key = 'identity.language'
+  const save = patch => bench.callRoute('user-profile-set', { key, ...patch })
+  await save({ value: 'English', createOnly: true })
+  await assert.rejects(save({ key: 'Identity.Language', value: 'Spanish', createOnly: true }), { code: 'user-profile/conflict' })
+  await save({ value: 'French', expectedRevision: 1 })
+  await assert.rejects(save({ value: 'German', expectedRevision: 1 }), { code: 'user-profile/conflict' })
+  await save({ pinned: true })
+  assert.equal(bench.readJson('profile.json').entries[key].value, 'French')
 })
 
 test('history and undo ignore a flushed journal tail left by an interrupted profile replacement', async t => {

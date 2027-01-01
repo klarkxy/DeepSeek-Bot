@@ -224,9 +224,11 @@ function TotpPreview({ accountId, actions }) {
   const [copied, setCopied] = useState(false)
   const copyTimer = useRef(0)
   const alive = useRef(true)
+  const fetching = useRef(false)
 
   const fetchCode = useCallback(async () => {
-    if (typeof actions?.vaultRpc !== 'function') return
+    if (fetching.current || typeof actions?.vaultRpc !== 'function') return
+    fetching.current = true
     try {
       const res = await actions.vaultRpc('account-reveal', { id: accountId, field: 'totp' })
       if (!alive.current) return
@@ -245,6 +247,8 @@ function TotpPreview({ accountId, actions }) {
     } catch (failure) {
       if (!alive.current) return
       setState(prev => ({ ...prev, loading: false, error: hostText(failure?.message ?? String(failure)) }))
+    } finally {
+      fetching.current = false
     }
   }, [accountId, actions])
 

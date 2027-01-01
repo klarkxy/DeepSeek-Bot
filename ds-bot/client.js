@@ -76979,8 +76979,10 @@ function TotpPreview({ accountId, actions }) {
   const [copied, setCopied] = (0, import_react51.useState)(false);
   const copyTimer = (0, import_react51.useRef)(0);
   const alive = (0, import_react51.useRef)(true);
+  const fetching = (0, import_react51.useRef)(false);
   const fetchCode = (0, import_react51.useCallback)(async () => {
-    if (typeof actions?.vaultRpc !== "function") return;
+    if (fetching.current || typeof actions?.vaultRpc !== "function") return;
+    fetching.current = true;
     try {
       const res = await actions.vaultRpc("account-reveal", { id: accountId, field: "totp" });
       if (!alive.current) return;
@@ -76999,6 +77001,8 @@ function TotpPreview({ accountId, actions }) {
     } catch (failure) {
       if (!alive.current) return;
       setState((prev) => ({ ...prev, loading: false, error: hostText(failure?.message ?? String(failure)) }));
+    } finally {
+      fetching.current = false;
     }
   }, [accountId, actions]);
   (0, import_react51.useEffect)(() => {
@@ -119435,6 +119439,7 @@ function ProfileEntryEditor({
   const [valueText2, setValueText] = (0, import_react117.useState)(() => Array.isArray(initial?.value) ? initial.value.join("\n") : formatValue(initial?.value));
   const [tagsText, setTagsText] = (0, import_react117.useState)(() => Array.isArray(initial?.tags) ? initial.tags.join(", ") : "");
   const [until, setUntil] = (0, import_react117.useState)(initial?.until ?? "");
+  const [editingRevision] = (0, import_react117.useState)(initial?.revision);
   const [pinned, setPinned] = (0, import_react117.useState)(initial?.pinned === true);
   const [always, setAlways] = (0, import_react117.useState)(initial?.always === true);
   const [reason, setReason] = (0, import_react117.useState)("");
@@ -119462,7 +119467,8 @@ function ProfileEntryEditor({
     setLocalError("");
     try {
       const ok = await onSave({
-        key: fullKey,
+        key: fullKey.trim().toLowerCase().replace(/\s+/g, "_"),
+        ...isNew ? { createOnly: true } : { expectedRevision: editingRevision },
         value: parsedValue,
         kind,
         tags: parseTags(tagsText),
@@ -119657,7 +119663,7 @@ function ProfileEntryRow({
 }) {
   const [busyField, setBusyField] = (0, import_react117.useState)("");
   const actor = actorInfo(entry.updatedBy, roster);
-  const expired2 = isExpired(entry.until);
+  const expired2 = entry.expired ?? isExpired(entry.until);
   const tags = Array.isArray(entry.tags) ? entry.tags : [];
   const atAlwaysCap = !entry.always && (alwaysStats.count >= alwaysStats.maxCount || alwaysStats.chars >= alwaysStats.maxChars || alwaysStats.chars + alwaysLineChars(entry.key, entry.value) > alwaysStats.maxChars);
   const toggle = async (field, nextValue) => {
@@ -120035,16 +120041,7 @@ function UserProfilePage({ roster, actions, run: run2, Section: Section2 = Setti
   };
   const quickToggle = async (entry, patch) => {
     if (readOnly || typeof actions?.userProfileRpc !== "function") return;
-    const ok = await run2(actions.userProfileRpc("set", {
-      key: entry.key,
-      value: entry.value,
-      kind: entry.kind,
-      tags: entry.tags,
-      pinned: entry.pinned,
-      always: entry.always,
-      until: entry.until ?? null,
-      ...patch
-    }));
+    const ok = await run2(actions.userProfileRpc("set", { key: entry.key, ...patch }));
     if (ok) reloadCurrent();
   };
   const confirmDelete = async () => {

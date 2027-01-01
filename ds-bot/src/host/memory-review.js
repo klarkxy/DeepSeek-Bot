@@ -1225,7 +1225,7 @@ export function installReview(rt, memory) {
         ...(crossProviderRequest === undefined ? {} : { crossProviderText: mask?.(crossProviderRequest) ?? crossProviderRequest }),
         validate: raw => parseReview(raw) !== undefined,
       }
-      const allowProfilePatches = rt.isPrivate?.(keeper.id) !== true && typeof rt.userProfileApplyReviewPatches === 'function'
+      const allowProfilePatches = !group && rt.isPrivate?.(keeper.id) !== true && typeof rt.userProfileApplyReviewPatches === 'function'
       const profileKeys = allowProfilePatches ? (rt.userProfileCanonicalKeys?.() ?? []) : []
       reply = await reviewShot(keeper, reviewSystem({ teamWrites: teamWrites(), group, routes: !group && rt.isMain(keeper.id), rooms: group || !teamWrites() ? [] : writableRoomsOf(keeper).map(room => inlineUntrusted(room.name, 60)), profileKeys }), mask?.(request) ?? request, tag, signal, shotOptions)
       if (interrupted() || !alive()) return

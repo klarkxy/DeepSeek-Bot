@@ -702,6 +702,8 @@ export function install(rt) {
     reason: rawReason,
     actor = { kind: 'user', source: 'settings' },
     allowUserFlags = false,
+    createOnly = false,
+    expectedRevision,
   }) {
     const key = normalizeProfileKey(rawKey)
     if (key === undefined) {
@@ -720,6 +722,9 @@ export function install(rt) {
       const lease = captureWriteLease('user-profile')
       const map = await loadEntriesMap()
       const existing = map.get(key)
+      if ((createOnly && existing) || (expectedRevision !== undefined && existing?.revision !== expectedRevision)) {
+        throw invalid('This User Profile entry already exists or has changed. Refresh the list before editing.', 'user-profile/conflict')
+      }
       if (!allowUserFlags && existing?.pinned === true) {
         throw invalid(`User Profile key "${key}" is pinned by the user and cannot be modified by an Agent.`, 'user-profile/pinned')
       }
@@ -925,6 +930,10 @@ export function install(rt) {
       if (key === undefined) throw invalid('That journal entry cannot be undone.')
       const map = await loadEntriesMap()
       const current = map.get(key) ?? null
+      const undone = new Set(rows.map(row => row.undoes).filter(Boolean))
+      if (rows.slice(rows.indexOf(target) + 1).some(row => row.key === key && row.op !== 'undo' && !undone.has(row.id))) {
+        throw invalid(`User Profile key "${key}" has changed since that record; undo the newer change first.`, 'user-profile/conflict')
+      }
       const expectedAfter = target.after ?? null
       if (expectedAfter === null) {
         if (current !== null) {
@@ -1376,12 +1385,6 @@ export function install(rt) {
     ?? rt.taskOwners?.get(sessionId)?.roomId
     ?? rt.pastOwners?.get(sessionId)?.roomId
 
-  const projectForRoom = (roomId, text) => (
-    roomId === undefined
-      ? text
-      : (rt.redactGroupVault?.(rt.sessionOfRoom?.(rt.roomOf?.(roomId)), text) ?? text)
-  )
-
   const formatEntryLine = (entry) => {
     const tags = entry.tags?.length ? ` tags:[${entry.tags.join(', ')}]` : ''
     const until = entry.until ? ` until:${entry.until}` : ''
@@ -1418,12 +1421,13 @@ export function install(rt) {
     output,
     async execute(args, exec) {
       await rt.load()
-      const sessionId = exec.agent?.id
+      const sessionId = await rt.vaultStorage?.executionGroup?.(exec) ?? exec.agent?.id
       const botId = rt.selfOf?.(sessionId)
       const bot = botId === undefined ? undefined : rt.botOf?.(botId)
       if (bot === undefined) throw invalid('Only Bots on the team can use user_profile.')
-      const roomId = roomIdOf(sessionId)
-      if (roomId !== undefined) await rt.loadSecrets?.().catch(() => {})
+      const roomId = rt.vaultStorage?.groupRoomOf?.(sessionId) ?? roomIdOf(sessionId)
+      if (roomId !== undefined) await rt.loadSecrets?.()
+      const projectForRoom = (room, text) => room === undefined ? text : (rt.redactGroupVault?.(sessionId, text) ?? text)
       const action = String(args.action ?? '').trim().toLowerCase()
 
       if (action === 'get') {
@@ -1599,6 +1603,8 @@ export function userProfileRoutes(rt) {
         assertLocal(remote)
         await rt.load()
         return await rt.userProfile.set({
+          createOnly: body?.createOnly === true,
+          expectedRevision: body?.expectedRevision,
           key: body?.key,
           value: body?.value,
           kind: body?.kind,

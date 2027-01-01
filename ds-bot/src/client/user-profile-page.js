@@ -151,6 +151,7 @@ function ProfileEntryEditor({
   const [valueText, setValueText] = useState(() => (Array.isArray(initial?.value) ? initial.value.join('\n') : formatValue(initial?.value)))
   const [tagsText, setTagsText] = useState(() => (Array.isArray(initial?.tags) ? initial.tags.join(', ') : ''))
   const [until, setUntil] = useState(initial?.until ?? '')
+  const [editingRevision] = useState(initial?.revision)
   const [pinned, setPinned] = useState(initial?.pinned === true)
   const [always, setAlways] = useState(initial?.always === true)
   const [reason, setReason] = useState('')
@@ -186,7 +187,8 @@ function ProfileEntryEditor({
     setLocalError('')
     try {
       const ok = await onSave({
-        key: fullKey,
+        key: fullKey.trim().toLowerCase().replace(/\s+/g, '_'),
+        ...(isNew ? { createOnly: true } : { expectedRevision: editingRevision }),
         value: parsedValue,
         kind,
         tags: parseTags(tagsText),
@@ -337,7 +339,7 @@ function ProfileEntryRow({
 }) {
   const [busyField, setBusyField] = useState('')
   const actor = actorInfo(entry.updatedBy, roster)
-  const expired = isExpired(entry.until)
+  const expired = entry.expired ?? isExpired(entry.until)
   const tags = Array.isArray(entry.tags) ? entry.tags : []
   const atAlwaysCap = !entry.always
     && (alwaysStats.count >= alwaysStats.maxCount
@@ -671,16 +673,7 @@ export function UserProfilePage({ roster, actions, run, Section = SettingSection
 
   const quickToggle = async (entry, patch) => {
     if (readOnly || typeof actions?.userProfileRpc !== 'function') return
-    const ok = await run(actions.userProfileRpc('set', {
-      key: entry.key,
-      value: entry.value,
-      kind: entry.kind,
-      tags: entry.tags,
-      pinned: entry.pinned,
-      always: entry.always,
-      until: entry.until ?? null,
-      ...patch,
-    }))
+    const ok = await run(actions.userProfileRpc('set', { key: entry.key, ...patch }))
     if (ok) reloadCurrent()
   }
 
