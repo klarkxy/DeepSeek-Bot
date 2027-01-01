@@ -27,14 +27,22 @@ test('Deep View flows stay readable and inactive tabs do not request the map run
       import { checkShownView } from './src/deep-view/core.js'
       const nodes = ['Load', 'Check', 'Save', 'Finish'].map(label => ({ id: label, label, detail: label + ' details' }))
       const edges = nodes.slice(1).map((node, i) => ({ from: nodes[i].id, to: node.id }))
-      const { view } = checkShownView('A run', { type: 'tabs', children: [
-        { type: 'stack', label: 'Process', children: [{ type: 'flow', id: 'stage', nodes, edges }] },
-        { type: 'stack', label: 'Places', children: [{ type: 'map', locations: [{ id: 'sh', label: 'Shanghai', coordinates: [121, 31] }] }] },
-      ] })
-      createRoot(document.querySelector('main')).render(<DvuiRoot>
-        <style>{DEEP_VIEW_CSS + DIALOG_CSS}</style>
-        <WidgetView Dialog={Dialog} view={view} ask={item => { document.title = item.label }} />
-      </DvuiRoot>)
+      const root = createRoot(document.querySelector('main'))
+      window.updateFlow = () => {
+        nodes[1] = { ...nodes[1], label: 'Validate' }
+        render()
+      }
+      function render() {
+        const { view } = checkShownView('A run', { type: 'tabs', children: [
+          { type: 'stack', label: 'Process', children: [{ type: 'flow', id: 'stage', nodes, edges }] },
+          { type: 'stack', label: 'Places', children: [{ type: 'map', locations: [{ id: 'sh', label: 'Shanghai', coordinates: [121, 31] }] }] },
+        ] })
+        root.render(<DvuiRoot>
+          <style>{DEEP_VIEW_CSS + DIALOG_CSS}</style>
+          <WidgetView Dialog={Dialog} view={view} ask={item => { document.title = item.label }} />
+        </DvuiRoot>)
+      }
+      render()
     ` },
     bundle: true, write: false,
     plugins: [{ name: 'plugin-loader', setup(b) {
@@ -84,6 +92,12 @@ test('Deep View flows stay readable and inactive tabs do not request the map run
   await dragNode(selected)
   await page.mouse.up()
   assert.notEqual(await selected.getAttribute('transform'), position)
+  await dragNode(selected)
+  await page.evaluate(() => window.updateFlow())
+  const updated = page.locator('.dvui-flow-node[aria-label="Validate"]')
+  await updated.waitFor()
+  await page.mouse.up()
+  assert.equal(await updated.getAttribute('aria-pressed'), 'true')
   assert.equal(maps, 0)
   await page.getByRole('tab', { name: 'Places' }).click()
   await page.locator('.dvui-map-frame[data-unavailable]').waitFor()

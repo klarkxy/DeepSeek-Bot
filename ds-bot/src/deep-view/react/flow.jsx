@@ -35,7 +35,8 @@ export function FlowView({ node, lookup, setInput, t = english, editable = true,
   const cancelDrag = () => {
     drag.current = null
     fixed.current = undefined
-    suppressClick.current = false
+    // A patched graph can retain the captured node. Ignore the synthetic click
+    // on release until the next pointerdown starts a new gesture.
   }
   // Recompiled fences can supply equivalent arrays on every input change.
   const graphKey = useMemo(() => JSON.stringify(graph), [graph])
