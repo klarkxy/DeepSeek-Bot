@@ -1537,6 +1537,7 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
 })
 
 test('parseOtpauthTotpUri tolerates malformed percent-encoding in URI path without throwing URIError', () => {
+  assert.equal(parseOtpauthTotpUri(`otpauth://totp/App:user?secret=${TEST_B32_SEED}&period=3`).period, 3)
   const parsed1 = parseOtpauthTotpUri(`otpauth://totp/100%App:user?secret=${TEST_B32_SEED}`)
   assert.ok(parsed1)
   assert.equal(parsed1.secret, TEST_B32_SEED)

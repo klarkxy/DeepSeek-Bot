@@ -8,6 +8,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { generateTotp, generateTotpForBlindFill, normalizeTotpConfig } from './totp.js'
 import { createTrackedMap } from './live-versions.js'
 import { output } from './tools.js'
+import { MIN_VALUE } from './secrets.js'
 
 export const ACCOUNT_AUTH_METHODS = Object.freeze(['password', 'oauth', 'magic_link'])
 export const ACCOUNT_OWNERS = Object.freeze(['agent', 'user'])
@@ -309,6 +310,7 @@ function cleanRecoveryCodes(raw) {
     const text = String(item ?? '').trim()
     if (text === '') continue
     if (text.includes('\0')) throw codedError('bot/invalid', 'Recovery codes cannot contain null bytes.')
+    if (text.length < MIN_VALUE) throw codedError('bot/invalid', `Recovery codes must have at least ${MIN_VALUE} characters.`)
     if (text.length > MAX_RECOVERY_CODE_LENGTH) {
       throw codedError('bot/invalid', `Recovery codes can have at most ${MAX_RECOVERY_CODE_LENGTH} characters.`)
     }
@@ -326,7 +328,7 @@ function cleanRecoveryCodes(raw) {
 function cleanPasswordValue(raw) {
   if (typeof raw !== 'string') throw codedError('bot/invalid', 'Password must be a string.')
   if (raw.includes('\0')) throw codedError('bot/invalid', 'Password cannot contain null bytes.')
-  if (raw.length === 0) throw codedError('bot/invalid', 'Password cannot be empty.')
+  if (raw.trim().length < MIN_VALUE) throw codedError('bot/invalid', `Password must have at least ${MIN_VALUE} characters.`)
   if (raw.length > MAX_PASSWORD_LENGTH) {
     throw codedError('bot/invalid', `Password can have at most ${MAX_PASSWORD_LENGTH} characters.`)
   }
@@ -480,10 +482,9 @@ export function install(rt) {
     const sessionId = groupId ?? taskId ?? liveId ?? ownerId ?? ids[0]
     let roomId
     for (const id of ids) {
-      const candidate = rt.groupOwners?.get(id)?.roomId
-        ?? rt.roomOwners?.get(id)
-        ?? rt.taskOwners?.get(id)?.roomId
-        ?? rt.pastOwners?.get(id)?.roomId
+      const candidate = storage()?.groupRoomOf?.(id) ?? rt.groupOwners?.get(id)?.roomId
+        ?? rt.roomOwners?.get(id) ?? rt.workerOwners?.get(id)?.roomId
+        ?? rt.taskOwners?.get(id)?.roomId ?? rt.pastOwners?.get(id)?.roomId
       if (typeof candidate === 'string' && candidate !== '') {
         roomId = candidate
         break
@@ -804,6 +805,7 @@ export function install(rt) {
   }
 
   async function vaultResolveCredential({ botId, accountId, field, pageOrigin, frameOrigin, signal } = {}) {
+    if (rt.inScheduledCheck?.()) return { ok: false, code: 'forbidden', message: 'Scheduled checks cannot fill vault credentials.' }
     const st = storage()
     if (!st) return { ok: false, code: 'vault_unavailable', message: 'Account vault storage is unavailable.' }
     await st.load()
@@ -844,7 +846,7 @@ export function install(rt) {
       }
       value = account.identifier
     } else if (field === 'password') {
-      if (typeof creds.password !== 'string' || creds.password.length === 0) {
+      if (typeof creds.password !== 'string' || creds.password.trim().length < MIN_VALUE) {
         return { ok: false, code: 'missing_credential', message: 'No password is saved on this account.' }
       }
       value = creds.password
@@ -900,7 +902,9 @@ export function install(rt) {
         return { ok: false, code: 'vault_read_only', message: readOnly }
       }
       pruneExpiredRecoveryReservations()
-      const remaining = Array.isArray(creds.recoveryCodes) ? creds.recoveryCodes : []
+      const remaining = Array.isArray(creds.recoveryCodes)
+        ? creds.recoveryCodes.filter(code => typeof code === 'string' && code.trim().length >= MIN_VALUE)
+        : []
       const used = Array.isArray(creds.usedRecoveryCodes) ? creds.usedRecoveryCodes : []
       if (remaining.length === 0) {
         if (used.length > 0) {

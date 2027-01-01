@@ -531,7 +531,7 @@ test('Private Bot one-way boundary: can read, requires approval card on explicit
 })
 
 test('always:true hard cap (5 entries / 300 chars), OWN_MEMORY_SOURCE merge, and MEMORY_RECALL_SOURCE BM25 recall', async (t) => {
-  const { ctx, callRoute, stop } = start()
+  const { ctx, rt, callRoute, stop } = start()
   t.after(() => stop())
 
   // 0 always entries -> OWN_MEMORY_SOURCE has NO user profile section (0 bytes added)
@@ -568,6 +568,8 @@ test('always:true hard cap (5 entries / 300 chars), OWN_MEMORY_SOURCE merge, and
   assert.ok(ownMsg)
   assert.match(textOf(ownMsg), /## User profile \(always\)/)
   assert.match(textOf(ownMsg), /- interests\.item_1: v1/)
+
+  assert.match(rt.freshMemoryView('m1').own, /- interests\.item_1: v1/, 'CLI rebuild includes always entries')
 
   // Matching query plugs User Profile BM25 hit into existing ds-bot-memory-recall
   const recallMsg = step1.messages.find(m => m.source?.kind === 'ds-bot-memory-recall')

@@ -344,7 +344,7 @@ export function parseOtpauthTotpUri(rawUri) {
   const rawDigits = Number(parsed.searchParams.get('digits'))
   const digits = rawDigits === 8 ? 8 : 6
   const rawPeriod = Number(parsed.searchParams.get('period'))
-  const period = Number.isInteger(rawPeriod) && rawPeriod >= 5 && rawPeriod <= 300 ? rawPeriod : 30
+  const period = Number.isInteger(rawPeriod) && rawPeriod >= 1 && rawPeriod <= 300 ? rawPeriod : 30
 
   return {
     otpauthUri: uri,

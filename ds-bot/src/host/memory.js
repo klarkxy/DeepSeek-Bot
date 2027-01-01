@@ -1926,12 +1926,14 @@ export function install(rt) {
     const team = sectionRead(join(dirOf(TEAM), MAIN))
     const ownTopics = sectionTopics(own)
     const teamTopics = sectionTopics(TEAM)
+    const profileAlways = rt.userProfile?.alwaysBlockSync?.()
     const lines = [
       OWN_HEADING,
       ...sectionEntries(main, ownTopics.lines, bot),
       '',
       '## Team memory, shared by every Bot (team/MEMORY.md)',
       ...sectionEntries(team, teamTopics.lines, bot),
+      ...(profileAlways ? ['', profileAlways.trim()] : []),
     ]
     return { text: lines.join('\n'), failed: main.failed !== undefined || team.failed !== undefined || ownTopics.failed === true || teamTopics.failed === true }
   }

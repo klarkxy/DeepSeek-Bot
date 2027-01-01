@@ -240,7 +240,7 @@ export function SettingsPages({ page, id, roster, actions: hostActions, useUpdat
   const hasServices = actions.deepseekServices !== undefined
   const hasVoice = actions.voiceStatus !== undefined
   const hasAnyAccount = hasSection(dsh, 'account') || typeof actions.cloudAuthStatus === 'function'
-  const hasUserProfile = typeof actions.userProfileList === 'function' || typeof actions.userProfileRpc === 'function'
+  const hasUserProfile = typeof actions.userProfileRpc === 'function'
   const hasWebSearch = hasSection(dsh, 'web-search')
   const ownWindow = dsh?.ownWindow ?? (dsh === undefined)
   const pageAvailable = settingsPageAvailable({ actions, dsh })

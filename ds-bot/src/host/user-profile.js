@@ -12,6 +12,7 @@
 //   obtain explicit user approval showing exact key/value on explicit set/delete.
 // - Every write passes both `looksSecret()` and `rt.containsVaultPlaintext()`.
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { appendFile, mkdir, open as openFile, readFile, stat, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
@@ -1038,7 +1039,18 @@ export function install(rt) {
 
   // Compact block merged into `OWN_MEMORY_SOURCE` snapshot (0 bytes when no `always: true` entries).
   async function userProfileAlwaysBlock() {
-    const map = await loadEntriesMap()
+    return formatAlwaysBlock(await loadEntriesMap())
+  }
+
+  function alwaysBlockSync() {
+    try {
+      return formatAlwaysBlock(parseProfileData(readFileSync(profilePath, 'utf8')))
+    } catch {
+      return ''
+    }
+  }
+
+  function formatAlwaysBlock(map) {
     if (map.size === 0) return ''
     const day = today()
     const active = [...map.values()]
@@ -1550,6 +1562,7 @@ export function install(rt) {
       }),
       history: readHistory,
       undo: undoJournal,
+      alwaysBlockSync,
     },
     userProfileRecall,
     userProfileAlwaysBlock,

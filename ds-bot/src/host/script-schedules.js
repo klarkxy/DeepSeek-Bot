@@ -740,6 +740,10 @@ export function createScriptSchedules(rt) {
         if (args === undefined || args === null || typeof args !== 'object' || Array.isArray(args)) {
           throw new Error(`Tool ${toolName} expects a JSON object argument`)
         }
+        // Reject before worker IPC, whose callback may run outside scriptCheckScope.
+        if (toolName === 'browser_type' && args.credential != null) {
+          throw new Error('Scheduled checks cannot fill vault credentials.')
+        }
         const callId = `${rootCallId}:${callCount}`
         if (pipeline !== null) {
           const prepared = await pipeline.prepare({

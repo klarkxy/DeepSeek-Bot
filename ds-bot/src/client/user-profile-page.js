@@ -168,14 +168,11 @@ function ProfileEntryEditor({
   const keyReady = isNew ? isValidProfileKey(fullKey) : true
   const untilTrimmed = until.trim()
   const untilValid = untilTrimmed === '' || /^\d{4}-\d{2}-\d{2}$/.test(untilTrimmed)
-  const ready = keyReady && hasValue && untilValid && !busy && !disabled
-
-  const projectedLineChars = alwaysLineChars(fullKey, parsedValue)
-  const atAlwaysCap = !initial?.always
-    && !always
-    && (alwaysStats.count >= alwaysStats.maxCount
-      || alwaysStats.chars >= alwaysStats.maxChars
-      || alwaysStats.chars + projectedLineChars > alwaysStats.maxChars)
+  const previousChars = initial?.always ? alwaysLineChars(initial.key, initial.value) : 0
+  const projectedChars = alwaysStats.chars - previousChars + alwaysLineChars(fullKey, parsedValue)
+  const exceedsCap = (!initial?.always && alwaysStats.count >= alwaysStats.maxCount) || projectedChars > alwaysStats.maxChars
+  const atAlwaysCap = !always && exceedsCap
+  const ready = keyReady && hasValue && untilValid && !busy && !disabled && !(always && exceedsCap)
 
   const pickNamespace = (nextNs) => {
     setNs(nextNs)
@@ -444,14 +441,14 @@ function HistoryDrawer({ open, onClose, roster, actions, readOnly, onUndone }) {
   const aliveRef = useRef(true)
 
   const load = useCallback(async (nextCursor) => {
-    if (typeof actions?.userProfileHistory !== 'function') {
+    if (typeof actions?.userProfileRpc !== 'function') {
       setRows([])
       return
     }
     const ticket = ++latestRef.current
     try {
       setError('')
-      const page = await actions.userProfileHistory({ limit: 50, ...(nextCursor ? { cursor: nextCursor } : {}) })
+      const page = await actions.userProfileRpc('history', { limit: 50, ...(nextCursor ? { cursor: nextCursor } : {}) })
       if (!aliveRef.current || ticket !== latestRef.current) return
       const list = Array.isArray(page?.entries) ? page.entries : (Array.isArray(page?.rows) ? page.rows : [])
       setRows(prev => (nextCursor ? [...(prev ?? []), ...list] : list))
@@ -467,6 +464,8 @@ function HistoryDrawer({ open, onClose, roster, actions, readOnly, onUndone }) {
     aliveRef.current = true
     if (open) {
       setRows(null)
+      setPaging(false)
+      setUndoingId('')
       setCursor(null)
       setError('')
       void load()
@@ -478,11 +477,11 @@ function HistoryDrawer({ open, onClose, roster, actions, readOnly, onUndone }) {
 
   const undo = async (item) => {
     const journalId = item?.id ?? item?.journalId
-    if (!journalId || readOnly || undoingId || typeof actions?.userProfileUndo !== 'function') return
+    if (!journalId || readOnly || undoingId || typeof actions?.userProfileRpc !== 'function') return
     setUndoingId(journalId)
     setError('')
     try {
-      await actions.userProfileUndo(journalId)
+      await actions.userProfileRpc('undo', { journalId })
       await load()
       onUndone?.()
     } catch (failure) {
@@ -574,21 +573,7 @@ function HistoryDrawer({ open, onClose, roster, actions, readOnly, onUndone }) {
               : null)))
 }
 
-function resolveProfileActions(raw) {
-  if (!raw || typeof raw.userProfileRpc !== 'function') return raw
-  const rpc = raw.userProfileRpc
-  return {
-    ...raw,
-    userProfileList: raw.userProfileList ?? ((query = {}) => rpc('list', query)),
-    userProfileSet: raw.userProfileSet ?? (payload => rpc('set', payload)),
-    userProfileDelete: raw.userProfileDelete ?? ((key, reason) => rpc('delete', { key, ...(reason ? { reason } : {}) })),
-    userProfileHistory: raw.userProfileHistory ?? ((opts = {}) => rpc('history', opts)),
-    userProfileUndo: raw.userProfileUndo ?? (journalId => rpc('undo', { journalId })),
-  }
-}
-
-export function UserProfilePage({ roster, actions: rawActions, run, Section = SettingSection }) {
-  const actions = useMemo(() => resolveProfileActions(rawActions), [rawActions])
+export function UserProfilePage({ roster, actions, run, Section = SettingSection }) {
   const readOnly = Boolean(roster?.readOnly)
   const [entries, setEntries] = useState([])
   const [allTags, setAllTags] = useState([])
@@ -607,8 +592,8 @@ export function UserProfilePage({ roster, actions: rawActions, run, Section = Se
   const latestRef = useRef(0)
   const aliveRef = useRef(true)
 
-  const refresh = useCallback(async ({ searchQuery = '', ns = 'all', tag = '' } = {}) => {
-    if (typeof actions?.userProfileList !== 'function') {
+  const refresh = useCallback(async ({ searchQuery = '', ns = 'all', tag = '', metadataOnly = false } = {}) => {
+    if (typeof actions?.userProfileRpc !== 'function') {
       setLoading(false)
       return
     }
@@ -618,11 +603,11 @@ export function UserProfilePage({ roster, actions: rawActions, run, Section = Se
       if (searchQuery.trim() !== '') params.query = searchQuery.trim()
       if (ns !== 'all') params.prefix = `${ns}.`
       if (tag !== '') params.tag = tag
-      const res = await actions.userProfileList(params)
+      const res = await actions.userProfileRpc('list', params)
       if (!aliveRef.current || ticket !== latestRef.current) return
       const list = Array.isArray(res?.entries) ? res.entries : []
       setError('')
-      setEntries(list)
+      if (!metadataOnly) setEntries(list)
       if (res?.counts && typeof res.counts === 'object' && searchQuery.trim() === '' && ns === 'all' && tag === '') {
         setCounts(res.counts)
       }
@@ -649,30 +634,33 @@ export function UserProfilePage({ roster, actions: rawActions, run, Section = Se
     }
   }, [actions])
 
+  // Mutations may finish after the user has changed filters. Let the current
+  // render own both the refresh and its cancellation, including the debounce.
+  const [revision, setRevision] = useState(0)
+  const reloadCurrent = useCallback(() => setRevision(value => value + 1), [])
+  const loadedRevision = useRef(0)
   useEffect(() => {
     aliveRef.current = true
-    const delay = query.trim() === '' ? 0 : 180
-    const timer = setTimeout(() => {
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      if (loadedRevision.current !== revision && (query.trim() || selectedNs !== 'all' || selectedTag)) {
+        await refresh({ metadataOnly: true })
+        if (cancelled) return
+      }
+      loadedRevision.current = revision
       void refresh({ searchQuery: query, ns: selectedNs, tag: selectedTag })
-    }, delay)
+    }, query.trim() === '' ? 0 : 180)
     return () => {
+      cancelled = true
       clearTimeout(timer)
+      latestRef.current += 1
       aliveRef.current = false
     }
-  }, [query, selectedNs, selectedTag, refresh])
-
-  const reloadCurrent = useCallback(() => {
-    void refresh({ searchQuery: '', ns: 'all', tag: '' }).then(() => {
-      if (query.trim() !== '' || selectedNs !== 'all' || selectedTag !== '') {
-        return refresh({ searchQuery: query, ns: selectedNs, tag: selectedTag })
-      }
-      return undefined
-    })
-  }, [refresh, query, selectedNs, selectedTag])
+  }, [query, selectedNs, selectedTag, refresh, revision])
 
   const saveEntry = async (payload) => {
-    if (readOnly || typeof actions?.userProfileSet !== 'function') return false
-    const ok = await run(actions.userProfileSet(payload))
+    if (readOnly || typeof actions?.userProfileRpc !== 'function') return false
+    const ok = await run(actions.userProfileRpc('set', payload))
     if (ok) {
       setAdding(false)
       setEditingKey(null)
@@ -682,8 +670,8 @@ export function UserProfilePage({ roster, actions: rawActions, run, Section = Se
   }
 
   const quickToggle = async (entry, patch) => {
-    if (readOnly || typeof actions?.userProfileSet !== 'function') return
-    const ok = await run(actions.userProfileSet({
+    if (readOnly || typeof actions?.userProfileRpc !== 'function') return
+    const ok = await run(actions.userProfileRpc('set', {
       key: entry.key,
       value: entry.value,
       kind: entry.kind,
@@ -697,10 +685,10 @@ export function UserProfilePage({ roster, actions: rawActions, run, Section = Se
   }
 
   const confirmDelete = async () => {
-    if (!deletingEntry || readOnly || deleteBusy || typeof actions?.userProfileDelete !== 'function') return
+    if (!deletingEntry || readOnly || deleteBusy || typeof actions?.userProfileRpc !== 'function') return
     setDeleteBusy(true)
     try {
-      const ok = await run(actions.userProfileDelete(deletingEntry.key, t('Deleted in Settings')))
+      const ok = await run(actions.userProfileRpc('delete', { key: deletingEntry.key, reason: t('Deleted in Settings') }))
       if (ok) {
         setDeletingEntry(null)
         reloadCurrent()

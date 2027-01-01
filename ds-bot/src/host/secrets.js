@@ -3133,6 +3133,7 @@ export function install(rt) {
   }
 
   const vaultStorage = {
+    groupRoomOf,
     getAccounts: () => structuredClone(accounts),
     setAccounts: (next) => {
       if (!Array.isArray(next)) throw new TypeError('accounts must be an array')

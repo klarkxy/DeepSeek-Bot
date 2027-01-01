@@ -152,6 +152,9 @@ async function withEnv(vars, run) {
 }
 
 async function waitForSignupAsk(rt, timeoutMs = 5000) {
+  // The first tool call also boots the team and probes browser providers. Only
+  // measure the approval wait once that shared runtime initialization is done.
+  await rt.load()
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const asks = rt.vaultSignupAsksView()
@@ -392,6 +395,23 @@ test('redactor and containsVaultPlaintext cover passwords, passwordHistory, totp
   })
   assert.equal(created.ok, true)
   assert.equal((await bench.callVault('vault-account-update', { id: created.value.account.id, password: pwNew })).ok, true)
+
+  const id = created.value.account.id
+  for (const patch of [{ password: 'abc' }, { recoveryCodes: ['123'] }]) {
+    const rejected = await bench.callVault('vault-account-update', { id, ...patch })
+    assert.equal(rejected.error?.code, 'bot/invalid')
+  }
+  const previousCheck = bench.rt.inScheduledCheck
+  bench.rt.inScheduledCheck = () => true
+  try {
+    const origin = 'https://example.com'
+    for (const field of ['password', 'totp', 'recovery_code']) {
+      const result = await bench.rt.vaultResolveCredential({ botId: 'b2', accountId: id, field, pageOrigin: origin, frameOrigin: origin })
+      assert.equal(result.code, 'forbidden')
+    }
+  } finally {
+    bench.rt.inScheduledCheck = previousCheck
+  }
 
   // Global redactor masks current password, historical password, TOTP seed (raw + 4-char grouped/hyphenated, upper & lower), and recovery code.
   assert.equal(bench.rt.redactSecrets(`pw=${pwNew}`), 'pw=[secret:VAULT_PASSWORD]')
@@ -1010,6 +1030,15 @@ test('Private Bot isolation and group session masking are strictly enforced', as
   assert.equal(headerGroupList.includes(b2Acc.value.account.id), true)
   assert.equal(headerGroupList.includes('alice-private@example.com'), false)
   assert.equal(headerGroupList.includes('Sensitive Label'), false)
+
+  bench.rt.workerOwners.set('group-worker', { roomId: 'r1', botId: 'b2' })
+  const workerPrep = bench.tool({ action: 'prepare', origins: ['worker.example.org'] }, 'b2', {
+    agent: { id: 'b2', session: { id: 'group-worker' } },
+  })
+  const workerAsk = await waitForSignupAsk(bench.rt)
+  assert.equal(workerAsk.roomId, 'r1')
+  await bench.callVault('vault-signup-answer', { id: workerAsk.id, choice: 'deny-once' })
+  await workerPrep
 
   const sessionGroupPrep = bench.tool({
     action: 'prepare',

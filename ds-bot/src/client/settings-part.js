@@ -49,7 +49,7 @@ export function settingsPageAvailable({ actions, dsh }) {
     && (key !== 'deepseek-services' || actions.deepseekServices !== undefined)
     && (key !== 'voice' || actions.voiceStatus !== undefined)
     && (key !== 'account' || hasSection(dsh, 'account') || typeof actions.cloudAuthStatus === 'function')
-    && (key !== 'user-profile' || typeof actions.userProfileList === 'function' || typeof actions.userProfileRpc === 'function')
+    && (key !== 'user-profile' || typeof actions.userProfileRpc === 'function')
     && (key !== 'web-search' || hasSection(dsh, 'web-search'))
     && (key !== 'shortcuts' || ownWindow)
 }

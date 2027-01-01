@@ -76980,9 +76980,9 @@ function TotpPreview({ accountId, actions }) {
   const copyTimer = (0, import_react51.useRef)(0);
   const alive = (0, import_react51.useRef)(true);
   const fetchCode = (0, import_react51.useCallback)(async () => {
-    if (typeof actions?.vaultAccountReveal !== "function") return;
+    if (typeof actions?.vaultRpc !== "function") return;
     try {
-      const res = await actions.vaultAccountReveal(accountId, "totp");
+      const res = await actions.vaultRpc("account-reveal", { id: accountId, field: "totp" });
       if (!alive.current) return;
       const period = Number(res?.period) > 0 ? Number(res.period) : 30;
       const rem = Number.isFinite(res?.remainingSec) ? Math.max(0, Math.ceil(res.remainingSec)) : period;
@@ -77096,10 +77096,10 @@ function AccountEditForm({ account, accounts, roster, actions, run: run2, disabl
   const origins = parseOrigins(originsText);
   const ready = origins.length > 0 && identifier.trim() !== "" && !busy && !disabled;
   const generatePassword = async () => {
-    if (disabled || busy || typeof actions?.vaultGeneratePassword !== "function") return;
+    if (disabled || busy || typeof actions?.vaultRpc !== "function") return;
     setLocalError("");
     try {
-      const res = await actions.vaultGeneratePassword({ length: 20, symbols: true });
+      const res = await actions.vaultRpc("account-generate-password", { length: 20, symbols: true });
       if (typeof res?.password === "string" && res.password !== "") {
         setPassword(res.password);
         setShowDraftPwd(true);
@@ -77117,7 +77117,7 @@ function AccountEditForm({ account, accounts, roster, actions, run: run2, disabl
     });
   };
   const save = async () => {
-    if (!ready || typeof actions?.vaultAccountUpdate !== "function") return;
+    if (!ready || typeof actions?.vaultRpc !== "function") return;
     setBusy(true);
     setLocalError("");
     const patch = {
@@ -77140,7 +77140,7 @@ function AccountEditForm({ account, accounts, roster, actions, run: run2, disabl
     const recoveryCodes = parseLines(recoveryText);
     if (recoveryCodes.length > 0) patch.recoveryCodes = recoveryCodes;
     try {
-      const ok = await run2(actions.vaultAccountUpdate(patch));
+      const ok = await run2(actions.vaultRpc("account-update", patch, true));
       if (ok) {
         setPassword("");
         setTotpInput("");
@@ -77339,10 +77339,10 @@ function AddAccountForm({ accounts, roster, actions, run: run2, disabled, onDone
   const origins = parseOrigins(originsText);
   const ready = origins.length > 0 && identifier.trim() !== "" && !busy && !disabled;
   const generatePassword = async () => {
-    if (disabled || busy || typeof actions?.vaultGeneratePassword !== "function") return;
+    if (disabled || busy || typeof actions?.vaultRpc !== "function") return;
     setLocalError("");
     try {
-      const res = await actions.vaultGeneratePassword({ length: 20, symbols: true });
+      const res = await actions.vaultRpc("account-generate-password", { length: 20, symbols: true });
       if (typeof res?.password === "string" && res.password !== "") {
         setPassword(res.password);
         setShowPwd(true);
@@ -77360,7 +77360,7 @@ function AddAccountForm({ accounts, roster, actions, run: run2, disabled, onDone
     });
   };
   const submit = async () => {
-    if (!ready || typeof actions?.vaultAccountCreate !== "function") return;
+    if (!ready || typeof actions?.vaultRpc !== "function") return;
     setBusy(true);
     setLocalError("");
     const payload = {
@@ -77381,7 +77381,7 @@ function AddAccountForm({ accounts, roster, actions, run: run2, disabled, onDone
     const recoveryCodes = parseLines(recoveryText);
     if (recoveryCodes.length > 0) payload.recoveryCodes = recoveryCodes;
     try {
-      const ok = await run2(actions.vaultAccountCreate(payload));
+      const ok = await run2(actions.vaultRpc("account-create", payload, true));
       if (ok) {
         setPassword("");
         setTotpInput("");
@@ -77577,8 +77577,13 @@ function AccountRow({
   const [busyStatus, setBusyStatus] = (0, import_react51.useState)(false);
   const copyTimer = (0, import_react51.useRef)(0);
   const archiveTimer = (0, import_react51.useRef)(0);
+  const revealEpoch = (0, import_react51.useRef)(0);
+  (0, import_react51.useLayoutEffect)(() => () => {
+    revealEpoch.current += 1;
+  }, [open, account.id]);
   (0, import_react51.useEffect)(() => {
     if (!open) {
+      setRevealing("");
       setEditing(false);
       setConfirmDelete(false);
       setRevealedPwd(null);
@@ -77625,16 +77630,18 @@ function AccountRow({
       setPwdCountdown(0);
       return;
     }
-    if (typeof actions?.vaultAccountReveal !== "function") return;
+    if (typeof actions?.vaultRpc !== "function") return;
     setRevealing("password");
     setRevealError("");
+    const epoch = revealEpoch.current;
     try {
-      const res = await actions.vaultAccountReveal(account.id, "password");
+      const res = await actions.vaultRpc("account-reveal", { id: account.id, field: "password" });
+      if (epoch !== revealEpoch.current) return;
       setRevealedPwd(typeof res?.password === "string" ? res.password : "");
     } catch (failure) {
-      setRevealError(hostText(failure?.message ?? String(failure)));
+      if (epoch === revealEpoch.current) setRevealError(hostText(failure?.message ?? String(failure)));
     } finally {
-      setRevealing("");
+      if (epoch === revealEpoch.current) setRevealing("");
     }
   };
   const copyPasswordDirect = async () => {
@@ -77642,18 +77649,20 @@ function AccountRow({
       if (await writeClipboardText(revealedPwd)) markCopied("password");
       return;
     }
-    if (typeof actions?.vaultAccountReveal !== "function") return;
+    if (typeof actions?.vaultRpc !== "function") return;
     setRevealing("copy-password");
     setRevealError("");
+    const epoch = revealEpoch.current;
     try {
-      const res = await actions.vaultAccountReveal(account.id, "password");
+      const res = await actions.vaultRpc("account-reveal", { id: account.id, field: "password" });
+      if (epoch !== revealEpoch.current) return;
       if (typeof res?.password === "string" && res.password !== "") {
         if (await writeClipboardText(res.password)) markCopied("password");
       }
     } catch (failure) {
-      setRevealError(hostText(failure?.message ?? String(failure)));
+      if (epoch === revealEpoch.current) setRevealError(hostText(failure?.message ?? String(failure)));
     } finally {
-      setRevealing("");
+      if (epoch === revealEpoch.current) setRevealing("");
     }
   };
   const toggleRecoveryCodes = async () => {
@@ -77661,17 +77670,19 @@ function AccountRow({
       setRecoveryCodes(null);
       return;
     }
-    if (typeof actions?.vaultAccountReveal !== "function") return;
+    if (typeof actions?.vaultRpc !== "function") return;
     setRevealing("recovery");
     setRevealError("");
+    const epoch = revealEpoch.current;
     try {
-      const res = await actions.vaultAccountReveal(account.id, "recoveryCodes");
+      const res = await actions.vaultRpc("account-reveal", { id: account.id, field: "recoveryCodes" });
+      if (epoch !== revealEpoch.current) return;
       setRecoveryCodes(Array.isArray(res?.recoveryCodes) ? res.recoveryCodes : []);
       scheduleArchiveHide();
     } catch (failure) {
-      setRevealError(hostText(failure?.message ?? String(failure)));
+      if (epoch === revealEpoch.current) setRevealError(hostText(failure?.message ?? String(failure)));
     } finally {
-      setRevealing("");
+      if (epoch === revealEpoch.current) setRevealing("");
     }
   };
   const toggleHistory = async () => {
@@ -77679,32 +77690,34 @@ function AccountRow({
       setPwdHistory(null);
       return;
     }
-    if (typeof actions?.vaultAccountReveal !== "function") return;
+    if (typeof actions?.vaultRpc !== "function") return;
     setRevealing("history");
     setRevealError("");
+    const epoch = revealEpoch.current;
     try {
-      const res = await actions.vaultAccountReveal(account.id, "passwordHistory");
+      const res = await actions.vaultRpc("account-reveal", { id: account.id, field: "passwordHistory" });
+      if (epoch !== revealEpoch.current) return;
       setPwdHistory(Array.isArray(res?.passwordHistory) ? res.passwordHistory : []);
       scheduleArchiveHide();
     } catch (failure) {
-      setRevealError(hostText(failure?.message ?? String(failure)));
+      if (epoch === revealEpoch.current) setRevealError(hostText(failure?.message ?? String(failure)));
     } finally {
-      setRevealing("");
+      if (epoch === revealEpoch.current) setRevealing("");
     }
   };
   const setAccountStatus = async (status) => {
-    if (readOnly || busyStatus || typeof actions?.vaultAccountUpdate !== "function") return;
+    if (readOnly || busyStatus || typeof actions?.vaultRpc !== "function") return;
     setBusyStatus(true);
     try {
-      const ok = await run2(actions.vaultAccountUpdate({ id: account.id, status }));
+      const ok = await run2(actions.vaultRpc("account-update", { id: account.id, status }, true));
       if (ok) onChanged();
     } finally {
       setBusyStatus(false);
     }
   };
   const removeAccount = async () => {
-    if (readOnly || typeof actions?.vaultAccountDelete !== "function") return;
-    const ok = await run2(actions.vaultAccountDelete(account.id));
+    if (readOnly || typeof actions?.vaultRpc !== "function") return;
+    const ok = await run2(actions.vaultRpc("account-delete", { id: account.id }, true));
     if (ok) onChanged();
   };
   const allowed2 = account.scope === "all" ? [] : Array.isArray(account.scope) ? account.scope.map((id) => roster?.byId?.[id]).filter(Boolean) : [];
@@ -77983,22 +77996,7 @@ function AccountRow({
     ) : null
   );
 }
-function resolveVaultActions(raw) {
-  if (!raw || typeof raw.vaultRpc !== "function") return raw;
-  const rpc = raw.vaultRpc;
-  return {
-    ...raw,
-    vaultAccountsList: raw.vaultAccountsList ?? (() => rpc("accounts-list", {})),
-    vaultAccountCreate: raw.vaultAccountCreate ?? ((payload) => rpc("account-create", payload, true)),
-    vaultAccountUpdate: raw.vaultAccountUpdate ?? ((payload) => rpc("account-update", payload, true)),
-    vaultAccountDelete: raw.vaultAccountDelete ?? ((id) => rpc("account-delete", { id }, true)),
-    vaultAccountReveal: raw.vaultAccountReveal ?? ((id, field) => rpc("account-reveal", { id, field })),
-    vaultGeneratePassword: raw.vaultGeneratePassword ?? ((policy = {}) => rpc("account-generate-password", policy)),
-    vaultSignupRuleDelete: raw.vaultSignupRuleDelete ?? ((payload) => rpc("signup-rule-delete", typeof payload === "string" ? { id: payload } : payload, true))
-  };
-}
-function AccountsSection({ roster, actions: rawActions, run: run2, Section: Section2, readOnly = false }) {
-  const actions = (0, import_react51.useMemo)(() => resolveVaultActions(rawActions), [rawActions]);
+function AccountsSection({ roster, actions, run: run2, Section: Section2, readOnly = false }) {
   const [data, setData] = (0, import_react51.useState)({ locked: false, accounts: [], signupRules: [] });
   const [loadError, setLoadError] = (0, import_react51.useState)("");
   const [openId, setOpenId] = (0, import_react51.useState)(null);
@@ -78011,10 +78009,10 @@ function AccountsSection({ roster, actions: rawActions, run: run2, Section: Sect
   const storeMode = roster?.secretStore?.mode ?? "plaintext";
   const rosterRevision = roster?.revision ?? 0;
   const refresh = (0, import_react51.useCallback)(async () => {
-    if (typeof actions?.vaultAccountsList !== "function") return;
+    if (typeof actions?.vaultRpc !== "function") return;
     const ticket = ++latestRef.current;
     try {
-      const res = await actions.vaultAccountsList();
+      const res = await actions.vaultRpc("accounts-list", {});
       if (!aliveRef.current || ticket !== latestRef.current) return;
       setLoadError("");
       setData({
@@ -78035,8 +78033,8 @@ function AccountsSection({ roster, actions: rawActions, run: run2, Section: Sect
     };
   }, [refresh, storeLocked, storeMode, rosterRevision]);
   const locked = storeLocked || data.locked;
-  const accounts = locked ? [] : data.accounts.length > 0 || typeof actions?.vaultAccountsList === "function" ? data.accounts : roster?.accounts ?? [];
-  const signupRules = locked ? [] : data.signupRules.length > 0 || typeof actions?.vaultAccountsList === "function" ? data.signupRules : roster?.accountSignupRules ?? [];
+  const accounts = locked ? [] : data.accounts.length > 0 || typeof actions?.vaultRpc === "function" ? data.accounts : roster?.accounts ?? [];
+  const signupRules = locked ? [] : data.signupRules.length > 0 || typeof actions?.vaultRpc === "function" ? data.signupRules : roster?.accountSignupRules ?? [];
   const treeRows = (0, import_react51.useMemo)(() => buildAccountTree(accounts, collapsedIds), [accounts, collapsedIds]);
   const toggleTree = (id) => {
     setCollapsedIds((prev) => {
@@ -78047,12 +78045,12 @@ function AccountsSection({ roster, actions: rawActions, run: run2, Section: Sect
     });
   };
   const revokeRule = async (rule) => {
-    if (readOnly || typeof actions?.vaultSignupRuleDelete !== "function") return;
+    if (readOnly || typeof actions?.vaultRpc !== "function") return;
     const key = rule.id ?? `${rule.botId}:${rule.site}`;
     setRevokingKey(key);
     try {
       const payload = rule.id ? { id: rule.id } : { botId: rule.botId, site: rule.site };
-      const ok = await run2(actions.vaultSignupRuleDelete(payload));
+      const ok = await run2(actions.vaultRpc("signup-rule-delete", payload, true));
       if (ok) void refresh();
     } finally {
       if (aliveRef.current) setRevokingKey("");
@@ -79004,7 +79002,7 @@ function SecretsPage({ roster, actions, run: run2, Section: Section2, onDismissT
       secrets.map((secret) => (0, import_react52.createElement)(SecretRow, { key: secret.name, secret, roster, actions, run: run2, readOnly, open: open === secret.name, onToggle: () => setOpen(open === secret.name ? null : secret.name) })),
       adding && !readOnly ? (0, import_react52.createElement)(AddSecret, { actions, run: run2, onDone: () => setAdding(false) }) : null
     ),
-    typeof actions?.vaultAccountsList === "function" || typeof actions?.vaultRpc === "function" || Array.isArray(roster?.accounts) ? (0, import_react52.createElement)(AccountsSection, { key: "accounts", roster, actions, run: run2, Section: Section2, readOnly }) : null,
+    typeof actions?.vaultRpc === "function" || Array.isArray(roster?.accounts) ? (0, import_react52.createElement)(AccountsSection, { key: "accounts", roster, actions, run: run2, Section: Section2, readOnly }) : null,
     (0, import_react52.createElement)(SecretOptionsCard, { key: "options", prefs: roster.prefs, hasExternal, actions, run: run2, Section: Section2, readOnly })
   ];
 }
@@ -119448,9 +119446,11 @@ function ProfileEntryEditor({
   const keyReady = isNew ? isValidProfileKey(fullKey) : true;
   const untilTrimmed = until.trim();
   const untilValid = untilTrimmed === "" || /^\d{4}-\d{2}-\d{2}$/.test(untilTrimmed);
-  const ready = keyReady && hasValue && untilValid && !busy && !disabled;
-  const projectedLineChars = alwaysLineChars(fullKey, parsedValue);
-  const atAlwaysCap = !initial?.always && !always && (alwaysStats.count >= alwaysStats.maxCount || alwaysStats.chars >= alwaysStats.maxChars || alwaysStats.chars + projectedLineChars > alwaysStats.maxChars);
+  const previousChars = initial?.always ? alwaysLineChars(initial.key, initial.value) : 0;
+  const projectedChars = alwaysStats.chars - previousChars + alwaysLineChars(fullKey, parsedValue);
+  const exceedsCap = !initial?.always && alwaysStats.count >= alwaysStats.maxCount || projectedChars > alwaysStats.maxChars;
+  const atAlwaysCap = !always && exceedsCap;
+  const ready = keyReady && hasValue && untilValid && !busy && !disabled && !(always && exceedsCap);
   const pickNamespace = (nextNs) => {
     setNs(nextNs);
     const spec = NAMESPACES.find((item) => item.id === nextNs);
@@ -119788,14 +119788,14 @@ function HistoryDrawer({ open, onClose, roster, actions, readOnly, onUndone }) {
   const latestRef = (0, import_react117.useRef)(0);
   const aliveRef = (0, import_react117.useRef)(true);
   const load = (0, import_react117.useCallback)(async (nextCursor) => {
-    if (typeof actions?.userProfileHistory !== "function") {
+    if (typeof actions?.userProfileRpc !== "function") {
       setRows([]);
       return;
     }
     const ticket = ++latestRef.current;
     try {
       setError("");
-      const page = await actions.userProfileHistory({ limit: 50, ...nextCursor ? { cursor: nextCursor } : {} });
+      const page = await actions.userProfileRpc("history", { limit: 50, ...nextCursor ? { cursor: nextCursor } : {} });
       if (!aliveRef.current || ticket !== latestRef.current) return;
       const list = Array.isArray(page?.entries) ? page.entries : Array.isArray(page?.rows) ? page.rows : [];
       setRows((prev) => nextCursor ? [...prev ?? [], ...list] : list);
@@ -119810,6 +119810,8 @@ function HistoryDrawer({ open, onClose, roster, actions, readOnly, onUndone }) {
     aliveRef.current = true;
     if (open) {
       setRows(null);
+      setPaging(false);
+      setUndoingId("");
       setCursor(null);
       setError("");
       void load();
@@ -119821,11 +119823,11 @@ function HistoryDrawer({ open, onClose, roster, actions, readOnly, onUndone }) {
   if (!shown) return null;
   const undo = async (item) => {
     const journalId = item?.id ?? item?.journalId;
-    if (!journalId || readOnly || undoingId || typeof actions?.userProfileUndo !== "function") return;
+    if (!journalId || readOnly || undoingId || typeof actions?.userProfileRpc !== "function") return;
     setUndoingId(journalId);
     setError("");
     try {
-      await actions.userProfileUndo(journalId);
+      await actions.userProfileRpc("undo", { journalId });
       await load();
       onUndone?.();
     } catch (failure) {
@@ -119941,20 +119943,7 @@ function HistoryDrawer({ open, onClose, roster, actions, readOnly, onUndone }) {
     )
   );
 }
-function resolveProfileActions(raw) {
-  if (!raw || typeof raw.userProfileRpc !== "function") return raw;
-  const rpc = raw.userProfileRpc;
-  return {
-    ...raw,
-    userProfileList: raw.userProfileList ?? ((query = {}) => rpc("list", query)),
-    userProfileSet: raw.userProfileSet ?? ((payload) => rpc("set", payload)),
-    userProfileDelete: raw.userProfileDelete ?? ((key, reason) => rpc("delete", { key, ...reason ? { reason } : {} })),
-    userProfileHistory: raw.userProfileHistory ?? ((opts = {}) => rpc("history", opts)),
-    userProfileUndo: raw.userProfileUndo ?? ((journalId) => rpc("undo", { journalId }))
-  };
-}
-function UserProfilePage({ roster, actions: rawActions, run: run2, Section: Section2 = SettingSection }) {
-  const actions = (0, import_react117.useMemo)(() => resolveProfileActions(rawActions), [rawActions]);
+function UserProfilePage({ roster, actions, run: run2, Section: Section2 = SettingSection }) {
   const readOnly = Boolean(roster?.readOnly);
   const [entries3, setEntries] = (0, import_react117.useState)([]);
   const [allTags, setAllTags] = (0, import_react117.useState)([]);
@@ -119972,8 +119961,8 @@ function UserProfilePage({ roster, actions: rawActions, run: run2, Section: Sect
   const [historyOpen, setHistoryOpen] = (0, import_react117.useState)(false);
   const latestRef = (0, import_react117.useRef)(0);
   const aliveRef = (0, import_react117.useRef)(true);
-  const refresh = (0, import_react117.useCallback)(async ({ searchQuery = "", ns = "all", tag = "" } = {}) => {
-    if (typeof actions?.userProfileList !== "function") {
+  const refresh = (0, import_react117.useCallback)(async ({ searchQuery = "", ns = "all", tag = "", metadataOnly = false } = {}) => {
+    if (typeof actions?.userProfileRpc !== "function") {
       setLoading(false);
       return;
     }
@@ -119983,11 +119972,11 @@ function UserProfilePage({ roster, actions: rawActions, run: run2, Section: Sect
       if (searchQuery.trim() !== "") params.query = searchQuery.trim();
       if (ns !== "all") params.prefix = `${ns}.`;
       if (tag !== "") params.tag = tag;
-      const res = await actions.userProfileList(params);
+      const res = await actions.userProfileRpc("list", params);
       if (!aliveRef.current || ticket !== latestRef.current) return;
       const list = Array.isArray(res?.entries) ? res.entries : [];
       setError("");
-      setEntries(list);
+      if (!metadataOnly) setEntries(list);
       if (res?.counts && typeof res.counts === "object" && searchQuery.trim() === "" && ns === "all" && tag === "") {
         setCounts(res.counts);
       }
@@ -120013,28 +120002,30 @@ function UserProfilePage({ roster, actions: rawActions, run: run2, Section: Sect
       setLoading(false);
     }
   }, [actions]);
+  const [revision, setRevision] = (0, import_react117.useState)(0);
+  const reloadCurrent = (0, import_react117.useCallback)(() => setRevision((value) => value + 1), []);
+  const loadedRevision = (0, import_react117.useRef)(0);
   (0, import_react117.useEffect)(() => {
     aliveRef.current = true;
-    const delay = query.trim() === "" ? 0 : 180;
-    const timer3 = setTimeout(() => {
+    let cancelled = false;
+    const timer3 = setTimeout(async () => {
+      if (loadedRevision.current !== revision && (query.trim() || selectedNs !== "all" || selectedTag)) {
+        await refresh({ metadataOnly: true });
+        if (cancelled) return;
+      }
+      loadedRevision.current = revision;
       void refresh({ searchQuery: query, ns: selectedNs, tag: selectedTag });
-    }, delay);
+    }, query.trim() === "" ? 0 : 180);
     return () => {
+      cancelled = true;
       clearTimeout(timer3);
+      latestRef.current += 1;
       aliveRef.current = false;
     };
-  }, [query, selectedNs, selectedTag, refresh]);
-  const reloadCurrent = (0, import_react117.useCallback)(() => {
-    void refresh({ searchQuery: "", ns: "all", tag: "" }).then(() => {
-      if (query.trim() !== "" || selectedNs !== "all" || selectedTag !== "") {
-        return refresh({ searchQuery: query, ns: selectedNs, tag: selectedTag });
-      }
-      return void 0;
-    });
-  }, [refresh, query, selectedNs, selectedTag]);
+  }, [query, selectedNs, selectedTag, refresh, revision]);
   const saveEntry = async (payload) => {
-    if (readOnly || typeof actions?.userProfileSet !== "function") return false;
-    const ok = await run2(actions.userProfileSet(payload));
+    if (readOnly || typeof actions?.userProfileRpc !== "function") return false;
+    const ok = await run2(actions.userProfileRpc("set", payload));
     if (ok) {
       setAdding(false);
       setEditingKey(null);
@@ -120043,8 +120034,8 @@ function UserProfilePage({ roster, actions: rawActions, run: run2, Section: Sect
     return ok;
   };
   const quickToggle = async (entry, patch) => {
-    if (readOnly || typeof actions?.userProfileSet !== "function") return;
-    const ok = await run2(actions.userProfileSet({
+    if (readOnly || typeof actions?.userProfileRpc !== "function") return;
+    const ok = await run2(actions.userProfileRpc("set", {
       key: entry.key,
       value: entry.value,
       kind: entry.kind,
@@ -120057,10 +120048,10 @@ function UserProfilePage({ roster, actions: rawActions, run: run2, Section: Sect
     if (ok) reloadCurrent();
   };
   const confirmDelete = async () => {
-    if (!deletingEntry || readOnly || deleteBusy || typeof actions?.userProfileDelete !== "function") return;
+    if (!deletingEntry || readOnly || deleteBusy || typeof actions?.userProfileRpc !== "function") return;
     setDeleteBusy(true);
     try {
-      const ok = await run2(actions.userProfileDelete(deletingEntry.key, t("Deleted in Settings")));
+      const ok = await run2(actions.userProfileRpc("delete", { key: deletingEntry.key, reason: t("Deleted in Settings") }));
       if (ok) {
         setDeletingEntry(null);
         reloadCurrent();
@@ -122635,7 +122626,7 @@ var dshItem = (dsh, id) => (0, import_react121.createElement)(
 );
 function settingsPageAvailable({ actions, dsh }) {
   const ownWindow = dsh?.ownWindow ?? dsh === void 0;
-  return (key) => (key !== "models" || actions.providers !== void 0) && (key !== "deepseek-services" || actions.deepseekServices !== void 0) && (key !== "voice" || actions.voiceStatus !== void 0) && (key !== "account" || hasSection(dsh, "account") || typeof actions.cloudAuthStatus === "function") && (key !== "user-profile" || typeof actions.userProfileList === "function" || typeof actions.userProfileRpc === "function") && (key !== "web-search" || hasSection(dsh, "web-search")) && (key !== "shortcuts" || ownWindow);
+  return (key) => (key !== "models" || actions.providers !== void 0) && (key !== "deepseek-services" || actions.deepseekServices !== void 0) && (key !== "voice" || actions.voiceStatus !== void 0) && (key !== "account" || hasSection(dsh, "account") || typeof actions.cloudAuthStatus === "function") && (key !== "user-profile" || typeof actions.userProfileRpc === "function") && (key !== "web-search" || hasSection(dsh, "web-search")) && (key !== "shortcuts" || ownWindow);
 }
 var dshPages = (dsh) => (dsh?.sections ?? []).filter((row) => row.id !== "" && !MERGED_SECTIONS.has(row.id));
 var MEMORY_SIZES = [
@@ -123738,7 +123729,7 @@ function SettingsPages({ page, id, roster, actions: hostActions, useUpdate, leav
   const hasServices = actions.deepseekServices !== void 0;
   const hasVoice = actions.voiceStatus !== void 0;
   const hasAnyAccount = hasSection(dsh, "account") || typeof actions.cloudAuthStatus === "function";
-  const hasUserProfile = typeof actions.userProfileList === "function" || typeof actions.userProfileRpc === "function";
+  const hasUserProfile = typeof actions.userProfileRpc === "function";
   const hasWebSearch = hasSection(dsh, "web-search");
   const ownWindow = dsh?.ownWindow ?? dsh === void 0;
   const pageAvailable = settingsPageAvailable({ actions, dsh });
