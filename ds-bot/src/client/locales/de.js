@@ -3299,6 +3299,7 @@ export const DE = {
   "Showing first {count} entries": "Erste {count} Einträge werden angezeigt",
   "Changes": "Änderungen",
   "This view could not be shown.": "Diese Ansicht konnte nicht angezeigt werden.",
+  "This PDF does not allow copying text.": "Dieses PDF lässt das Kopieren von Text nicht zu.",
   "Window material": "Fenstermaterial",
   "Account management is not available on this host.": "Die Kontoverwaltung ist auf diesem Host nicht verfügbar.",
   "Agent loop": "Agent-Schleife",

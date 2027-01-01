@@ -362,6 +362,8 @@ Includes or depends on the following third-party components:
     Copyright (c) MapLibre contributors
   - jsonrepair (https://github.com/josdejong/jsonrepair), ISC License,
     Copyright (c) Jos de Jong
+  - PDF.js (https://github.com/mozilla/pdf.js), Apache License 2.0,
+    Copyright Mozilla Foundation
   - Inline HTML sandbox theme bridge & error capture adapted from
     @deepseek-ai/dsh-client-ui-sidebar-documentpreview (MIT License, Copyright (c) 2026 DeepSeek)
     and Agent Showcard 1.0 Specification (liliMozi/showcard).

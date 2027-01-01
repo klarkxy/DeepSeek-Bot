@@ -3031,6 +3031,7 @@ export const ZH = {
   "Showing first {count} entries": "仅显示前 {count} 项",
   "Changes": "改动",
   "This view could not be shown.": "这个视图无法显示。",
+  "This PDF does not allow copying text.": "此 PDF 不允许复制文本。",
   "Window material": "窗口材质",
   "Account management is not available on this host.": "当前宿主不支持账号管理。",
   "Agent loop": "Agent 运行",

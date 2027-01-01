@@ -3299,6 +3299,7 @@ export const KO = {
   "Showing first {count} entries": "처음 {count}개 항목 표시",
   "Changes": "변경 사항",
   "This view could not be shown.": "이 보기를 표시할 수 없습니다.",
+  "This PDF does not allow copying text.": "이 PDF는 텍스트 복사가 허용되지 않습니다.",
   "Window material": "창 재질",
   "Account management is not available on this host.": "이 호스트에서는 계정 관리를 사용할 수 없습니다.",
   "Agent loop": "에이전트 루프",

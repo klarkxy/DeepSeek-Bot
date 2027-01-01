@@ -3266,6 +3266,7 @@ export const FR = {
   "Showing first {count} entries": "Affichage des {count} premières entrées",
   "Changes": "Modifications",
   "This view could not be shown.": "Cette vue n'a pas pu être affichée.",
+  "This PDF does not allow copying text.": "Ce PDF n'autorise pas la copie du texte.",
   "Window material": "Matériau de la fenêtre",
   "Account management is not available on this host.": "La gestion du compte n'est pas disponible sur cet hôte.",
   "Agent loop": "Boucle d'agent",

@@ -1901,6 +1901,7 @@ export function WorkspacePaneBody({ sessionId, panel, team, registry = defaultSl
     return ''
   })
   const rosterSnap = useRosterHook(roster => roster)
+  const quoteSessionId = rosterSnap?.roomsById?.[sessionId]?.id ?? sessionId
   const isBotChat = isBotOwnChat(rosterSnap, sessionId)
   const [selectedRoot, setSelectedRoot] = useState('')
   const [workspaceRoots, setWorkspaceRoots] = useState([])
@@ -2550,6 +2551,9 @@ export function WorkspacePaneBody({ sessionId, panel, team, registry = defaultSl
       h(FilePreview, {
         sessionId: entrySessionId,
         botId: entry.botId ?? null,
+        onQuote: !readOnly && typeof actions.attachPreviewQuote === 'function'
+          ? excerpt => actions.attachPreviewQuote(quoteSessionId || entrySessionId, excerpt)
+          : null,
         requestedPath: entry.path,
         file: state.data,
         line: entry.line ?? null,

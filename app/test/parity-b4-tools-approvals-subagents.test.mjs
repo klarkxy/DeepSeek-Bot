@@ -1115,3 +1115,98 @@ test('Timed ClassicQuestionCard supports Take my time hold, multi-select Recomme
     stopTeam()
   }
 })
+
+test('continuable subagent Composer accepts sidebar preview quotes emitted for its parent Bot or Classic session', () => {
+  const h = createHarness()
+  const { ComposerArea } = h.exports
+  const listeners = new Set()
+  const feed = { on: fn => { listeners.add(fn); return () => listeners.delete(fn) } }
+  const emit = (sessionId, quote) => {
+    let accepted = 0
+    for (const listener of listeners) listener('attach-preview-quote', { sessionId, quote, accept: () => { accepted += 1 } })
+    return accepted
+  }
+  const quote = {
+    file: { name: 'report - Page 1.txt', size: 24, type: 'text/plain', arrayBuffer: async () => new Uint8Array([1]).buffer },
+    text: 'Source: report.pdf (Page 1)\n\nQuoted excerpt',
+  }
+  const bot = { id: 'bot', name: 'Bot', sessionId: 'bot-part2', parts: ['bot', 'bot-part2'] }
+  const hooks = {
+    useRoster: sel => sel({
+      ready: true,
+      prefs: { enterToSend: true },
+      bots: [bot],
+      byId: { bot, 'bot-part2': bot },
+      roomsById: {},
+      agentOf: { 'classic-1': 'a1' },
+      agents: [{ id: 'a1', sessions: ['classic-1'] }],
+    }),
+    useUi: sel => sel({}),
+    useWork: sel => sel({ approvals: [] }),
+    useUserQuestions: sel => sel([]),
+    useSessionQueues: sel => sel({}),
+    useSessions: sel => sel({ byId: {}, ids: [] }),
+    useSessionStatus: sel => sel(new Map()),
+    useRescuedDrafts: sel => sel({}),
+  }
+  const actions = {
+    speech: () => ({}),
+    hasPluginMic: () => false,
+    canReferenceChat: () => false,
+    canOpenTerminal: () => false,
+    uploadAttachment: async () => ({ id: 'att-1' }),
+  }
+
+  // Classic continuable subagent accepts quotes targeted at parent classic-1 and rejects unrelated sessions.
+  const classicInst = h.mount(ComposerArea, {
+    activeSessionId: 'classic-1',
+    viewedSessionId: 'sub-classic',
+    isRoom: false,
+    isClassic: true,
+    name: 'DSH Agent',
+    locked: false,
+    waitingForModel: false,
+    readOnly: false,
+    viewingSubagent: { sessionId: 'sub-classic', parentSessionId: 'classic-1', mode: 'continuable', label: 'Helper' },
+    dmWriting: false,
+    pendingQueue: [],
+    actions,
+    hooks,
+    feed,
+  })
+  try {
+    classicInst.render()
+    assert.equal(emit('other-session', quote), 0)
+    assert.equal(emit('classic-1', quote), 1)
+    assert.equal(h.all(classicInst.render(), n => n.props?.className === 'bt-paste-card').length, 1)
+  } finally {
+    classicInst.unmount()
+  }
+
+  // Bot continuable subagent accepts quotes targeted at both parent current part ('bot-part2') and stable Bot id ('bot').
+  const botInst = h.mount(ComposerArea, {
+    activeSessionId: 'bot-part2',
+    viewedSessionId: 'sub-bot',
+    isRoom: false,
+    isClassic: false,
+    name: 'Bot',
+    locked: false,
+    waitingForModel: false,
+    readOnly: false,
+    viewingSubagent: { sessionId: 'sub-bot', parentSessionId: 'bot-part2', mode: 'continuable', label: 'Researcher' },
+    dmWriting: false,
+    pendingQueue: [],
+    actions,
+    hooks,
+    feed,
+  })
+  try {
+    botInst.render()
+    assert.equal(emit('other-bot', quote), 0)
+    assert.equal(emit('bot-part2', quote), 1)
+    assert.equal(emit('bot', quote), 1)
+    assert.equal(h.all(botInst.render(), n => n.props?.className === 'bt-paste-card').length, 2)
+  } finally {
+    botInst.unmount()
+  }
+})

@@ -3266,6 +3266,7 @@ export const JA = {
   "Showing first {count} entries": "先頭 {count} 件を表示",
   "Changes": "変更",
   "This view could not be shown.": "このビューを表示できませんでした。",
+  "This PDF does not allow copying text.": "この PDF ではテキストのコピーが許可されていません。",
   "Window material": "ウィンドウマテリアル",
   "Account management is not available on this host.": "このホストではアカウント管理を利用できません。",
   "Agent loop": "エージェントループ",

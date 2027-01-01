@@ -8,6 +8,7 @@ import {
   ELEMENT_PICKER_CANCEL_SCRIPT,
   ELEMENT_PICKER_START_SCRIPT,
   PREVIEW_VIEWPORTS,
+  WEB_SELECTION_SCRIPT,
   formatConsoleErrorsMessage,
   formatPickedElementMessage,
   isLocalPreviewUrl,
@@ -16,6 +17,7 @@ import {
   pickedElementLabel,
   sanitizeErrorSource,
   sanitizePreviewUrl,
+  webPreviewQuote,
 } from '../src/client/browser-preview.js'
 
 const { outputFiles } = await build({
@@ -141,6 +143,32 @@ function textOf(node) {
   if (Array.isArray(node)) return node.map(textOf).join('')
   return textOf(node.props?.children)
 }
+
+test('a webpage quote captures the selected block range and strips private URL parts', () => {
+  const container = { querySelector: () => true }
+  const heading = { contains: () => false, textContent: '   Intro   and scope ' }
+  const blocks = [1, 2, 3].map(() => ({ childNodes: [{}], querySelector: () => null }))
+  const range = {
+    startContainer: {}, endContainer: container,
+    intersectsNode: block => block !== blocks[0],
+    comparePoint: node => node === heading ? -1 : 0,
+    cloneRange: () => ({ setStart() {}, setEnd() {}, toString: () => 'excerpt' }),
+  }
+  const selection = {
+    rangeCount: 1,
+    toString: () => 'excerpts from\ntwo paragraphs',
+    getRangeAt: () => range,
+  }
+  const result = runInNewContext(WEB_SELECTION_SCRIPT, {
+    window: { getSelection: () => selection },
+    document: { querySelectorAll: selector => selector.startsWith('h1') ? [heading] : [container, ...blocks] },
+    location: { href: 'https://user:pass@example.test/docs?private=query#section' },
+  })
+  assert.deepEqual(webPreviewQuote(result), {
+    text: 'excerpts from\ntwo paragraphs', source: 'https://example.test/docs', location: 'Intro and scope · Text blocks 2–3',
+  })
+  assert.equal(webPreviewQuote(null), null)
+})
 
 test('isLocalPreviewUrl detects loopback and explicit-port LAN dev servers while excluding public sites', () => {
   for (const url of [
@@ -406,6 +434,148 @@ test('element picker scripts parse cleanly, redact password inputs, and support 
     }
   })
   assert.equal(escRun.result.cancelled, true)
+})
+
+test('WEB_SELECTION_SCRIPT captures selection inside same-origin iframes and skips cross-origin frames safely', () => {
+  const emptySelection = { rangeCount: 0, toString: () => '' }
+  const heading = { contains: () => false, textContent: 'Embedded section' }
+  const block = { childNodes: [{}], querySelector: () => null }
+  const range = {
+    startContainer: {}, endContainer: block,
+    intersectsNode: () => true,
+    comparePoint: node => node === heading ? -1 : 0,
+    cloneRange: () => ({ setStart() {}, setEnd() {}, toString: () => 'iframe quote' }),
+  }
+  const frameSelection = {
+    rangeCount: 1,
+    toString: () => 'iframe quote',
+    getRangeAt: () => range,
+  }
+  const crossOriginFrame = {
+    tagName: 'IFRAME',
+    get contentWindow() {
+      return {
+        get document() { throw new Error('Blocked a frame with origin') },
+        get location() { throw new Error('Blocked a frame with origin') },
+      }
+    },
+  }
+  const sameOriginDoc = {
+    activeElement: null,
+    querySelectorAll: selector => selector.startsWith('h1')
+      ? [heading]
+      : selector.startsWith('iframe') ? [] : [block],
+  }
+  const sameOriginFrame = {
+    tagName: 'IFRAME',
+    contentWindow: {
+      getSelection: () => frameSelection,
+      document: sameOriginDoc,
+      location: { href: 'https://user:pass@frame.example.test/embed?token=secret#part' },
+    },
+  }
+  const embedded = runInNewContext(WEB_SELECTION_SCRIPT, {
+    window: { getSelection: () => emptySelection },
+    document: {
+      activeElement: null,
+      querySelectorAll: selector => selector.startsWith('iframe') ? [crossOriginFrame, sameOriginFrame] : [],
+    },
+    location: { href: 'https://parent.example.test/page?secret=1' },
+  })
+  assert.deepEqual(webPreviewQuote(embedded), {
+    text: 'iframe quote',
+    source: 'https://frame.example.test/embed',
+    location: 'Embedded section · Text block 1',
+  })
+
+  // Focused iframe with about:srcdoc falls back to the sanitized top-level URL even if the parent has an older selection.
+  const srcdocFrame = {
+    tagName: 'IFRAME',
+    contentWindow: {
+      getSelection: () => frameSelection,
+      document: sameOriginDoc,
+      location: { href: 'about:srcdoc' },
+    },
+  }
+  const topSelection = {
+    rangeCount: 1,
+    toString: () => 'stale parent text',
+    getRangeAt: () => range,
+  }
+  const focused = runInNewContext(WEB_SELECTION_SCRIPT, {
+    window: { getSelection: () => topSelection },
+    document: {
+      activeElement: srcdocFrame,
+      querySelectorAll: selector => selector.startsWith('iframe') ? [srcdocFrame] : [],
+    },
+    location: { href: 'https://parent.example.test/doc?token=hidden#top' },
+  })
+  assert.deepEqual(webPreviewQuote(focused), {
+    text: 'iframe quote',
+    source: 'https://parent.example.test/doc',
+    location: 'Embedded section · Text block 1',
+  })
+
+  // If range.comparePoint throws (e.g. WrongDocumentError), degrade gracefully to omitting heading/blocks rather than aborting.
+  const brokenRange = {
+    startContainer: {},
+    endContainer: {},
+    intersectsNode: () => true,
+    comparePoint: () => { throw new Error('WrongDocumentError') },
+    cloneRange: () => ({ setStart() {}, setEnd() {}, toString: () => 'fallback excerpt' }),
+  }
+  const degraded = runInNewContext(WEB_SELECTION_SCRIPT, {
+    window: { getSelection: () => ({ rangeCount: 1, toString: () => 'fallback excerpt', getRangeAt: () => brokenRange }) },
+    document: {
+      activeElement: null,
+      querySelectorAll: selector => selector.startsWith('h1') ? [heading] : [block],
+    },
+    location: { href: 'https://example.test/page?secret=1' },
+  })
+  assert.deepEqual(webPreviewQuote(degraded), {
+    text: 'fallback excerpt',
+    source: 'https://example.test/page',
+    location: '',
+  })
+})
+
+test('BrowserView only offers selection quotes for HTTP and HTTPS pages and hides Quote in readOnly windows', async () => {
+  const h = createHarness()
+  const targets = []
+  const reported = []
+  const props = (url, extra = {}) => ({
+    sessionId: 'b1', tabId: 'tab-1', landed: true,
+    useBrowserPages: select => select({ 'tab-1': { url } }),
+    actions: {
+      browserShow() {},
+      browserExecute: async () => ({ url, text: 'Snippet' }),
+      attachPreviewQuote: async (id, excerpt) => { targets.push([id, excerpt.source]) },
+      reportError: (error, context) => reported.push([error.message, context]),
+      ...(extra.actions ?? {}),
+    },
+    ...extra,
+  })
+  const view = h.mount(h.exports.BrowserView, props('blob:https://example.com/document'))
+  const quote = tree => allNodes(tree, n => n.type === 'button' && n.props['aria-label'] === 'Quote')[0]
+  try {
+    assert.equal(quote(view.render()), undefined)
+    assert.equal(quote(view.render(props('https://example.com/document', { readOnly: true }))), undefined)
+    await quote(view.render(props('https://example.com/document?q=private'))).props.onClick()
+    assert.deepEqual(targets, [['b1', 'https://example.com/document']])
+
+    // Async rejection from attachPreviewQuote is caught and forwarded to reportError.
+    await quote(view.render(props('https://example.com/document', {
+      actions: {
+        browserShow() {},
+        browserExecute: async () => ({ url: 'https://example.com/document', text: 'Snippet' }),
+        attachPreviewQuote: async () => { throw new Error('quote attach failed') },
+        reportError: (error, context) => reported.push([error.message, context]),
+      },
+    }))).props.onClick()
+    assert.deepEqual(reported, [['quote attach failed', 'browser-preview-quote']])
+  } finally {
+    view.unmount()
+  }
 })
 
 test('BrowserView auto-detects localhost preview, picks elements to chat, toggles viewport/appearance/zoom, and handles console errors', async () => {

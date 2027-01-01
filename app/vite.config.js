@@ -157,8 +157,6 @@ const EAGER_IMPORTERS = new Set([
   'app/ui/src/session-chat.js',
   'app/ui/src/chat-transcript.js',
   'app/ui/src/tool-card.js',
-  'app/ui/src/delivered-image.js',
-  'app/ui/src/markdown-image.js',
   'app/ui/src/math-render.js',
   'app/ui/src/primitives.js',
   'app/ui/src/team.js',
@@ -480,6 +478,10 @@ export default defineConfig({
     rolldownOptions: {
       treeshake: { moduleSideEffects: [{ test: ON_DEMAND_CLIENT, sideEffects: false }] },
       output: {
+        assetFileNames: asset => asset.originalFileNames.some(name =>
+          /(?:^|[\\/])pdfjs-dist[\\/]wasm[\\/](?:jbig2|openjpeg)_nowasm_fallback\.js$/.test(name))
+          ? 'assets/pdf-wasm/[name][extname]'
+          : 'assets/[name]-[hash][extname]',
         codeSplitting: {
           // `$initial`: a group for the first load takes only what the start code imports.
           groups: [
