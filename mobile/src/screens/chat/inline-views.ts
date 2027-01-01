@@ -3,7 +3,7 @@ import type { ShownView } from '../../connection.ts'
 // Controls that give a view card a frame in the chat transcript (docs/plans/2026-10-20-widget-views.md):
 // display-only views sit frameless in the conversation flow; views with local inputs or
 // reply actions carry a light card frame.
-const CONTROL_TYPES = new Set(['slider', 'number', 'choice', 'toggle', 'input', 'options', 'confirm', 'form', 'submit'])
+const CONTROL_TYPES = new Set(['slider', 'number', 'choice', 'toggle', 'input', 'flow', 'options', 'confirm', 'form', 'submit'])
 
 export interface ViewLikeItem {
   kind: string
@@ -187,4 +187,26 @@ export function initialChoiceCustomDraft(
     ? (Array.isArray(current) ? current.find(item => !declaredValues.has(item)) : undefined)
     : (current !== undefined && !declaredValues.has(current) ? current : undefined)
   return typeof found === 'string' ? found : ''
+}
+
+export function sameChoiceValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => Object.is(item, b[i]))
+  }
+  return false
+}
+
+// Re-syncs the custom-option TextInput draft when controlled `current` resets
+// externally (for example after a streaming option signature change) while
+// preserving in-progress local edits when `current` did not change externally.
+export function reconcileChoiceCustomDraft(
+  prevCurrent: unknown,
+  nextCurrent: unknown,
+  prevDraft: string,
+  declaredValues: ReadonlySet<unknown>,
+  multi: boolean,
+): string {
+  if (sameChoiceValue(prevCurrent, nextCurrent)) return prevDraft
+  return initialChoiceCustomDraft(nextCurrent, declaredValues, multi)
 }

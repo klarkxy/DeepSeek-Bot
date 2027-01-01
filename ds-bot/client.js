@@ -50,6 +50,36 @@ var ZH, HOST_ERRORS, LOCAL_AGENT_HOST_ERRORS, HOST_ZH;
 var init_zh = __esm({
   "src/client/locales/zh.js"() {
     ZH = {
+      "Share paused": "共享已暂停",
+      "Share": "共享",
+      "Screens": "屏幕",
+      "Windows": "窗口",
+      "Screen sharing": "屏幕共享",
+      "Screen sharing paused": "屏幕共享已暂停",
+      "Share screen": "共享屏幕",
+      "Screen share preview": "屏幕共享预览",
+      "Shared screen": "共享的屏幕",
+      "Source type": "来源类型",
+      "No sources found": "没有找到可共享的来源",
+      "Untitled": "未命名",
+      "this chat": "当前聊天",
+      "Pause screen sharing": "暂停屏幕共享",
+      "Resume screen sharing": "继续屏幕共享",
+      "Switch source": "切换来源",
+      "Stop screen sharing": "停止屏幕共享",
+      "Choose what to share": "选择要共享的内容",
+      "Screen recording permission is blocked": "屏幕录制权限被阻止",
+      "Screen sharing failed. Try again.": "屏幕共享失败，请重试。",
+      "If screen sharing is blocked, check your browser site permissions.": "如果屏幕共享被阻止，请检查浏览器的网站权限。",
+      "Allow screen recording for DS Bot in System Settings → Privacy & Security → Screen & System Audio Recording, then try again.": "在系统设置 → 隐私与安全性 → 屏幕与系统音频录制中允许 DS Bot 录制屏幕，然后重试。",
+      "This screen is shared with {name}. Each time you send a message, the current frame is attached as an image.": "这块屏幕会与 {name} 共享。你每次发送消息时，当前画面都会作为图片附带发送。",
+      "In group chats, the screenshot is attached as a group message image.": "在群聊中，截图会作为群消息图片发送。",
+      "The current model does not accept images. Choose an image-capable model or pause screen sharing.": "当前模型不接受图片。请选择支持图片的模型，或暂停屏幕共享。",
+      "Screen sharing frame is not ready. Pause screen sharing to send your message.": "屏幕共享画面尚未就绪。暂停屏幕共享后即可发送消息。",
+      "Could not capture the screen. Pause screen sharing to send your message.": "无法截取屏幕。暂停屏幕共享后即可发送消息。",
+      "Screen share too large. Pause sharing.": "屏幕共享图片过大。暂停屏幕共享后即可发送消息。",
+      "Message not sent because the draft changed. Send it again.": "消息内容已更改，未发送。请重新发送。",
+      "Message not sent because screen sharing changed. Send it again.": "屏幕共享状态已更改，消息未发送。请重新发送。",
       "{file}: {bytes} bytes, {lines} non-empty lines, {distinct} distinct.": "{file}：{bytes} 字节，{lines} 个非空行，去重后 {distinct} 行。",
       "Profile id": "预设 ID",
       "When should Router pick this profile?": "什么时候用它",
@@ -1191,6 +1221,7 @@ var init_zh = __esm({
       "Text width": "正文宽度",
       "Show thinking": "显示思考过程",
       "Enter sends message": "回车发送消息",
+      "Open chat links in the sidebar browser": "在侧边栏浏览器中打开聊天链接",
       "Background work": "后台工作",
       "New part after a break (hours)": "久未对话后换新的一段（小时）",
       "Background commands after (seconds)": "命令转后台（秒）",
@@ -3086,6 +3117,7 @@ var init_zh = __esm({
       "Showing first {count} entries": "仅显示前 {count} 项",
       "Changes": "改动",
       "This view could not be shown.": "这个视图无法显示。",
+      "This PDF does not allow copying text.": "此 PDF 不允许复制文本。",
       "Window material": "窗口材质",
       "Account management is not available on this host.": "当前宿主不支持账号管理。",
       "Agent loop": "Agent 运行",
@@ -4916,6 +4948,36 @@ var JA, HOST_ERRORS_JA, DSH_JA;
 var init_ja = __esm({
   "src/client/locales/ja.js"() {
     JA = {
+      "Share paused": "共有は一時停止中",
+      "Share": "共有",
+      "Screens": "画面",
+      "Windows": "ウィンドウ",
+      "Screen sharing": "画面共有",
+      "Screen sharing paused": "画面共有は一時停止中",
+      "Share screen": "画面を共有",
+      "Screen share preview": "画面共有プレビュー",
+      "Shared screen": "共有中の画面",
+      "Source type": "共有元の種類",
+      "No sources found": "共有できるソースが見つかりません",
+      "Untitled": "無題",
+      "this chat": "このチャット",
+      "Pause screen sharing": "画面共有を一時停止",
+      "Resume screen sharing": "画面共有を再開",
+      "Switch source": "共有元を切り替え",
+      "Stop screen sharing": "画面共有を停止",
+      "Choose what to share": "共有する画面を選択",
+      "Screen recording permission is blocked": "画面収録の権限が許可されていません",
+      "Screen sharing failed. Try again.": "画面共有に失敗しました。もう一度お試しください。",
+      "If screen sharing is blocked, check your browser site permissions.": "画面共有がブロックされている場合は、ブラウザーのサイト権限を確認してください。",
+      "Allow screen recording for DS Bot in System Settings → Privacy & Security → Screen & System Audio Recording, then try again.": "システム設定 → プライバシーとセキュリティ → 画面収録とシステム音声収録 で DS Bot に画面収録を許可してから、もう一度お試しください。",
+      "This screen is shared with {name}. Each time you send a message, the current frame is attached as an image.": "この画面は {name} と共有されます。メッセージを送信するたびに、現在の画面が画像として添付されます。",
+      "In group chats, the screenshot is attached as a group message image.": "グループチャットでは、スクリーンショットはグループメッセージの画像として送信されます。",
+      "The current model does not accept images. Choose an image-capable model or pause screen sharing.": "現在のモデルは画像に対応していません。画像に対応したモデルを選ぶか、画面共有を一時停止してください。",
+      "Screen sharing frame is not ready. Pause screen sharing to send your message.": "画面共有のフレームがまだ準備できていません。画面共有を一時停止してからメッセージを送信してください。",
+      "Could not capture the screen. Pause screen sharing to send your message.": "画面をキャプチャできませんでした。画面共有を一時停止してからメッセージを送信してください。",
+      "Screen share too large. Pause sharing.": "画面共有の画像が大きすぎます。画面共有を一時停止してからメッセージを送信してください。",
+      "Message not sent because the draft changed. Send it again.": "下書きが変更されたため、メッセージは送信されませんでした。もう一度送信してください。",
+      "Message not sent because screen sharing changed. Send it again.": "画面共有の状態が変わったため、メッセージは送信されませんでした。もう一度送信してください。",
       "{file}: {bytes} bytes, {lines} non-empty lines, {distinct} distinct.": "{file}：{bytes} バイト、空行を除く {lines} 行、重複を除く {distinct} 行。",
       "Profile id": "プロファイル ID",
       "When should Router pick this profile?": "使う場面",
@@ -6153,6 +6215,7 @@ var init_ja = __esm({
       "Text width": "本文の幅",
       "Show thinking": "思考プロセスを表示",
       "Enter sends message": "Enter キーでメッセージを送信",
+      "Open chat links in the sidebar browser": "チャットのリンクをサイドバーブラウザで開く",
       "Bring up related memory": "関連するメモリを自動的に参照",
       "Group memory size": "グループメモリの容量",
       "Bot memory size": "Bot メモリの容量",
@@ -8178,6 +8241,7 @@ var init_ja = __esm({
       "Showing first {count} entries": "先頭 {count} 件を表示",
       "Changes": "変更",
       "This view could not be shown.": "このビューを表示できませんでした。",
+      "This PDF does not allow copying text.": "この PDF ではテキストのコピーが許可されていません。",
       "Window material": "ウィンドウマテリアル",
       "Account management is not available on this host.": "このホストではアカウント管理を利用できません。",
       "Agent loop": "エージェントループ",
@@ -10184,6 +10248,36 @@ var KO, HOST_ERRORS_KO, DSH_KO;
 var init_ko = __esm({
   "src/client/locales/ko.js"() {
     KO = {
+      "Share paused": "공유 일시중지됨",
+      "Share": "공유",
+      "Screens": "화면",
+      "Windows": "창",
+      "Screen sharing": "화면 공유",
+      "Screen sharing paused": "화면 공유 일시중지됨",
+      "Share screen": "화면 공유",
+      "Screen share preview": "화면 공유 미리보기",
+      "Shared screen": "공유 중인 화면",
+      "Source type": "소스 유형",
+      "No sources found": "공유할 소스를 찾을 수 없습니다",
+      "Untitled": "제목 없음",
+      "this chat": "이 채팅",
+      "Pause screen sharing": "화면 공유 일시중지",
+      "Resume screen sharing": "화면 공유 재개",
+      "Switch source": "소스 전환",
+      "Stop screen sharing": "화면 공유 중지",
+      "Choose what to share": "공유할 화면 선택",
+      "Screen recording permission is blocked": "화면 기록 권한이 차단되었습니다",
+      "Screen sharing failed. Try again.": "화면 공유에 실패했습니다. 다시 시도하세요.",
+      "If screen sharing is blocked, check your browser site permissions.": "화면 공유가 차단되면 브라우저의 사이트 권한을 확인하세요.",
+      "Allow screen recording for DS Bot in System Settings → Privacy & Security → Screen & System Audio Recording, then try again.": "시스템 설정 → 개인정보 보호 및 보안 → 화면 및 시스템 오디오 기록에서 DS Bot의 화면 기록을 허용한 뒤 다시 시도하세요.",
+      "This screen is shared with {name}. Each time you send a message, the current frame is attached as an image.": "이 화면이 {name}에게 공유됩니다. 메시지를 보낼 때마다 현재 화면이 이미지로 첨부됩니다.",
+      "In group chats, the screenshot is attached as a group message image.": "그룹 채팅에서는 스크린샷이 그룹 메시지 이미지로 전송됩니다.",
+      "The current model does not accept images. Choose an image-capable model or pause screen sharing.": "현재 모델은 이미지를 지원하지 않습니다. 이미지를 지원하는 모델을 선택하거나 화면 공유를 일시중지하세요.",
+      "Screen sharing frame is not ready. Pause screen sharing to send your message.": "화면 공유 화면이 아직 준비되지 않았습니다. 화면 공유를 일시중지한 뒤 메시지를 보내세요.",
+      "Could not capture the screen. Pause screen sharing to send your message.": "화면을 캡처하지 못했습니다. 화면 공유를 일시중지한 뒤 메시지를 보내세요.",
+      "Screen share too large. Pause sharing.": "화면 공유 이미지가 너무 큽니다. 화면 공유를 일시중지한 뒤 메시지를 보내세요.",
+      "Message not sent because the draft changed. Send it again.": "초안이 변경되어 메시지를 보내지 않았습니다. 다시 보내 주세요.",
+      "Message not sent because screen sharing changed. Send it again.": "화면 공유 상태가 변경되어 메시지를 보내지 않았습니다. 다시 보내 주세요.",
       "{file}: {bytes} bytes, {lines} non-empty lines, {distinct} distinct.": "{file}: {bytes}바이트, 빈 줄 제외 {lines}줄, 중복 제외 {distinct}줄.",
       "Profile id": "프로필 ID",
       "When should Router pick this profile?": "사용할 때",
@@ -11440,6 +11534,7 @@ var init_ko = __esm({
       "Text width": "본문 너비",
       "Show thinking": "사고 과정 표시",
       "Enter sends message": "Enter 키로 메시지 전송",
+      "Open chat links in the sidebar browser": "채팅 링크를 사이드바 브라우저에서 열기",
       "Bring up related memory": "관련 메모리 자동으로 불러오기",
       "Group memory size": "그룹 메모리 용량",
       "Bot memory size": "Bot 메모리 용량",
@@ -13490,6 +13585,7 @@ var init_ko = __esm({
       "Showing first {count} entries": "처음 {count}개 항목 표시",
       "Changes": "변경 사항",
       "This view could not be shown.": "이 보기를 표시할 수 없습니다.",
+      "This PDF does not allow copying text.": "이 PDF는 텍스트 복사가 허용되지 않습니다.",
       "Window material": "창 재질",
       "Account management is not available on this host.": "이 호스트에서는 계정 관리를 사용할 수 없습니다.",
       "Agent loop": "에이전트 루프",
@@ -15497,6 +15593,36 @@ var ES, HOST_ERRORS_ES, DSH_ES;
 var init_es = __esm({
   "src/client/locales/es.js"() {
     ES = {
+      "Share paused": "Pantalla compartida en pausa",
+      "Share": "Compartir",
+      "Screens": "Pantallas",
+      "Windows": "Ventanas",
+      "Screen sharing": "Pantalla compartida",
+      "Screen sharing paused": "Pantalla compartida en pausa",
+      "Share screen": "Compartir pantalla",
+      "Screen share preview": "Vista previa de la pantalla compartida",
+      "Shared screen": "Pantalla compartida",
+      "Source type": "Tipo de fuente",
+      "No sources found": "No se encontraron fuentes",
+      "Untitled": "Sin título",
+      "this chat": "este chat",
+      "Pause screen sharing": "Pausar pantalla compartida",
+      "Resume screen sharing": "Reanudar pantalla compartida",
+      "Switch source": "Cambiar fuente",
+      "Stop screen sharing": "Detener pantalla compartida",
+      "Choose what to share": "Elige qué compartir",
+      "Screen recording permission is blocked": "El permiso de grabación de pantalla está bloqueado",
+      "Screen sharing failed. Try again.": "Error al compartir pantalla. Inténtalo de nuevo.",
+      "If screen sharing is blocked, check your browser site permissions.": "Si se bloquea la pantalla compartida, revisa los permisos del sitio en tu navegador.",
+      "Allow screen recording for DS Bot in System Settings → Privacy & Security → Screen & System Audio Recording, then try again.": "Permite la grabación de pantalla para DS Bot en Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y audio del sistema y vuelve a intentarlo.",
+      "This screen is shared with {name}. Each time you send a message, the current frame is attached as an image.": "Esta pantalla se comparte con {name}. Cada vez que envíes un mensaje, el fotograma actual se adjunta como imagen.",
+      "In group chats, the screenshot is attached as a group message image.": "En los chats de grupo, la captura se envía como imagen del mensaje grupal.",
+      "The current model does not accept images. Choose an image-capable model or pause screen sharing.": "El modelo actual no admite imágenes. Elige un modelo que admita imágenes o pausa la pantalla compartida.",
+      "Screen sharing frame is not ready. Pause screen sharing to send your message.": "La pantalla compartida aún no está lista. Pausa la pantalla compartida para enviar tu mensaje.",
+      "Could not capture the screen. Pause screen sharing to send your message.": "No se pudo capturar la pantalla. Pausa la pantalla compartida para enviar tu mensaje.",
+      "Screen share too large. Pause sharing.": "La imagen de la pantalla compartida es demasiado grande. Pausa la pantalla compartida para enviar tu mensaje.",
+      "Message not sent because the draft changed. Send it again.": "El mensaje no se envió porque cambió el borrador. Vuelve a enviarlo.",
+      "Message not sent because screen sharing changed. Send it again.": "El mensaje no se envió porque cambió la pantalla compartida. Vuelve a enviarlo.",
       "{file}: {bytes} bytes, {lines} non-empty lines, {distinct} distinct.": "{file}: {bytes} bytes, {lines} líneas no vacías, {distinct} distintas.",
       "Profile id": "ID del perfil",
       "When should Router pick this profile?": "Cuándo usarlo",
@@ -16753,6 +16879,7 @@ var init_es = __esm({
       "Text width": "Ancho de texto",
       "Show thinking": "Mostrar razonamiento",
       "Enter sends message": "Enter envía el mensaje",
+      "Open chat links in the sidebar browser": "Abrir los enlaces del chat en el navegador lateral",
       "Bring up related memory": "Traer memoria relacionada",
       "Group memory size": "Tamaño de memoria del grupo",
       "Bot memory size": "Tamaño de memoria del Bot",
@@ -18803,6 +18930,7 @@ var init_es = __esm({
       "Showing first {count} entries": "Mostrando las primeras {count} entradas",
       "Changes": "Cambios",
       "This view could not be shown.": "No se pudo mostrar esta vista.",
+      "This PDF does not allow copying text.": "Este PDF no permite copiar texto.",
       "Window material": "Material de la ventana",
       "Account management is not available on this host.": "La gestión de cuentas no está disponible en este host.",
       "Agent loop": "Bucle del agente",
@@ -20810,6 +20938,36 @@ var FR, HOST_ERRORS_FR, DSH_FR;
 var init_fr = __esm({
   "src/client/locales/fr.js"() {
     FR = {
+      "Share paused": "Partage en pause",
+      "Share": "Partager",
+      "Screens": "Écrans",
+      "Windows": "Fenêtres",
+      "Screen sharing": "Partage d'écran",
+      "Screen sharing paused": "Partage d'écran en pause",
+      "Share screen": "Partager l'écran",
+      "Screen share preview": "Aperçu du partage d'écran",
+      "Shared screen": "Écran partagé",
+      "Source type": "Type de source",
+      "No sources found": "Aucune source trouvée",
+      "Untitled": "Sans titre",
+      "this chat": "cette discussion",
+      "Pause screen sharing": "Mettre le partage d'écran en pause",
+      "Resume screen sharing": "Reprendre le partage d'écran",
+      "Switch source": "Changer de source",
+      "Stop screen sharing": "Arrêter le partage d'écran",
+      "Choose what to share": "Choisissez ce que vous voulez partager",
+      "Screen recording permission is blocked": "L'autorisation d'enregistrement de l'écran est bloquée",
+      "Screen sharing failed. Try again.": "Le partage d'écran a échoué. Réessayez.",
+      "If screen sharing is blocked, check your browser site permissions.": "Si le partage d’écran est bloqué, vérifiez les autorisations du site dans votre navigateur.",
+      "Allow screen recording for DS Bot in System Settings → Privacy & Security → Screen & System Audio Recording, then try again.": "Autorisez l'enregistrement de l'écran pour DS Bot dans Réglages Système → Confidentialité et sécurité → Enregistrement de l'écran et de l'audio du système, puis réessayez.",
+      "This screen is shared with {name}. Each time you send a message, the current frame is attached as an image.": "Cet écran est partagé avec {name}. Chaque fois que vous envoyez un message, l'image actuelle est jointe en tant qu'image.",
+      "In group chats, the screenshot is attached as a group message image.": "Dans les discussions de groupe, la capture est envoyée comme image du message de groupe.",
+      "The current model does not accept images. Choose an image-capable model or pause screen sharing.": "Le modèle actuel n'accepte pas les images. Choisissez un modèle compatible avec les images ou mettez le partage d'écran en pause.",
+      "Screen sharing frame is not ready. Pause screen sharing to send your message.": "L'image du partage d'écran n'est pas encore prête. Mettez le partage d'écran en pause pour envoyer votre message.",
+      "Could not capture the screen. Pause screen sharing to send your message.": "Impossible de capturer l'écran. Mettez le partage d'écran en pause pour envoyer votre message.",
+      "Screen share too large. Pause sharing.": "L'image du partage d'écran est trop volumineuse. Mettez le partage d'écran en pause pour envoyer votre message.",
+      "Message not sent because the draft changed. Send it again.": "Le message n’a pas été envoyé car le brouillon a changé. Renvoyez-le.",
+      "Message not sent because screen sharing changed. Send it again.": "Le message n’a pas été envoyé car le partage d’écran a changé. Renvoyez-le.",
       "{file}: {bytes} bytes, {lines} non-empty lines, {distinct} distinct.": "{file} : {bytes} octets, {lines} lignes non vides dont {distinct} distinctes.",
       "Profile id": "ID du profil",
       "When should Router pick this profile?": "Quand l’utiliser",
@@ -22047,6 +22205,7 @@ var init_fr = __esm({
       "Text width": "Largeur du texte",
       "Show thinking": "Afficher la réflexion",
       "Enter sends message": "Entrée envoie le message",
+      "Open chat links in the sidebar browser": "Ouvrir les liens du chat dans le navigateur latéral",
       "Bring up related memory": "Rappeler automatiquement les souvenirs liés",
       "Group memory size": "Capacité de mémoire du groupe",
       "Bot memory size": "Capacité de mémoire du Bot",
@@ -24072,6 +24231,7 @@ var init_fr = __esm({
       "Showing first {count} entries": "Affichage des {count} premières entrées",
       "Changes": "Modifications",
       "This view could not be shown.": "Cette vue n'a pas pu être affichée.",
+      "This PDF does not allow copying text.": "Ce PDF n'autorise pas la copie du texte.",
       "Window material": "Matériau de la fenêtre",
       "Account management is not available on this host.": "La gestion du compte n'est pas disponible sur cet hôte.",
       "Agent loop": "Boucle d'agent",
@@ -26078,6 +26238,36 @@ var DE, HOST_ERRORS_DE, DSH_DE;
 var init_de = __esm({
   "src/client/locales/de.js"() {
     DE = {
+      "Share paused": "Bildschirmfreigabe pausiert",
+      "Share": "Teilen",
+      "Screens": "Bildschirme",
+      "Windows": "Fenster",
+      "Screen sharing": "Bildschirmfreigabe",
+      "Screen sharing paused": "Bildschirmfreigabe pausiert",
+      "Share screen": "Bildschirm teilen",
+      "Screen share preview": "Vorschau der Bildschirmfreigabe",
+      "Shared screen": "Geteilter Bildschirm",
+      "Source type": "Quellentyp",
+      "No sources found": "Keine Quellen gefunden",
+      "Untitled": "Ohne Titel",
+      "this chat": "diesem Chat",
+      "Pause screen sharing": "Bildschirmfreigabe pausieren",
+      "Resume screen sharing": "Bildschirmfreigabe fortsetzen",
+      "Switch source": "Quelle wechseln",
+      "Stop screen sharing": "Bildschirmfreigabe beenden",
+      "Choose what to share": "Auswählen, was geteilt wird",
+      "Screen recording permission is blocked": "Die Berechtigung zur Bildschirmaufnahme ist blockiert",
+      "Screen sharing failed. Try again.": "Bildschirmfreigabe fehlgeschlagen. Bitte erneut versuchen.",
+      "If screen sharing is blocked, check your browser site permissions.": "Wenn die Bildschirmfreigabe blockiert ist, prüfe die Website-Berechtigungen im Browser.",
+      "Allow screen recording for DS Bot in System Settings → Privacy & Security → Screen & System Audio Recording, then try again.": "Erlaube DS Bot die Bildschirmaufnahme unter Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- und Systemaudioaufnahme und versuche es dann erneut.",
+      "This screen is shared with {name}. Each time you send a message, the current frame is attached as an image.": "Dieser Bildschirm wird mit {name} geteilt. Bei jeder Nachricht wird das aktuelle Bild als Bild angehängt.",
+      "In group chats, the screenshot is attached as a group message image.": "In Gruppenchats wird der Screenshot als Gruppen-Nachrichtenbild gesendet.",
+      "The current model does not accept images. Choose an image-capable model or pause screen sharing.": "Das aktuelle Modell akzeptiert keine Bilder. Wähle ein bildfähiges Modell oder pausiere die Bildschirmfreigabe.",
+      "Screen sharing frame is not ready. Pause screen sharing to send your message.": "Der Bildschirmfreigabe-Rahmen ist noch nicht bereit. Pausiere die Bildschirmfreigabe, um deine Nachricht zu senden.",
+      "Could not capture the screen. Pause screen sharing to send your message.": "Der Bildschirm konnte nicht aufgenommen werden. Pausiere die Bildschirmfreigabe, um deine Nachricht zu senden.",
+      "Screen share too large. Pause sharing.": "Das Bildschirmfreigabe-Bild ist zu groß. Pausiere die Bildschirmfreigabe, um deine Nachricht zu senden.",
+      "Message not sent because the draft changed. Send it again.": "Die Nachricht wurde nicht gesendet, weil der Entwurf geändert wurde. Sende sie erneut.",
+      "Message not sent because screen sharing changed. Send it again.": "Die Nachricht wurde nicht gesendet, weil sich die Bildschirmfreigabe geändert hat. Sende sie erneut.",
       "{file}: {bytes} bytes, {lines} non-empty lines, {distinct} distinct.": "{file}: {bytes} Byte, {lines} nicht leere Zeilen, davon {distinct} verschieden.",
       "Profile id": "Profil-ID",
       "When should Router pick this profile?": "Wann verwenden",
@@ -27334,6 +27524,7 @@ var init_de = __esm({
       "Text width": "Textbreite",
       "Show thinking": "Denkprozess anzeigen",
       "Enter sends message": "Enter sendet Nachricht",
+      "Open chat links in the sidebar browser": "Chat-Links im Seitenleisten-Browser öffnen",
       "Bring up related memory": "Verwandte Erinnerungen automatisch einbeziehen",
       "Group memory size": "Kapazität des Gruppengedächtnisses",
       "Bot memory size": "Kapazität des Bot-Gedächtnisses",
@@ -29384,6 +29575,7 @@ var init_de = __esm({
       "Showing first {count} entries": "Erste {count} Einträge werden angezeigt",
       "Changes": "Änderungen",
       "This view could not be shown.": "Diese Ansicht konnte nicht angezeigt werden.",
+      "This PDF does not allow copying text.": "Dieses PDF lässt das Kopieren von Text nicht zu.",
       "Window material": "Fenstermaterial",
       "Account management is not available on this host.": "Die Kontoverwaltung ist auf diesem Host nicht verfügbar.",
       "Agent loop": "Agent-Schleife",
@@ -34233,20 +34425,20 @@ function batchSources(fn2) {
 }
 function createSource(initial) {
   let value = initial;
-  const listeners6 = /* @__PURE__ */ new Set();
+  const listeners7 = /* @__PURE__ */ new Set();
   let notifyScheduled = false;
   let notifyGen = 0;
   const flushNotify = (gen) => {
     if (gen !== notifyGen) return;
     notifyScheduled = false;
-    for (const listener of Array.from(listeners6)) listener();
+    for (const listener of Array.from(listeners7)) listener();
   };
   return {
     getSnapshot: () => value,
     subscribe: (listener) => {
-      listeners6.add(listener);
+      listeners7.add(listener);
       return () => {
-        listeners6.delete(listener);
+        listeners7.delete(listener);
       };
     },
     set(next) {
@@ -34256,17 +34448,17 @@ function createSource(initial) {
       notifyScheduled = false;
       notifyGen += 1;
       if (batchDepth > 0) {
-        for (const listener of listeners6) {
+        for (const listener of listeners7) {
           let buckets = batchedListeners.get(listener);
           if (buckets === void 0) {
             buckets = /* @__PURE__ */ new Set();
             batchedListeners.set(listener, buckets);
           }
-          buckets.add(listeners6);
+          buckets.add(listeners7);
         }
         return;
       }
-      for (const listener of Array.from(listeners6)) listener();
+      for (const listener of Array.from(listeners7)) listener();
     },
     // Synchronously updates the snapshot while coalescing listener broadcasts within the
     // same microtask (eliminates O(N^2)/O(N^3) selector storms when hundreds of mounted
@@ -34275,7 +34467,7 @@ function createSource(initial) {
       const resolved = typeof next === "function" ? next(value) : next;
       if (resolved === value) return;
       value = resolved;
-      if (listeners6.size === 0 || notifyScheduled) return;
+      if (listeners7.size === 0 || notifyScheduled) return;
       notifyScheduled = true;
       const gen = notifyGen;
       queueMicrotask(() => flushNotify(gen));
@@ -34489,6 +34681,73 @@ function ownerOfSession(roster, sessionId) {
 }
 function seenKeyOf(roster, id) {
   return roster?.byId?.[id]?.id ?? roster?.roomsById?.[id]?.id ?? id;
+}
+
+// src/client/chat-link-pref.js
+var CHAT_LINK_OPENING = "ds-bot:chat-link-opening";
+function desktopChatLinkOpeningAvailable(roster, bridge3 = globalThis.dsBotApp) {
+  return roster?.browser === true && typeof bridge3?.setSidebarLinkContext === "function";
+}
+var NO_STORAGE = {};
+var fallbackStorage = null;
+var fallbackValue = null;
+function resolveStorage(storage) {
+  if (storage !== void 0) return storage ?? NO_STORAGE;
+  try {
+    return globalThis.localStorage ?? NO_STORAGE;
+  } catch {
+    return NO_STORAGE;
+  }
+}
+function readChatLinkOpening(storage) {
+  const store = resolveStorage(storage);
+  if (store === fallbackStorage && fallbackValue !== null) return fallbackValue;
+  try {
+    return store?.getItem?.(CHAT_LINK_OPENING) === "system" ? "system" : "sidebar";
+  } catch {
+    return "sidebar";
+  }
+}
+var listeners = /* @__PURE__ */ new Set();
+function subscribeChatLinkOpening(listener) {
+  if (typeof listener !== "function") return () => {
+  };
+  listeners.add(listener);
+  const onStorage = (event) => {
+    if (event?.key === null || event?.key === void 0 || event.key === CHAT_LINK_OPENING) {
+      fallbackStorage = null;
+      fallbackValue = null;
+      listener();
+    }
+  };
+  const win = globalThis.window;
+  win?.addEventListener?.("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    win?.removeEventListener?.("storage", onStorage);
+  };
+}
+function writeChatLinkOpening(value, storage) {
+  const next = value === "system" ? "system" : "sidebar";
+  const store = resolveStorage(storage);
+  try {
+    if (typeof store?.setItem !== "function") throw new Error("storage unavailable");
+    store.setItem(CHAT_LINK_OPENING, next);
+    if (store === fallbackStorage) {
+      fallbackStorage = null;
+      fallbackValue = null;
+    }
+  } catch {
+    fallbackStorage = store;
+    fallbackValue = next;
+  }
+  for (const listener of [...listeners]) {
+    try {
+      listener();
+    } catch {
+    }
+  }
+  return next;
 }
 
 // src/client/storage.js
@@ -37206,6 +37465,7 @@ function createTeamStore({
     approvalOpen: null,
     inbox: false,
     chatCovered: false,
+    overlayModal: false,
     messageJump: null,
     ...extraUi ?? {}
   });
@@ -41462,16 +41722,16 @@ var addSessionId = (sid, out) => {
   return target;
 };
 function createBus() {
-  const listeners6 = /* @__PURE__ */ new Set();
+  const listeners7 = /* @__PURE__ */ new Set();
   return {
     on(listener) {
-      listeners6.add(listener);
+      listeners7.add(listener);
       return () => {
-        listeners6.delete(listener);
+        listeners7.delete(listener);
       };
     },
     emit(event, data) {
-      for (const listener of listeners6) listener(event, data);
+      for (const listener of listeners7) listener(event, data);
     }
   };
 }
@@ -43435,6 +43695,101 @@ function createFeedController({
   return { onFeed, start, restart };
 }
 
+// src/shared/browser-url-policy.js
+function isMetadataIpv4(a, b2, c, d) {
+  return a === 169 && b2 === 254 || a === 168 && b2 === 63 && c === 129 && d === 16 || a === 100 && b2 === 100 && c === 100 && d === 200;
+}
+function parseIpv4Parts(host) {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!match) return null;
+  const parts = match.slice(1).map(Number);
+  return parts.every((n) => n >= 0 && n <= 255) ? parts : null;
+}
+function parseIpv6Bytes(address) {
+  if (!address || !address.includes(":")) return null;
+  const halves = address.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const expandPart = (list) => {
+    const out = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const part = list[i];
+      if (part === "") return null;
+      if (part.includes(".")) {
+        if (i !== list.length - 1) return null;
+        const octets = parseIpv4Parts(part);
+        if (!octets) return null;
+        out.push(octets[0] << 8 | octets[1], octets[2] << 8 | octets[3]);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/.test(part)) return null;
+        out.push(Number.parseInt(part, 16));
+      }
+    }
+    return out;
+  };
+  const head = expandPart(left);
+  const tail = expandPart(right);
+  if (!head || !tail) return null;
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0 || halves.length === 1 && missing !== 0) return null;
+  const words = [...head, ...Array(missing).fill(0), ...tail];
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 8; i += 1) {
+    bytes[i * 2] = words[i] >> 8 & 255;
+    bytes[i * 2 + 1] = words[i] & 255;
+  }
+  return bytes;
+}
+function canonicalizeHost(hostname) {
+  const bare3 = String(hostname ?? "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/u, "").replace(/\.$/u, "");
+  if (!bare3) return "";
+  try {
+    const parsed = new URL(`http://${bare3.includes(":") ? `[${bare3}]` : bare3}`);
+    return parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/u, "");
+  } catch {
+    return bare3;
+  }
+}
+function isMetadataHost(hostname) {
+  const host = canonicalizeHost(hostname);
+  if (!host) return false;
+  if (host === "metadata.google.internal" || host === "metadata.goog") return true;
+  const v4 = parseIpv4Parts(host);
+  if (v4) return isMetadataIpv4(v4[0], v4[1], v4[2], v4[3]);
+  const v6 = parseIpv6Bytes(host);
+  if (!v6) return false;
+  if (v6[0] === 254 && (v6[1] & 192) === 128) return true;
+  if (v6[0] === 253 && v6[1] === 0 && v6[2] === 14 && v6[3] === 194 && v6[4] === 0 && v6[5] === 0 && v6[6] === 0 && v6[7] === 0 && v6[8] === 0 && v6[9] === 0 && v6[10] === 0 && v6[11] === 0 && v6[12] === 0 && v6[13] === 0 && v6[14] === 2 && v6[15] === 84) return true;
+  if (v6[0] === 0 && v6[1] === 100 && v6[2] === 255 && v6[3] === 155 && v6[4] === 0 && v6[5] === 0 && v6[6] === 0 && v6[7] === 0 && v6[8] === 0 && v6[9] === 0 && v6[10] === 0 && v6[11] === 0) return isMetadataIpv4(v6[12], v6[13], v6[14], v6[15]);
+  if (v6[0] === 0 && v6[1] === 100 && v6[2] === 255 && v6[3] === 155 && v6[4] === 0 && v6[5] === 1) {
+    if (v6[8] === 0) {
+      if (isMetadataIpv4(v6[6], v6[7], v6[9], v6[10])) return true;
+      if (isMetadataIpv4(v6[7], v6[9], v6[10], v6[11])) return true;
+      if (isMetadataIpv4(v6[9], v6[10], v6[11], v6[12])) return true;
+    }
+    return isMetadataIpv4(v6[12], v6[13], v6[14], v6[15]);
+  }
+  for (let i = 0; i < 8; i += 1) if (v6[i] !== 0) return false;
+  const isV4Mapped = v6[8] === 0 && v6[9] === 0 && v6[10] === 255 && v6[11] === 255;
+  const isV4Compat = v6[8] === 0 && v6[9] === 0 && v6[10] === 0 && v6[11] === 0;
+  const isV4Translated = v6[8] === 255 && v6[9] === 255 && v6[10] === 0 && v6[11] === 0;
+  return (isV4Mapped || isV4Compat || isV4Translated) && isMetadataIpv4(v6[12], v6[13], v6[14], v6[15]);
+}
+var blockedAddress = (url) => URL.canParse(url) && isMetadataHost(new URL(url).hostname);
+var SEARCH_URL = "https://www.bing.com/search?q=";
+function browserAddress(input) {
+  const text = String(input ?? "").trim();
+  if (text === "") return null;
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(text)) return /^https?:\/\//i.test(text) && URL.canParse(text) ? new URL(text).href : null;
+  if (/^(about|javascript|data|file|blob|chrome|devtools|view-source):/i.test(text)) return null;
+  const host = text.split(/[/?#]/)[0];
+  const local = /^(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|\[[\da-f:]+\])(:\d+)?$/i.test(host);
+  const looksLikeHost = !/\s/.test(text) && (local || /^[^\s.]+(\.[^\s.]+)+(:\d+)?$/.test(host));
+  if (looksLikeHost && URL.canParse(`http://${text}`)) return new URL(`${local ? "http" : "https"}://${text}`).href;
+  return `${SEARCH_URL}${encodeURIComponent(text)}`;
+}
+
 // src/client/bot-browsers.js
 var readPageScriptPromise;
 var loadReadPageScript = () => readPageScriptPromise ??= Promise.resolve().then(() => (init_read_page(), read_page_exports)).then(
@@ -43449,7 +43804,6 @@ var MAX_LIVE = 6;
 var READ_TIMEOUT_MS = 1e4;
 var PREVIEW_TIMEOUT_MS = 3e3;
 var RESIZE_LATER_MS = 200;
-var SEARCH_URL = "https://www.bing.com/search?q=";
 var PREVIEW_SCRIPT = `(() => {
   const meta = key => document.querySelector('meta[name="' + key + '"],meta[property="' + key + '"]')?.content ?? ''
   const paragraph = [...document.querySelectorAll('main p, article p, p')].map(node => node.innerText ?? '').find(text => text.trim().length > 40) ?? ''
@@ -43499,22 +43853,22 @@ var normalizeViewChange = (change) => {
   return next;
 };
 function createAppViewProxy(bridge3, botId, tabId) {
-  const listeners6 = /* @__PURE__ */ new Map();
+  const listeners7 = /* @__PURE__ */ new Map();
   const state = { url: "", title: "", loading: false, canGoBack: false, canGoForward: false };
   let readyOnce = false;
   const fire = (name, event = {}) => {
-    for (const listener of listeners6.get(name) ?? []) listener({ type: name, ...event });
+    for (const listener of listeners7.get(name) ?? []) listener({ type: name, ...event });
   };
   return {
     isAppViewProxy: true,
     style: {},
     dataset: {},
     addEventListener(name, listener, options = {}) {
-      listeners6.set(name, [...listeners6.get(name) ?? [], listener]);
+      listeners7.set(name, [...listeners7.get(name) ?? [], listener]);
       options.signal?.addEventListener("abort", () => this.removeEventListener(name, listener), { once: true });
     },
     removeEventListener(name, listener) {
-      listeners6.set(name, (listeners6.get(name) ?? []).filter((item) => item !== listener));
+      listeners7.set(name, (listeners7.get(name) ?? []).filter((item) => item !== listener));
     },
     setAttribute() {
     },
@@ -43536,8 +43890,8 @@ function createAppViewProxy(bridge3, botId, tabId) {
     canGoForward() {
       return state.canGoForward;
     },
-    loadURL(url) {
-      return bridge3.views.navigate(botId, tabId, url);
+    loadURL(url, downloadFallback) {
+      return bridge3.views.navigate(botId, tabId, url, downloadFallback);
     },
     executeJavaScript(script) {
       return bridge3.views.read(botId, tabId, script);
@@ -43583,20 +43937,7 @@ function createAppViewProxy(bridge3, botId, tabId) {
     }
   };
 }
-var METADATA_HOST = /^(169\.254\.\d+\.\d+|\[fd00:ec2::254\]|metadata\.google\.internal)$/i;
 var BLOCKED = "Cloud metadata addresses do not open here.";
-var blockedAddress = (url) => URL.canParse(url) && METADATA_HOST.test(new URL(url).hostname);
-function browserAddress(input) {
-  const text = String(input ?? "").trim();
-  if (text === "") return null;
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(text)) return /^https?:\/\//i.test(text) && URL.canParse(text) ? new URL(text).href : null;
-  if (/^(about|javascript|data|file|blob|chrome|devtools|view-source):/i.test(text)) return null;
-  const host = text.split(/[/?#]/)[0];
-  const local = /^(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|\[[\da-f:]+\])(:\d+)?$/i.test(host);
-  const looksLikeHost = !/\s/.test(text) && (local || /^[^\s.]+(\.[^\s.]+)+(:\d+)?$/.test(host));
-  if (looksLikeHost && URL.canParse(`http://${text}`)) return new URL(`${local ? "http" : "https"}://${text}`).href;
-  return `${SEARCH_URL}${encodeURIComponent(text)}`;
-}
 function createBotBrowsers({ bridge: bridge3, createSource: createSource2, storage = globalThis.localStorage, document: doc = globalThis.document, guestFactory }) {
   const views = /* @__PURE__ */ new Map();
   const owner = /* @__PURE__ */ new Map();
@@ -43945,6 +44286,8 @@ function createBotBrowsers({ bridge: bridge3, createSource: createSource2, stora
   async function closeTab(botId, tabId) {
     const state = tabs.getSnapshot()[botId];
     if (state === void 0 || !state.ids.includes(tabId)) return;
+    const entry = views.get(tabId);
+    if (entry?.appView) entry.navSeq = (entry.navSeq ?? 0) + 1;
     await opening.get(tabId)?.catch(() => {
     });
     if (shown === tabId) await show2(null);
@@ -44011,7 +44354,7 @@ function createBotBrowsers({ bridge: bridge3, createSource: createSource2, stora
     if (error.errno === -3 || error.code === "ERR_ABORTED") return true;
     return typeof error.message === "string" && error.message.includes("ERR_ABORTED");
   };
-  async function navigate(tabId, input) {
+  async function navigate(tabId, input, downloadFallback, onAccepted) {
     const url = browserAddress(input);
     if (url === null || blockedAddress(url)) {
       publish2(tabId, { error: url === null ? "Only http and https addresses open here." : BLOCKED });
@@ -44023,24 +44366,41 @@ function createBotBrowsers({ bridge: bridge3, createSource: createSource2, stora
     publish2(tabId, { url, loading: true, error: null });
     persist(owner.get(tabId));
     if (entry.appView) {
-      const nav = Promise.resolve().then(() => entry.element.loadURL(url)).then((result) => {
+      const isCurrent = () => views.get(tabId) === entry && entry.navSeq === seq;
+      const canceled = () => downloadFallback && !isCurrent();
+      const nav = Promise.resolve().then(() => entry.element.loadURL(url, downloadFallback)).then((result) => {
+        if (canceled()) return "navigation-canceled";
+        if (result === "download-canceled" || result === "navigation-canceled") return result;
         if (result === false) {
-          if (views.get(tabId) === entry && entry.navSeq === seq) {
+          if (isCurrent()) {
             publish2(tabId, { loading: false, error: "Could not open that page." });
           }
           return false;
         }
         return true;
       }, (error) => {
-        if (isAbortedNavError(error)) return true;
+        if (canceled()) return "navigation-canceled";
+        if (!downloadFallback && isAbortedNavError(error)) return true;
         const message = error instanceof Error && error.message ? error.message : String(error || "Could not open that page.");
-        if (views.get(tabId) === entry && entry.navSeq === seq) {
+        if (isCurrent()) {
           publish2(tabId, { loading: false, error: message });
         }
         return false;
       });
       let timer3;
       try {
+        if (downloadFallback) {
+          const outcome = await Promise.race([
+            nav.then((result) => ({ settled: true, result })),
+            new Promise((resolve2) => {
+              timer3 = setTimeout(() => resolve2({ settled: false }), NAV_SETTLE_MS);
+              timer3.unref?.();
+            })
+          ]);
+          if (outcome.settled) return outcome.result;
+          if (isCurrent()) onAccepted?.();
+          return await nav;
+        }
         return await Promise.race([
           nav,
           new Promise((resolve2) => {
@@ -44101,6 +44461,11 @@ function createBotBrowsers({ bridge: bridge3, createSource: createSource2, stora
     navigate,
     command(tabId, name) {
       const entry = views.get(tabId);
+      if (name === "stop" && entry?.appView && pages.getSnapshot()[tabId]?.live) {
+        entry.navSeq = (entry.navSeq ?? 0) + 1;
+        entry.element.stop();
+        return;
+      }
       if (!entry?.ready) return;
       if (name === "back" && entry.element.canGoBack()) entry.element.goBack();
       else if (name === "forward" && entry.element.canGoForward()) entry.element.goForward();
@@ -44151,6 +44516,97 @@ function createBotBrowsers({ bridge: bridge3, createSource: createSource2, stora
       const entry = views.get(tabId);
       if (entry?.appView) void Promise.resolve(entry.element.setPreview?.({ clearErrors: true })).catch(() => {
       });
+    },
+    /** Open a URL in a fresh tab for a Bot/Classic owner with provisional panel reveal and safe downloadFallback rollback. */
+    async openUrlResult({ target, url, downloadFallback, targetHolds, panelIntentHolds, ui, clearPendingOpen, yieldBrowser, onTabsEmptied }) {
+      const resolved = browserAddress(url);
+      if (resolved === null || blockedAddress(resolved)) {
+        return { ok: false, error: resolved === null ? "Only http and https addresses open here." : "Cloud metadata addresses do not open here." };
+      }
+      if (!targetHolds()) return { ok: false, error: "This Bot has no browser panel here." };
+      ensureTabs(target.ownerId);
+      const prevActive = tabs.getSnapshot()[target.ownerId]?.active ?? null;
+      const tabId = openTab(target.ownerId);
+      if (!tabId) return { ok: false, error: "Could not open a browser tab." };
+      let panelShown = false;
+      let priorUi = null;
+      let shownUi = null;
+      let shownTabs = null;
+      const tabsSnapshotOf = () => {
+        const strip = tabs.getSnapshot()[target.ownerId];
+        return strip ? { ids: [...strip.ids], active: strip.active ?? null } : null;
+      };
+      const sameTabsSnapshot = (a, b2) => Boolean(
+        a && b2 && a.active === b2.active && a.ids.length === b2.ids.length && a.ids.every((id, index) => id === b2.ids[index])
+      );
+      const showPanel = (provisional = false) => {
+        if (panelShown || !targetHolds() || !panelIntentHolds()) return;
+        if (provisional && tabs.getSnapshot()[target.ownerId]?.active !== tabId) return;
+        panelShown = true;
+        if (provisional) priorUi = ui.getSnapshot();
+        clearPendingOpen();
+        ui.set((state) => ({
+          ...state,
+          inbox: false,
+          details: target.detailsId,
+          view: "browser",
+          renaming: false,
+          tab: null,
+          panelYield: yieldBrowser(state)
+        }));
+        if (provisional) {
+          shownUi = ui.getSnapshot();
+          shownTabs = tabsSnapshotOf();
+        }
+      };
+      let opened;
+      let navError;
+      try {
+        opened = await navigate(tabId, resolved, downloadFallback, downloadFallback ? () => showPanel(true) : void 0);
+        if (opened === "navigation-canceled") return { ok: true };
+        if (opened !== true) navError = pages.getSnapshot()[tabId]?.error;
+      } catch (error) {
+        navError = error instanceof Error ? error.message : String(error);
+      }
+      if (opened !== true) {
+        const tabsBeforeClose = tabsSnapshotOf();
+        const wasActive = tabsBeforeClose?.active === tabId;
+        await closeTab(target.ownerId, tabId).catch(() => {
+        });
+        if (wasActive && prevActive && tabs.getSnapshot()[target.ownerId]?.ids.includes(prevActive)) {
+          activate(target.ownerId, prevActive);
+        }
+        const tabsUnchanged = shownTabs !== null && sameTabsSnapshot(tabsBeforeClose, shownTabs);
+        const currentUi = ui.getSnapshot();
+        const uiUnchanged = shownUi !== null && currentUi.details === shownUi.details && currentUi.view === shownUi.view && currentUi.inbox === shownUi.inbox && currentUi.settings === shownUi.settings && currentUi.rightPanel === shownUi.rightPanel && currentUi.side === shownUi.side && currentUi.task === shownUi.task && currentUi.fileTab === shownUi.fileTab && currentUi.tab === shownUi.tab && currentUi.memory === shownUi.memory;
+        const restored = wasActive && tabsUnchanged && uiUnchanged;
+        if (restored) {
+          ui.set((state) => state === shownUi ? priorUi : {
+            ...state,
+            inbox: priorUi.inbox,
+            details: priorUi.details,
+            view: priorUi.view,
+            renaming: priorUi.renaming,
+            tab: priorUi.tab,
+            panelYield: priorUi.panelYield
+          });
+        }
+        const remainingIds = tabs.getSnapshot()[target.ownerId]?.ids;
+        const afterUi = ui.getSnapshot();
+        if (!remainingIds?.length && (!restored || afterUi.details === target.detailsId && afterUi.view === "browser")) {
+          onTabsEmptied?.(target.ownerId);
+        }
+        if (downloadFallback && opened === "download-canceled") return { ok: false, fallback: true };
+        return { ok: false, error: navError || "Could not open that page." };
+      }
+      if (!targetHolds()) {
+        await closeTab(target.ownerId, tabId).catch(() => {
+        });
+        return { ok: false, error: "This Bot has no browser panel here." };
+      }
+      if (!panelIntentHolds()) return { ok: true };
+      showPanel();
+      return { ok: true };
     },
     /** Pages a read can reach: each Bot's active tab, live and showing a document. */
     openPages() {
@@ -44476,6 +44932,7 @@ function teamActions({ call: call2, after, partFor, roster, ui, live: live2, car
       ui.set((state) => state.inbox ? { ...state, inbox: false, inboxTarget: null } : state);
     },
     setChatCovered: (covered) => ui.set((state) => Boolean(state.chatCovered) === Boolean(covered) ? state : { ...state, chatCovered: Boolean(covered) }),
+    setOverlayModal: (covered) => ui.set((state) => Boolean(state.overlayModal) === Boolean(covered) ? state : { ...state, overlayModal: Boolean(covered) }),
     finishMessageJump: (jump) => {
       if (jump) ui.set((state) => state.messageJump === jump ? { ...state, messageJump: null } : state);
     },
@@ -45549,6 +46006,23 @@ function createBrowserController({
     return bot ? { ownerId: bot.id, detailsId: id, isClassic: false } : null;
   };
   const ownerOf = resolveOwner ?? defaultResolveOwner;
+  function browserOpenGuards(inst, target, resolveTarget) {
+    const mode = () => surface?.getSnapshot?.()?.mode;
+    const chat = () => {
+      const id = shown?.getSnapshot?.();
+      return chatOfSession(roster.getSnapshot(), id)?.id ?? id ?? null;
+    };
+    const initialMode = mode();
+    const initialChat = chat();
+    const targetHolds = () => {
+      if (currentBrowsers !== inst || roster.getSnapshot().browser === false) return false;
+      const now3 = resolveTarget();
+      return Boolean(now3 && now3.ownerId === target.ownerId && now3.isClassic === target.isClassic);
+    };
+    const intent = pendingOpenSeq;
+    const panelIntentHolds = () => pendingOpenSeq === intent && targetHolds() && mode() === initialMode && chat() === initialChat;
+    return { targetHolds, panelIntentHolds };
+  }
   const actions = {};
   if (hasBrowser) {
     const openBrowserWhenReady = (id, prepareTabs) => {
@@ -45558,19 +46032,8 @@ function createBrowserController({
       clearPendingOpen();
       const seq = pendingOpenSeq;
       const uiAtRequest = ui.getSnapshot();
-      const surfaceAtRequest = surface?.getSnapshot?.()?.mode;
-      const shownChat = (snap, sid) => chatOfSession(snap, sid)?.id ?? sid ?? null;
-      const shownAtRequest = shown ? shownChat(roster.getSnapshot(), shown.getSnapshot?.()) : null;
-      const stillValid = () => {
-        if (pendingOpenSeq !== seq || currentBrowsers !== inst) return false;
-        const snap = roster.getSnapshot();
-        if (snap.browser === false) return false;
-        if (surface && surface.getSnapshot?.()?.mode !== surfaceAtRequest) return false;
-        if (shown && shownChat(snap, shown.getSnapshot?.()) !== shownAtRequest) return false;
-        const currentTarget = ownerOf(id);
-        if (!currentTarget || currentTarget.ownerId !== target.ownerId || currentTarget.isClassic !== target.isClassic) return false;
-        return true;
-      };
+      const { panelIntentHolds } = browserOpenGuards(inst, target, () => ownerOf(id));
+      const stillValid = () => pendingOpenSeq === seq && panelIntentHolds();
       const commit = (browsers) => {
         if (!stillValid()) return null;
         const result = prepareTabs(browsers);
@@ -45621,14 +46084,10 @@ function createBrowserController({
               }
             })
           ];
-          if (typeof surface?.subscribe === "function") {
-            offs.push(surface.subscribe(() => {
-              if (surface.getSnapshot?.()?.mode !== surfaceAtRequest) clearPendingOpen();
-            }));
-          }
-          if (typeof shown?.subscribe === "function") {
-            offs.push(shown.subscribe(() => {
-              if (shownChat(roster.getSnapshot(), shown.getSnapshot?.()) !== shownAtRequest) clearPendingOpen();
+          for (const source of [surface, shown]) {
+            if (typeof source?.subscribe !== "function") continue;
+            offs.push(source.subscribe(() => {
+              if (pendingOpenSeq === seq && !panelIntentHolds()) clearPendingOpen();
             }));
           }
           cleanup = () => {
@@ -45694,6 +46153,7 @@ function createBrowserController({
       // `open_browser` (host) and a clicked local-preview link both land here: a fresh
       // tab for that Bot, in its own strip, and the right panel switches to the browser.
       browserOpenUrl: (botId, url) => openBrowserUrlResult(botId, url).then((result) => result.ok),
+      browserOpenUrlResult: openBrowserUrlResult,
       browserCommand: (tabId, name) => ensureBrowsers()?.command(tabId, name),
       browserFocus: (tabId) => ensureBrowsers()?.focus(tabId),
       browserExecute: (tabId, script, options) => ensureBrowsers()?.execute(tabId, script, options),
@@ -45737,25 +46197,15 @@ function createBrowserController({
       } : null
     });
   }
-  async function openBrowserUrlResult(botId, url) {
+  async function openBrowserUrlResult(botId, url, downloadFallback) {
+    const noPanel = { ok: false, error: "This Bot has no browser panel here." };
+    if (roster.getSnapshot().browser === false) return noPanel;
     const inst = ensureBrowsers();
-    if (!inst || typeof botId !== "string" || botId === "") return { ok: false, error: "This Bot has no browser panel here." };
+    if (!inst || typeof botId !== "string" || botId === "") return noPanel;
     const resolveTarget = () => ownerOf(botId) ?? ownerOf(chatOfSession(roster.getSnapshot(), botId)?.id);
     const target = resolveTarget();
-    if (!target) return { ok: false, error: "This Bot has no browser panel here." };
-    const resolved = browserAddress(url);
-    if (resolved === null || blockedAddress(resolved)) {
-      return { ok: false, error: resolved === null ? "Only http and https addresses open here." : "Cloud metadata addresses do not open here." };
-    }
-    const surfaceAtRequest = surface?.getSnapshot?.()?.mode;
-    const shownChat = (snap, id) => chatOfSession(snap, id)?.id ?? id ?? null;
-    const shownAtRequest = shown ? shownChat(roster.getSnapshot(), shown.getSnapshot?.()) : null;
-    const targetHolds = () => {
-      if (currentBrowsers !== inst) return false;
-      const now3 = resolveTarget();
-      return Boolean(now3 && now3.ownerId === target.ownerId && now3.isClassic === target.isClassic);
-    };
-    const panelIntentHolds = () => targetHolds() && (!surface || surface.getSnapshot?.()?.mode === surfaceAtRequest) && (!shown || shownChat(roster.getSnapshot(), shown.getSnapshot?.()) === shownAtRequest);
+    if (!target) return noPanel;
+    const { targetHolds, panelIntentHolds } = browserOpenGuards(inst, target, resolveTarget);
     let browsers = inst;
     if (typeof inst.ready === "function") {
       try {
@@ -45764,40 +46214,18 @@ function createBrowserController({
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
     }
-    if (!browsers || !targetHolds()) return { ok: false, error: "This Bot has no browser panel here." };
-    browsers.ensureTabs(target.ownerId);
-    const prevActive = browsers.tabs.getSnapshot()[target.ownerId]?.active ?? null;
-    const tabId = browsers.openTab(target.ownerId);
-    if (!tabId) return { ok: false, error: "Could not open a browser tab." };
-    let opened = false;
-    let navError;
-    try {
-      opened = await browsers.navigate(tabId, resolved) === true;
-      if (!opened) navError = browsers.pages.getSnapshot()[tabId]?.error;
-    } catch (error) {
-      navError = error instanceof Error ? error.message : String(error);
-    }
-    if (!opened) {
-      await browsers.closeTab(target.ownerId, tabId).catch(() => {
-      });
-      if (prevActive && browsers.tabs.getSnapshot()[target.ownerId]?.ids.includes(prevActive)) {
-        browsers.activate(target.ownerId, prevActive);
-      }
-      return { ok: false, error: navError || "Could not open that page." };
-    }
-    if (!targetHolds()) return { ok: false, error: "This Bot has no browser panel here." };
-    if (!panelIntentHolds()) return { ok: true };
-    clearPendingOpen();
-    ui.set((state) => ({
-      ...state,
-      inbox: false,
-      details: target.detailsId,
-      view: "browser",
-      renaming: false,
-      tab: null,
-      panelYield: yieldBrowser(state)
-    }));
-    return { ok: true };
+    if (!browsers || !targetHolds()) return noPanel;
+    return browsers.openUrlResult({
+      target,
+      url,
+      downloadFallback,
+      targetHolds,
+      panelIntentHolds,
+      ui,
+      clearPendingOpen,
+      yieldBrowser,
+      onTabsEmptied
+    });
   }
   const start = () => {
     if (!hasBrowser) return () => {
@@ -46133,6 +46561,7 @@ function assembleTeamActions({
     },
     // The panel as it was left: the same tab in front, the others beside it.
     openPanel: (id) => {
+      browserCtrl.cancelPendingOpen?.();
       const { view = "details", side: side2 = null, worker = null, fileTab = null, rightPanel } = store.closedPanel(id) ?? {};
       const empty = view === "task" || view === "workspace" && !rightPanel?.tabs?.length;
       ui.set((state) => ({ ...state, inbox: false, details: id, view: empty ? "details" : view, side: side2, worker, fileTab, task: null, renaming: false, tab: null, panelYield: true }));
@@ -46595,108 +47024,8 @@ var washColor = (mode, alpha) => rgba(mode.bg, alpha);
 var surfaceVars = (mode, alpha) => `--bt-pane:transparent;--bt-wash:${washColor(mode, alpha)};--bt-skin-main:${rgba(mode.bg, FLOATING)};--bt-skin-sidebar:${rgba(mode.sidebar, SIDEBAR_TINT)};--bt-skin-card:${rgba(mode.card, round(Math.max(FLOATING, alpha + 0.06)))}`;
 var surfaceColors = (theme) => ({ light: { bg: "transparent", sidebar: rgba(theme.light.sidebar, SIDEBAR_TINT) }, dark: { bg: "transparent", sidebar: rgba(theme.dark.sidebar, SIDEBAR_TINT) } });
 var veilColors = (alpha) => ({ light: rgba("#ffffff", alpha), dark: rgba("#000000", alpha) });
-var BACKGROUND_STARTS = { color: { light: "#dfe6f5", dark: "#1d2433" }, from: "#9ab6ff", to: "#f7c6d9" };
-var VSCODE_DEFAULTS = { dark: "#1e1e1e", light: "#ffffff", accent: "#4d6bfe" };
 var channels = (hex) => [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16));
-var toHex = (rgb) => `#${rgb.map((value) => Math.round(Math.min(255, Math.max(0, value))).toString(16).padStart(2, "0")).join("")}`;
 var distance = (a, b2) => Math.max(...channels(a).map((value, index) => Math.abs(value - channels(b2)[index])));
-var anchorOf = (color, mode) => {
-  const [toText, toBg] = [distance(color, mode.text), distance(color, mode.bg)];
-  if (Math.min(toText, toBg) > 24) return void 0;
-  return toText <= toBg ? "text" : "bg";
-};
-var SPAN = 16;
-function followBasics(mode, change) {
-  const next = { ...mode, ...change };
-  const [bg, text, newBg, newText] = [mode.bg, mode.text, next.bg, next.text].map(channels);
-  const spans = bg.map((value, index) => text[index] - value);
-  for (const key of ["sidebar", "bubble", "card"]) {
-    const at3 = channels(mode[key]).map((value, index) => Math.abs(spans[index]) >= SPAN ? (value - bg[index]) / spans[index] : void 0);
-    const known = at3.filter((value) => value !== void 0);
-    if (known.length === 0) continue;
-    const mean = known.reduce((sum, value) => sum + value, 0) / known.length;
-    next[key] = toHex(at3.map((value, index) => newBg[index] + (value ?? mean) * (newText[index] - newBg[index])));
-  }
-  const [user, userText] = [anchorOf(mode.user, mode), anchorOf(mode.userText, mode)];
-  if (user !== userText || user === void 0) {
-    if (user !== void 0) next.user = next[user];
-    if (userText !== void 0) next.userText = next[userText];
-  }
-  if (bubbleFollows(mode)) {
-    const onDark = luminance(next.text) > 0.4;
-    next.user = bubbleTint(next.accent, onDark);
-    next.userText = [next.text, onDark ? "#ffffff" : "#141414"].find((color) => contrast(color, next.user) >= READABLE);
-    return next;
-  }
-  const basics = [next.bg, next.text];
-  const readOn = (other) => basics.reduce((best, color) => contrast(color, other) > contrast(best, other) ? color : best);
-  if (user === void 0 && userText !== void 0 && contrast(next.userText, next.user) < READABLE) next.userText = readOn(next.user);
-  if (userText === void 0 && user !== void 0 && contrast(next.user, next.userText) < READABLE) next.user = readOn(next.userText);
-  return next;
-}
-function moveBasics(colors, change) {
-  const base = colors.base ?? Object.fromEntries(BASE_KEYS.map((key) => [key, colors[key]]));
-  const moved = followBasics({ ...colors, ...base }, { bg: colors.bg, text: colors.text, ...change });
-  return { ...colors, ...Object.fromEntries(BASE_KEYS.map((key) => [key, moved[key]])), base };
-}
-function moveAccent(colors, accent) {
-  const follow = (mode) => bubbleFollows({ ...mode, accent: colors.accent }) ? { ...mode, user: bubbleTint(accent, luminance(mode.userText) > 0.4) } : mode;
-  return { ...follow(colors), accent, ...colors.base ? { base: follow(colors.base) } : {} };
-}
-var hslOf = (hex) => {
-  const [r, g, b2] = channels(hex).map((value) => value / 255);
-  const [hi, lo] = [Math.max(r, g, b2), Math.min(r, g, b2)];
-  const l = (hi + lo) / 2;
-  if (hi === lo) return [0, 0, l];
-  const d = hi - lo;
-  const s = d / (1 - Math.abs(2 * l - 1));
-  const h148 = hi === r ? 60 * ((g - b2) / d % 6) : hi === g ? 60 * ((b2 - r) / d + 2) : 60 * ((r - g) / d + 4);
-  return [h148 < 0 ? h148 + 360 : h148, s, l];
-};
-var hexOfHsl = (h148, s, l) => {
-  const c = (1 - Math.abs(2 * l - 1)) * s;
-  const x = c * (1 - Math.abs(h148 / 60 % 2 - 1));
-  const m = l - c / 2;
-  const rgb = h148 < 60 ? [c, x, 0] : h148 < 120 ? [x, c, 0] : h148 < 180 ? [0, c, x] : h148 < 240 ? [0, x, c] : h148 < 300 ? [x, 0, c] : [c, 0, x];
-  return toHex(rgb.map((value) => (value + m) * 255));
-};
-var toward = (from, to, ratio) => toHex(channels(from).map((value, index) => value + (channels(to)[index] - value) * ratio));
-var TEXT_TARGET = 7;
-var readableOn = (ink, canvas) => {
-  const pure = contrast("#000000", canvas) >= contrast("#ffffff", canvas) ? "#000000" : "#ffffff";
-  if (contrast(ink, canvas) >= TEXT_TARGET) return ink;
-  for (let step = 1; step <= 6; step += 1) {
-    const moved = toward(ink, pure, step / 6);
-    if (contrast(moved, canvas) >= TEXT_TARGET) return moved;
-  }
-  return pure;
-};
-function deriveThemeMode(canvasHex, accentHex, appearance) {
-  if (!isHex(canvasHex) || !isHex(accentHex)) throw new TypeError("A canvas and an accent as #rrggbb colors");
-  const canvas = canvasHex.toLowerCase();
-  const accent = accentHex.toLowerCase();
-  const [hue, saturation, lightness] = hslOf(canvas);
-  const dark = appearance === void 0 ? lightness < 0.5 : appearance === "dark";
-  const step = (delta) => hexOfHsl(hue, saturation, Math.min(1, Math.max(0, lightness + delta)));
-  const text = readableOn(dark ? "#f2f2f2" : "#141414", canvas);
-  const awaySign = contrast(text, "#000000") > contrast(text, "#ffffff") ? -1 : 1;
-  const surface = (delta) => {
-    const preferred = step(delta);
-    if (contrast(text, preferred) >= READABLE) return preferred;
-    return step(awaySign * Math.abs(delta));
-  };
-  return {
-    accent,
-    bg: canvas,
-    text,
-    sidebar: surface(dark ? 0.03 : -0.03),
-    bubble: surface(dark ? 0.075 : -0.075),
-    // Cards float a little lighter than the canvas in both modes.
-    card: surface(0.045),
-    user: accent,
-    userText: accentInk(accent)
-  };
-}
 var CHART_INKS = ["tangerine", "green", "violet", "sky", "rose", "yellow", "brown"];
 function chartInks(accent, dark) {
   const taken = (ink) => isHex(accent) && distance(INKS[ink][dark ? 1 : 0], accent) < 40;
@@ -47967,131 +48296,6 @@ function installLastStyles(tag) {
   lastSheet = style;
   return style;
 }
-var FRAGMENT_SELECTOR = /\[class\*="(_[\w-]+)"\]/g;
-var CLASS_TOKEN = /\.((?:\\.|[\w-])+)/g;
-function sheetClassNames(sheet) {
-  const names2 = [];
-  const visit = (rules) => {
-    for (const rule of rules) {
-      if (rule.selectorText) for (const match of rule.selectorText.matchAll(CLASS_TOKEN)) names2.push(match[1]);
-      if (rule.cssRules) visit(rule.cssRules);
-    }
-  };
-  try {
-    visit(sheet.cssRules);
-  } catch {
-  }
-  return names2;
-}
-function compileFragmentSelectors(text, names2) {
-  const compiled2 = /* @__PURE__ */ new Map();
-  return text.replace(FRAGMENT_SELECTOR, (whole2, fragment) => {
-    if (!compiled2.has(fragment)) {
-      const exact = [];
-      for (const name of names2) if (name.includes(fragment)) exact.push(`.${name}`);
-      compiled2.set(fragment, exact.length ? `:is(${exact.join(",")})` : whole2);
-    }
-    return compiled2.get(fragment);
-  });
-}
-var compiledEntries = /* @__PURE__ */ new Set();
-var sheetCache = /* @__PURE__ */ new WeakMap();
-var headObserver = null;
-var headTimer = 0;
-var headLoadAttached = false;
-function collectSheetNames() {
-  const names2 = /* @__PURE__ */ new Set();
-  for (const sheet of document.styleSheets) {
-    if (sheet.ownerNode?.dataset?.dshBot) continue;
-    let list = sheetCache.get(sheet);
-    if (!list) {
-      list = sheetClassNames(sheet);
-      sheetCache.set(sheet, list);
-    }
-    for (const name of list) names2.add(name);
-  }
-  return names2;
-}
-function flushCompiledStyles(onlyMissing = false) {
-  let names2 = null;
-  for (const entry of compiledEntries) {
-    if (entry.disposed) continue;
-    if (!entry.style.isConnected) document.head.appendChild(entry.style);
-    if (onlyMissing || !entry.needsCompile) continue;
-    if (names2 === null) names2 = collectSheetNames();
-    const next = compileFragmentSelectors(entry.text, names2);
-    if (entry.style.textContent !== next) entry.style.textContent = next;
-  }
-}
-var scheduleCompiledFlush = () => {
-  clearTimeout(headTimer);
-  headTimer = setTimeout(() => flushCompiledStyles(false), 120);
-};
-var onStyleLinkLoad = (event) => {
-  if (event.target instanceof HTMLLinkElement) scheduleCompiledFlush();
-};
-function syncHeadWatchers() {
-  if (compiledEntries.size === 0) {
-    headObserver?.disconnect();
-    headObserver = null;
-    if (headLoadAttached) {
-      document.removeEventListener("load", onStyleLinkLoad, true);
-      headLoadAttached = false;
-    }
-    clearTimeout(headTimer);
-    return;
-  }
-  if (headObserver === null) {
-    const shell = (node) => node?.dataset?.dshBot === void 0;
-    headObserver = new MutationObserver((records) => {
-      let missing = false;
-      let shellChanged = false;
-      for (const record of records) {
-        for (const removed of record.removedNodes) {
-          for (const entry of compiledEntries) {
-            if (entry.style === removed) {
-              missing = true;
-              break;
-            }
-          }
-          if (shell(removed)) shellChanged = true;
-        }
-        for (const added of record.addedNodes) {
-          if (shell(added)) shellChanged = true;
-        }
-      }
-      if (missing) flushCompiledStyles(true);
-      if (shellChanged && [...compiledEntries].some((entry) => entry.needsCompile)) scheduleCompiledFlush();
-    });
-    headObserver.observe(document.head, { childList: true });
-  }
-  const anyCompile = [...compiledEntries].some((entry) => entry.needsCompile);
-  if (anyCompile && !headLoadAttached) {
-    document.addEventListener("load", onStyleLinkLoad, true);
-    headLoadAttached = true;
-  } else if (!anyCompile && headLoadAttached) {
-    document.removeEventListener("load", onStyleLinkLoad, true);
-    headLoadAttached = false;
-  }
-}
-function installCompiledStyles(source, tag) {
-  const text = scaleCss(source);
-  const needsCompile = /\[class\*="_[\w-]+"\]/.test(text);
-  const style = installStyles(needsCompile ? "" : text, tag);
-  const entry = { style, text, needsCompile, disposed: false };
-  compiledEntries.add(entry);
-  if (needsCompile) {
-    const next = compileFragmentSelectors(text, collectSheetNames());
-    if (style.textContent !== next) style.textContent = next;
-  }
-  syncHeadWatchers();
-  return () => {
-    entry.disposed = true;
-    compiledEntries.delete(entry);
-    syncHeadWatchers();
-    style.remove();
-  };
-}
 
 // src/client/managed-style.js
 var PLUGIN_ID2 = "ds-bot";
@@ -48190,7 +48394,7 @@ function springEasing(stiffness, damping, velocity = 0) {
   const speed = (ms) => ms >= duration || ms < 0 ? 0 : ms < 1 ? velocity : (at3((ms + 1) / 1e3) - at3((ms - 1) / 1e3)) * 500;
   return { duration, easing: `linear(${points.join(",")})`, stiffness, damping, progress, speed };
 }
-var springFrom = (curve, distance2, velocity) => Math.abs(distance2) < 0.5 || Math.abs(velocity) < 1 ? curve : springEasing(curve.stiffness, curve.damping, velocity / distance2);
+var springFrom = (curve, distance3, velocity) => Math.abs(distance3) < 0.5 || Math.abs(velocity) < 1 ? curve : springEasing(curve.stiffness, curve.damping, velocity / distance3);
 function launch(node, frames, options) {
   const animation = node.animate(frames, options);
   const now3 = globalThis.document?.timeline?.currentTime;
@@ -48901,6 +49105,133 @@ function stepMenuFocus(menu, event, trigger, rows2 = MENU_ITEMS) {
   const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : event.key === "ArrowDown" ? (current2 + 1) % items.length : current2 <= 0 ? items.length - 1 : current2 - 1;
   items[next]?.focus();
   return true;
+}
+
+// src/client/compiled-style.js
+var FRAGMENT_SELECTOR = /\[class\*="(_[\w-]+)"\]/g;
+var CLASS_TOKEN = /\.((?:\\.|[\w-])+)/g;
+function sheetClassNames(sheet) {
+  const names2 = [];
+  const visit = (rules) => {
+    for (const rule of rules) {
+      if (rule.selectorText) for (const match of rule.selectorText.matchAll(CLASS_TOKEN)) names2.push(match[1]);
+      if (rule.cssRules) visit(rule.cssRules);
+    }
+  };
+  try {
+    visit(sheet.cssRules);
+  } catch {
+  }
+  return names2;
+}
+function compileFragmentSelectors(text, names2) {
+  const compiled2 = /* @__PURE__ */ new Map();
+  return text.replace(FRAGMENT_SELECTOR, (whole2, fragment) => {
+    if (!compiled2.has(fragment)) {
+      const exact = [];
+      for (const name of names2) if (name.includes(fragment)) exact.push(`.${name}`);
+      compiled2.set(fragment, exact.length ? `:is(${exact.join(",")})` : whole2);
+    }
+    return compiled2.get(fragment);
+  });
+}
+var compiledEntries = /* @__PURE__ */ new Set();
+var sheetCache = /* @__PURE__ */ new WeakMap();
+var headObserver = null;
+var headTimer = 0;
+var headLoadAttached = false;
+function collectSheetNames() {
+  const names2 = /* @__PURE__ */ new Set();
+  for (const sheet of document.styleSheets) {
+    if (sheet.ownerNode?.dataset?.dshBot) continue;
+    let list = sheetCache.get(sheet);
+    if (!list) {
+      list = sheetClassNames(sheet);
+      sheetCache.set(sheet, list);
+    }
+    for (const name of list) names2.add(name);
+  }
+  return names2;
+}
+function flushCompiledStyles(onlyMissing = false) {
+  let names2 = null;
+  for (const entry of compiledEntries) {
+    if (entry.disposed) continue;
+    if (!entry.style.isConnected) document.head.appendChild(entry.style);
+    if (onlyMissing || !entry.needsCompile) continue;
+    if (names2 === null) names2 = collectSheetNames();
+    const next = compileFragmentSelectors(entry.text, names2);
+    if (entry.style.textContent !== next) entry.style.textContent = next;
+  }
+}
+var scheduleCompiledFlush = () => {
+  clearTimeout(headTimer);
+  headTimer = setTimeout(() => flushCompiledStyles(false), 120);
+};
+var onStyleLinkLoad = (event) => {
+  if (event.target instanceof HTMLLinkElement) scheduleCompiledFlush();
+};
+function syncHeadWatchers() {
+  if (compiledEntries.size === 0) {
+    headObserver?.disconnect();
+    headObserver = null;
+    if (headLoadAttached) {
+      document.removeEventListener("load", onStyleLinkLoad, true);
+      headLoadAttached = false;
+    }
+    clearTimeout(headTimer);
+    return;
+  }
+  if (headObserver === null) {
+    const shell = (node) => node?.dataset?.dshBot === void 0;
+    headObserver = new MutationObserver((records) => {
+      let missing = false;
+      let shellChanged = false;
+      for (const record of records) {
+        for (const removed of record.removedNodes) {
+          for (const entry of compiledEntries) {
+            if (entry.style === removed) {
+              missing = true;
+              break;
+            }
+          }
+          if (shell(removed)) shellChanged = true;
+        }
+        for (const added of record.addedNodes) {
+          if (shell(added)) shellChanged = true;
+        }
+      }
+      if (missing) flushCompiledStyles(true);
+      if (shellChanged && [...compiledEntries].some((entry) => entry.needsCompile)) scheduleCompiledFlush();
+    });
+    headObserver.observe(document.head, { childList: true });
+  }
+  const anyCompile = [...compiledEntries].some((entry) => entry.needsCompile);
+  if (anyCompile && !headLoadAttached) {
+    document.addEventListener("load", onStyleLinkLoad, true);
+    headLoadAttached = true;
+  } else if (!anyCompile && headLoadAttached) {
+    document.removeEventListener("load", onStyleLinkLoad, true);
+    headLoadAttached = false;
+  }
+}
+function installCompiledStyles(source, tag) {
+  const text = scaleCss(source);
+  const needsCompile = /\[class\*="_[\w-]+"\]/.test(text);
+  const style = installStyles(needsCompile ? "" : text, tag);
+  const entry = { style, text, needsCompile, disposed: false };
+  compiledEntries.add(entry);
+  if (needsCompile) {
+    const next = compileFragmentSelectors(text, collectSheetNames());
+    if (style.textContent !== next) style.textContent = next;
+  }
+  syncHeadWatchers();
+  return () => {
+    entry.disposed = true;
+    compiledEntries.delete(entry);
+    syncHeadWatchers();
+    style.remove();
+  };
 }
 
 // src/client/styles.js
@@ -50961,7 +51292,6 @@ body[data-bt-layout=flat] .bt-think{max-width:calc(var(--bt-flat-w) * 100%)}
 .bt-q .bt-from::after{inset:-14px 0 -12px}
 /* Side by side, the two tap areas meet and do not overlap. */
 .bt-q .bt-q-head:has(>.bt-q-x) .dv-view-tools{margin-right:12px}
-.bt-q button.react-flow__controls-button{width:36px;height:36px;min-height:0}
 .bt-q-opt-label,.bt-q .dv-q-label{white-space:normal;overflow-wrap:anywhere}
 .bt-dialog-log{padding-left:12px;padding-right:12px}
 .bt-exchange .bt-dialog-log{padding-left:12px;padding-right:12px}
@@ -53188,13 +53518,13 @@ var isTypingTarget = (node) => {
 };
 var keyCards = /* @__PURE__ */ (() => {
   let count = 0;
-  const listeners6 = /* @__PURE__ */ new Set();
+  const listeners7 = /* @__PURE__ */ new Set();
   return {
-    subscribe: (fn2) => (listeners6.add(fn2), () => listeners6.delete(fn2)),
+    subscribe: (fn2) => (listeners7.add(fn2), () => listeners7.delete(fn2)),
     getSnapshot: () => count,
     set: (change) => {
       count = change(count);
-      for (const fn2 of listeners6) fn2();
+      for (const fn2 of listeners7) fn2();
     }
   };
 })();
@@ -58380,19 +58710,19 @@ var normWidth = (w) => {
   const raw = Number.isFinite(w?.initial) ? Math.round(w.initial) : Math.max(min, 480);
   return { min, initial: max === null ? Math.max(min, raw) : Math.max(min, Math.min(max, raw)), max };
 };
-var listeners = /* @__PURE__ */ new Set();
+var listeners2 = /* @__PURE__ */ new Set();
 var version = 0;
 var notify = () => {
   version += 1;
   _syncSideApps();
-  for (const fn2 of [...listeners]) fn2();
+  for (const fn2 of [...listeners2]) fn2();
 };
 var subscribeSideApps = (fn2) => {
   if (typeof fn2 !== "function") return () => {
   };
-  listeners.add(fn2);
+  listeners2.add(fn2);
   return () => {
-    listeners.delete(fn2);
+    listeners2.delete(fn2);
   };
 };
 var sideAppsVersion = () => version;
@@ -61076,8 +61406,9 @@ var viewStyles = `
 .dvui-root .dvui-num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dvui-root .dvui-ask { flex: none; display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border: .5px solid var(--dsw-alias-border-l3); border-radius: 999px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; line-height: 20px; white-space: nowrap; cursor: pointer; }
 .dvui-root .dvui-ask:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
-.dvui-root .dvui-ask-cell { width: 1%; padding: 4px 8px; text-align: end; vertical-align: middle; }
-@media (hover: hover) { .dvui-root .dvui-table tbody tr:not(:hover):not(:focus-within) .dvui-ask { opacity: 0; } }
+.dvui-root .dvui-table tr[aria-expanded] { cursor: pointer; }
+.dvui-root .dvui-table tr[aria-expanded]:focus-visible { outline: 2px solid var(--dsw-focus-ring-color); outline-offset: -2px; }
+.dvui-root .dvui-table .dvui-row-action td { text-align: end; padding-block: 4px; }
 .dvui-root .dvui-progress { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .dvui-root .dvui-progress-label { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 16px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
 .dvui-root .dvui-progress-label > span:first-child { color: var(--dsw-alias-label-primary); font-weight: 500; }
@@ -61146,8 +61477,7 @@ var viewStyles = `
 .dvui-root .dvui-choice-seg { align-self: flex-start; max-width: 100%; }
 .dvui-root .dvui-seg button { position: relative; z-index: 1; flex: 0 1 auto; min-height: 30px; padding: 5px 12px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; line-height: 18px; color: var(--dsw-alias-label-secondary); cursor: pointer; overflow-wrap: anywhere; transition: color var(--dvui-dur-fast) ease-out; }
 .dvui-root .dvui-seg button:hover:not(:disabled):not([aria-pressed=true]) { color: var(--dsw-alias-label-primary); }
-.dvui-root .dvui-seg button[aria-pressed=true] { color: var(--dsw-alias-label-primary); }
-.dvui-root .dvui-seg-indicator { position: absolute; z-index: 0; top: 0; left: 0; width: 0; border-radius: 8px; background: var(--bt-seg-thumb,var(--dsw-alias-bg-layer-1)); box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: transform var(--dvui-dur) var(--dvui-ease-out),width var(--dvui-dur) var(--dvui-ease-out),height var(--dvui-dur) var(--dvui-ease-out); pointer-events: none; }
+.dvui-root .dvui-seg button[aria-pressed=true] { color: var(--dsw-alias-label-primary); background: var(--bt-seg-thumb,var(--dsw-alias-bg-layer-1)); box-shadow: var(--dsw-elevation-soft); }
 @media (pointer: coarse) {
   .dvui-root .dvui-range { height: 32px; }
   .dvui-root .dvui-range::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; }
@@ -61356,57 +61686,89 @@ var viewStyles = `
 
 // src/deep-view/react/rich-styles.js
 var richStyles = `
-.dvui-root .dvui-flow { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.dvui-root .dvui-flow-canvas { min-width: 0; overflow: hidden; border: .5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-base); }
-.dvui-root .dvui-flow-canvas .react-flow,.dvui-root .dvui-flow-canvas .react-flow.dark {
-  --xy-edge-stroke-default: var(--dsw-alias-border-l4);
-  --xy-edge-stroke-selected-default: var(--dsw-alias-state-business-primary);
-  --xy-attribution-background-color-default: var(--dsw-alias-bg-base);
-  --xy-minimap-background-color-default: var(--dsw-alias-bg-layer-1);
-  --xy-minimap-mask-background-color-default: var(--dsw-alias-bg-layer-2);
-  --xy-minimap-mask-stroke-color-default: var(--dsw-alias-border-l2);
-  --xy-minimap-node-background-color-default: var(--dsw-alias-border-l3);
-  --xy-background-pattern-dots-color-default: var(--dsw-alias-border-l2);
-  --xy-node-color-default: var(--dsw-alias-label-primary);
-  --xy-node-border-default: .5px solid var(--dsw-alias-border-l3);
-  --xy-node-background-color-default: var(--dsw-alias-bg-layer-1);
-  --xy-node-border-radius-default: var(--dsw-radius-md);
-  --xy-handle-background-color-default: var(--dsw-alias-border-l2);
-  --xy-handle-border-color-default: var(--dsw-alias-border-l2);
-  --xy-controls-button-background-color-default: var(--dsw-alias-bg-layer-1);
-  --xy-controls-button-background-color-hover-default: var(--dsw-alias-interactive-bg-hover);
-  --xy-controls-button-color-default: var(--dsw-alias-label-secondary);
-  --xy-controls-button-border-color-default: var(--dsw-alias-border-l2);
-  --xy-edge-label-background-color-default: var(--dsw-alias-bg-layer-2);
-  --xy-edge-label-color-default: var(--dsw-alias-label-secondary);
-  color: var(--dsw-alias-label-primary);
+.dvui-root .dvui-flow { display: flex; flex-direction: column; gap: 8px; min-width: 0; container-type: inline-size; }
+/* The step rail stays at reading size, including inside narrow card columns. */
+.dvui-root .dvui-flow[data-steps] { position: relative; }
+.dvui-root .dvui-flow[data-steps] > .dvui-flow-head { position: absolute; z-index: 1; inset-inline-end: 0; top: 10px; }
+.dvui-root .dvui-flow[data-steps] .dvui-flow-steps { margin-inline-end: 32px; }
+@media (hover: hover) { .dvui-root .dvui-flow:not(:hover):not(:focus-within) .dvui-flow-mode { opacity: 0; } }
+.dvui-root .dvui-flow-steps { display: flex; flex-direction: column; min-width: 0; list-style: none; padding: 0; margin: 0; }
+.dvui-root .dvui-flow .dvui-flow-steps > li,.dvui-root .dvui-flow .dvui-flow-steps > li + li { min-width: 0; position: relative; padding: 0; margin: 0; }
+.dvui-root .dvui-flow-steps li:not(:last-child)::after { content: ""; position: absolute; left: 21px; top: 42px; bottom: -6px; width: 1px; background: var(--dsw-alias-border-l3); pointer-events: none; }
+.dvui-root .dvui-flow-step { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 9px 6px; background: transparent; border: 0; border-radius: var(--dvui-radius-ctl); text-align: start; font: inherit; color: inherit; }
+.dvui-root button.dvui-flow-step { cursor: pointer; }
+.dvui-root button.dvui-flow-step:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dvui-root .dvui-flow-number { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; background: var(--dsw-alias-bg-layer-3); }
+.dvui-root .dvui-flow-heading { display: flex; flex: 1; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; min-width: 0; padding: 4px 0; overflow-wrap: anywhere; }
+.dvui-root .dvui-flow-name { font-size: 15px; line-height: 22px; font-weight: 500; }
+.dvui-root .dvui-flow-steps [data-emphasis] .dvui-flow-name { font-weight: 650; }
+.dvui-root .dvui-flow-steps [data-tone=success] { --_status: var(--dvui-good-ink); }
+.dvui-root .dvui-flow-steps [data-tone=warn] { --_status: var(--dvui-warn-ink); }
+.dvui-root .dvui-flow-steps [data-tone=bad] { --_status: var(--dvui-bad-fg); }
+.dvui-root .dvui-flow-steps [data-tone=accent] { --_status: var(--dvui-accent-fg); }
+.dvui-root .dvui-flow-steps li[data-tone]:not([data-tone=neutral]) .dvui-flow-number { color: var(--_status); background: color-mix(in srgb, var(--_status) 10%, var(--dsw-alias-bg-layer-1)); }
+.dvui-root .dvui-flow-steps li[data-selected][data-tone] .dvui-flow-number { color: var(--dsw-alias-bg-base); background: var(--dsw-alias-label-primary); }
+.dvui-root .dvui-flow-chevron { flex: none; width: 7px; height: 7px; margin: 10px 8px 0 0; border: solid var(--dsw-alias-label-secondary); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.dvui-root .dvui-flow-step[aria-expanded=true] .dvui-flow-chevron { transform: translateY(3px) rotate(225deg); }
+.dvui-root .dvui-flow-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 3px 8px 9px 48px; font-size: 14px; line-height: 21px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; white-space: pre-wrap; }
+.dvui-root .dvui-flow-note > span { min-width: 0; }
+.dvui-root .dvui-flow-transition { font-size: 13px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+.dvui-root .dvui-flow-transition::before { content: "→"; margin-right: 8px; }
+.dvui-root .dvui-flow-transition:not([data-tone=neutral]) { color: var(--_status); }
+@container (min-width: 520px) {
+  .dvui-root .dvui-flow-steps[data-compact] { flex-direction: row; }
+  .dvui-root .dvui-flow-steps[data-compact] li { flex: 1; }
+  .dvui-root .dvui-flow-steps[data-compact] .dvui-flow-step { flex-direction: column; align-items: center; text-align: center; gap: 5px; }
+  .dvui-root .dvui-flow-steps[data-compact] .dvui-flow-heading { max-width: 100%; justify-content: center; }
+  .dvui-root .dvui-flow-steps[data-compact] li:not(:last-child)::after { left: calc(50% + 23px); top: 24px; bottom: auto; width: calc(100% - 46px); height: 1px; }
+  .dvui-root .dvui-flow-steps[data-compact] .dvui-flow-note { justify-content: center; padding-inline: 4px; }
 }
-.dvui-root .dvui-flow-canvas .react-flow__node { min-width: 124px; max-width: 216px; width: auto; font-family: inherit; box-shadow: var(--dsw-elevation-soft); }
-.dvui-root .dvui-flow-canvas .react-flow__node.selected { border-color: var(--dsw-alias-state-business-primary); box-shadow: var(--dsw-elevation-panel); }
-.dvui-root .dvui-flow-canvas .react-flow__pane { touch-action: pan-x pan-y; }
-.dvui-root .dvui-flow-canvas .react-flow__node.draggable { touch-action: none; }
-.dvui-root .dvui-flow-canvas .react-flow__handle { width: 1px; height: 1px; min-width: 0; min-height: 0; opacity: 0; pointer-events: none; }
-.dvui-root .dvui-flow-canvas .react-flow__node.dvui-flow-group { min-width: 0; max-width: none; width: auto; box-shadow: none; background: transparent; border: 0; padding: 0; }
-.dvui-root .dvui-flow-group-box { position: relative; width: 100%; height: 100%; box-sizing: border-box; border: .5px dashed var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); pointer-events: none; }
-.dvui-root .dvui-flow-group-label { position: absolute; top: 4px; left: 10px; font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary); }
-.dvui-root .dvui-flow-node-body { display: flex; flex-direction: column; gap: 3px; padding: 9px 14px; border-radius: var(--dsw-radius-md); }
-.dvui-root .dvui-flow-node-label { font-size: 13px; line-height: 18px; font-weight: 600; overflow-wrap: anywhere; }
-.dvui-root .dvui-flow-node-detail { font-size: 12px; line-height: 16px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
-.dvui-root .dvui-flow-ask { display: flex; margin-top: 2px; }
-@media (hover: hover) { .dvui-root .dvui-flow-node-body:not(:hover):not(:focus-within) .dvui-ask { opacity: 0; } }
-.dvui-root .dvui-flow-canvas .react-flow__edge-textbg { rx: 4; ry: 4; }
-.dvui-root .dvui-flow-selection { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: 22px; font-size: 12px; line-height: 18px; padding-top: 2px; }
-.dvui-root .dvui-flow-selection > span:first-child { flex: 1 1 auto; min-width: 0; }
-.dvui-root .dvui-flow-hint { color: var(--dsw-alias-label-tertiary); }
-.dvui-root .dvui-flow-detail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
-.dvui-root .dvui-flow-detail-label { font-weight: 600; }
+.dvui-root .dvui-flow-head { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.dvui-root .dvui-flow-head .dvui-flow-expand { margin-inline-start: auto; }
+.dvui-root .dvui-flow-canvas { min-width: 0; }
+.dvui-root .dvui-flow-scroll { min-width: 0; overflow: auto; max-height: min(920px, 90vh); }
+.dvui-root .dvui-flow-svg { display: block; margin-inline: auto; height: auto; user-select: none; }
+.dvui-root .dvui-flow-svg [data-dim] { opacity: .45; }
+.dvui-root .dvui-flow-node { cursor: pointer; color: var(--dsw-alias-label-primary); }
+.dvui-root .dvui-flow-node rect { fill: var(--dsw-alias-bg-layer-2); stroke: var(--dsw-alias-border-l4); stroke-width: 1; }
+.dvui-root .dvui-flow-node text { font-family: inherit; font-weight: 600; font-size: 14px; fill: currentColor; }
+.dvui-root .dvui-flow-node[data-tone=accent] { color: var(--dvui-accent-fg); }
+.dvui-root .dvui-flow-node[data-tone=accent] rect { fill: var(--dvui-accent-bg); stroke: var(--dvui-accent-border); }
+.dvui-root .dvui-flow-node[data-tone=success] { color: var(--dvui-good-ink); }
+.dvui-root .dvui-flow-node[data-tone=success] rect { fill: var(--dvui-good-bg); stroke: var(--dvui-good-border); }
+.dvui-root .dvui-flow-node[data-tone=warn] { color: var(--dvui-warn-ink); }
+.dvui-root .dvui-flow-node[data-tone=warn] rect { fill: var(--dvui-warn-bg); stroke: var(--dvui-warn-border); }
+.dvui-root .dvui-flow-node[data-tone=bad] { color: var(--dvui-bad-fg); }
+.dvui-root .dvui-flow-node[data-tone=bad] rect { fill: var(--dvui-bad-bg); stroke: var(--dvui-bad-border); }
+.dvui-root .dvui-flow-node:is(:hover,[data-emphasis],[aria-pressed=true]) rect { stroke: currentColor; stroke-width: 2; }
+.dvui-root .dvui-flow-node[aria-pressed=true] text { text-decoration: underline; text-underline-offset: 3px; }
+.dvui-root .dvui-flow-node:focus-visible rect { stroke: var(--dsw-alias-label-primary); stroke-width: 3; }
+.dvui-root .dvui-flow-edge { color: var(--dsw-alias-label-secondary); }
+.dvui-root .dvui-flow-edge[data-tone=accent] { color: var(--dvui-accent-fg); }
+.dvui-root .dvui-flow-edge[data-tone=success] { color: var(--dvui-good-ink); }
+.dvui-root .dvui-flow-edge[data-tone=warn] { color: var(--dvui-warn-ink); }
+.dvui-root .dvui-flow-edge[data-tone=bad] { color: var(--dvui-bad-fg); }
+.dvui-root .dvui-flow-group rect { fill: none; stroke: var(--dsw-alias-border-l3); stroke-dasharray: 5 4; }
+.dvui-root .dvui-flow-group text,.dvui-root .dvui-flow-edge-label text { font-family: inherit; font-size: 12px; fill: var(--dsw-alias-label-secondary); }
+.dvui-root .dvui-flow-edge-label rect { fill: var(--dsw-alias-bg-layer-1); }
+.dvui-root.dvui-flow-dialog { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 16px; color: var(--dsw-alias-label-primary); }
+.dvui-root.dvui-flow-dialog .dvui-flow-head { flex: none; font-variant-numeric: tabular-nums; }
+.dvui-root.dvui-flow-dialog .dvui-icon-action { width: 36px; height: 36px; font-size: 20px; }
+.dvui-root.dvui-flow-dialog .dvui-flow-scroll { min-height: 120px; overscroll-behavior: contain; }
+@keyframes dvui-flow-dash { to { stroke-dashoffset: -77; } }
+@media (prefers-reduced-motion: no-preference) {
+  .dvui-root .dvui-flow-link[data-motion] { animation: dvui-flow-dash 6s linear infinite; }
+  .dvui-root .dvui-flow-link[data-motion=reverse] { animation-direction: reverse; }
+}
+.dvui-root .dvui-flow-selection { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: 22px; font-size: 14px; line-height: 20px; padding: 2px 2px 0; overflow-wrap: anywhere; }
+.dvui-root .dvui-flow-selection > span:first-child { flex: 1 1 auto; min-width: 0; max-height: 25vh; overflow: auto; }
+.dvui-root .dvui-flow-detail { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-2); }
+.dvui-root .dvui-flow-detail-label { font-size: 13px; line-height: 20px; font-weight: 600; }
 .dvui-root .dvui-flow-detail-text { color: var(--dsw-alias-label-secondary); }
 .dvui-root .dvui-flow-detail[data-tone=accent] .dvui-flow-detail-label { color: var(--dsw-alias-state-business-primary); }
-.dvui-root .dvui-flow-detail[data-tone=success] .dvui-flow-detail-label { color: var(--dvui-good-ink); }
-.dvui-root .dvui-flow-detail[data-tone=warn] .dvui-flow-detail-label { color: var(--dvui-warn-ink); }
+.dvui-root .dvui-flow-detail[data-tone=success] .dvui-flow-detail-label { color: var(--dsw-alias-state-success-primary); }
+.dvui-root .dvui-flow-detail[data-tone=warn] .dvui-flow-detail-label { color: var(--dsw-alias-state-warn-primary); }
 .dvui-root .dvui-flow-detail[data-tone=bad] .dvui-flow-detail-label { color: var(--dsw-alias-state-error-primary); }
-.dvui-root .dvui-flow-canvas .react-flow__minimap { width: 96px; height: 64px; }
-.dvui-root .dvui-flow-canvas .react-flow__attribution { font-size: 10px; opacity: .55; color: var(--dsw-alias-label-tertiary); }
 .dvui-root .dvui-map { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .dvui-root .dvui-map-frame { position: relative; height: 280px; min-height: 180px; overflow: hidden; border: .5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-base); }
 .dvui-root .dvui-map .dvui-map-host { position: absolute; inset: 0; }
@@ -61433,31 +61795,11 @@ var richStyles = `
 .dvui-root .dvui-map-location { padding: 4px 11px; font: inherit; font-size: 12px; line-height: 20px; cursor: pointer; color: var(--dsw-alias-label-primary); border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-base); }
 .dvui-root .dvui-map-location[aria-pressed=true] { border-color: var(--dvui-accent-border); background: var(--dvui-accent-bg); }
 .dvui-root .dvui-map-location:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.dvui-root .dvui-map-place { display: inline-flex; align-items: center; gap: 4px; }
-@media (hover: hover) { .dvui-root .dvui-map-place:not(:hover):not(:focus-within) .dvui-ask { opacity: 0; } }
-/* Flow node/edge treatment adapted from React Flow UI base-node/animated-edge examples and Magic UI Animated Beam (MIT). */
-@keyframes dvui-flow-dash { to { stroke-dashoffset: calc(var(--dvui-dash, 14) * -1px) } }
-.dvui-root .dvui-flow-canvas { border-radius:var(--dvui-radius-ctl); }
-.dvui-root .dvui-flow-canvas .react-flow__node { border-width:1px; border-radius:var(--dvui-radius-ctl); transition:box-shadow var(--dvui-dur-fast) ease-out,opacity var(--dvui-dur-fast) ease-out,border-color var(--dvui-dur-fast) ease-out; }
-.dvui-root .dvui-flow-node-body { position:relative; z-index:1; }
-.dvui-root .dvui-flow-canvas .react-flow__node.dvui-flow-tone-accent { --_fg:var(--dvui-accent-fg);--_bg:var(--dvui-accent-bg); }
-.dvui-root .dvui-flow-canvas .react-flow__node.dvui-flow-tone-success { --_fg:var(--dvui-good-fg);--_bg:var(--dvui-good-bg); }
-.dvui-root .dvui-flow-canvas .react-flow__node.dvui-flow-tone-warn { --_fg:var(--dvui-warn-fg);--_bg:var(--dvui-warn-bg); }
-.dvui-root .dvui-flow-canvas .react-flow__node.dvui-flow-tone-bad { --_fg:var(--dvui-bad-fg);--_bg:var(--dvui-bad-bg); }
-.dvui-root .dvui-flow-canvas .react-flow__node.dvui-flow-tone-neutral { --_fg:var(--dvui-neutral-fg);--_bg:var(--dvui-neutral-bg); }
-.dvui-root .dvui-flow-canvas .react-flow__node[class*=dvui-flow-tone] { border:1px solid color-mix(in srgb,var(--_fg) 50%,var(--dsw-alias-bg-layer-1)); background:var(--dsw-alias-bg-layer-1); }
-.dvui-root .dvui-flow-canvas .react-flow__node[class*=dvui-flow-tone]:hover,.dvui-root .dvui-flow-canvas .react-flow__node.selected,.dvui-root .dvui-flow-canvas .react-flow__node.dvui-flow-related { border-color:var(--_fg) !important; box-shadow:0 0 0 1px var(--_fg); }
-.dvui-root .dvui-flow-canvas .react-flow__node.dvui-flow-dim,.dvui-root .dvui-flow-canvas .react-flow__edge.dvui-flow-dim { opacity:.35; }
-.dvui-root .dvui-flow-canvas .react-flow__edge { transition:opacity var(--dvui-dur-fast) ease-out; }
-.dvui-root .dvui-flow-canvas .react-flow__node.dvui-flow-emphasis { background:linear-gradient(var(--_bg,var(--dvui-accent-bg)),var(--_bg,var(--dvui-accent-bg))),var(--dsw-alias-bg-layer-1) !important; }
-.dvui-root .dvui-flow-canvas .react-flow__node.dvui-flow-emphasis .dvui-flow-node-label { color:color-mix(in srgb,var(--_fg) 60%,var(--dsw-alias-label-primary)); }
-.dvui-root .dvui-flow-edge-label { transition:opacity var(--dvui-dur-fast) ease-out; position:absolute; pointer-events:all; padding:3px 8px; border-radius:999px; border:.5px solid var(--dsw-alias-border-l2); background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-secondary); font-size:11px; line-height:15px; box-shadow:var(--dsw-elevation-soft); }
-.dvui-root .dvui-flow-edge-label.dvui-flow-dim { opacity:.35; }
-.dvui-root .dvui-flow-canvas .react-flow__edge[data-id] .react-flow__edge-path { animation:none; }
-.dvui-root .dvui-flow-canvas .react-flow__edge[data-id] .react-flow__edge-path.dvui-flow-dash { animation:dvui-flow-dash .8s linear infinite; }
-.dvui-root .dvui-flow-canvas .react-flow__edge[data-id] .react-flow__edge-path.dvui-flow-dash.dvui-flow-reverse { animation-direction:reverse; }
-.dvui-root .dvui-map-frame { border-radius:var(--dvui-radius-ctl); }
-@media (prefers-reduced-motion:reduce) { .dvui-root .dvui-flow-canvas *,.dvui-root .dvui-flow-canvas *::before,.dvui-root .dvui-flow-canvas *::after { animation:none !important; transition:none !important } }
+
+.dvui-root .dvui-map-frame[data-unavailable] { height: auto; min-height: 0; }
+.dvui-root .dvui-map-frame[data-unavailable] .dvui-map-host { visibility: hidden; }
+.dvui-root .dvui-map-frame[data-unavailable] .dvui-map-notice { position: relative; padding: 10px; }
+
 `;
 
 // src/deep-view/react/math-styles.js
@@ -61484,635 +61826,6 @@ var mathStyles = `
 .dvui-root .dvui-math-readout { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
 .dvui-root .dvui-math-readout i { flex: none; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
 `;
-
-// src/deep-view/react/vendor-css.generated.js
-var vendorCss = `/* this gets exported as style.css and can be used for the default theming */
-/* these are the necessary styles for React/Svelte Flow, they get used by base.css and style.css */
-.dvui-root .react-flow {
-  direction: ltr;
-
-  --xy-edge-stroke-default: #b1b1b7;
-  --xy-edge-stroke-width-default: 1;
-  --xy-edge-stroke-selected-default: #555;
-
-  --xy-connectionline-stroke-default: #b1b1b7;
-  --xy-connectionline-stroke-width-default: 1;
-
-  --xy-attribution-background-color-default: rgba(255, 255, 255, 0.5);
-
-  --xy-minimap-background-color-default: #fff;
-  --xy-minimap-mask-background-color-default: rgba(240, 240, 240, 0.6);
-  --xy-minimap-mask-stroke-color-default: transparent;
-  --xy-minimap-mask-stroke-width-default: 1;
-  --xy-minimap-node-background-color-default: #e2e2e2;
-  --xy-minimap-node-stroke-color-default: transparent;
-  --xy-minimap-node-stroke-width-default: 2;
-
-  --xy-background-color-default: transparent;
-  --xy-background-pattern-dots-color-default: #91919a;
-  --xy-background-pattern-lines-color-default: #eee;
-  --xy-background-pattern-cross-color-default: #e2e2e2;
-  background-color: var(--xy-background-color, var(--xy-background-color-default));
-  --xy-node-color-default: inherit;
-  --xy-node-border-default: 1px solid #1a192b;
-  --xy-node-background-color-default: #fff;
-  --xy-node-group-background-color-default: rgba(240, 240, 240, 0.25);
-  --xy-node-boxshadow-hover-default: 0 1px 4px 1px rgba(0, 0, 0, 0.08);
-  --xy-node-boxshadow-selected-default: 0 0 0 0.5px #1a192b;
-  --xy-node-border-radius-default: 3px;
-
-  --xy-handle-background-color-default: #1a192b;
-  --xy-handle-border-color-default: #fff;
-
-  --xy-selection-background-color-default: rgba(0, 89, 220, 0.08);
-  --xy-selection-border-default: 1px dotted rgba(0, 89, 220, 0.8);
-
-  --xy-controls-button-background-color-default: #fefefe;
-  --xy-controls-button-background-color-hover-default: #f4f4f4;
-  --xy-controls-button-color-default: inherit;
-  --xy-controls-button-color-hover-default: inherit;
-  --xy-controls-button-border-color-default: #eee;
-  --xy-controls-box-shadow-default: 0 0 2px 1px rgba(0, 0, 0, 0.08);
-
-  --xy-edge-label-background-color-default: #ffffff;
-  --xy-edge-label-color-default: inherit;
-  --xy-resize-background-color-default: #3367d9;
-}
-.dvui-root .react-flow.dark {
-  --xy-edge-stroke-default: #3e3e3e;
-  --xy-edge-stroke-width-default: 1;
-  --xy-edge-stroke-selected-default: #727272;
-
-  --xy-connectionline-stroke-default: #b1b1b7;
-  --xy-connectionline-stroke-width-default: 1;
-
-  --xy-attribution-background-color-default: rgba(150, 150, 150, 0.25);
-
-  --xy-minimap-background-color-default: #141414;
-  --xy-minimap-mask-background-color-default: rgba(60, 60, 60, 0.6);
-  --xy-minimap-mask-stroke-color-default: transparent;
-  --xy-minimap-mask-stroke-width-default: 1;
-  --xy-minimap-node-background-color-default: #2b2b2b;
-  --xy-minimap-node-stroke-color-default: transparent;
-  --xy-minimap-node-stroke-width-default: 2;
-
-  --xy-background-color-default: #141414;
-  --xy-background-pattern-dots-color-default: #555;
-  --xy-background-pattern-lines-color-default: #333;
-  --xy-background-pattern-cross-color-default: #333;
-  --xy-node-color-default: #f8f8f8;
-  --xy-node-border-default: 1px solid #3c3c3c;
-  --xy-node-background-color-default: #1e1e1e;
-  --xy-node-group-background-color-default: rgba(240, 240, 240, 0.25);
-  --xy-node-boxshadow-hover-default: 0 1px 4px 1px rgba(255, 255, 255, 0.08);
-  --xy-node-boxshadow-selected-default: 0 0 0 0.5px #999;
-
-  --xy-handle-background-color-default: #bebebe;
-  --xy-handle-border-color-default: #1e1e1e;
-
-  --xy-selection-background-color-default: rgba(200, 200, 220, 0.08);
-  --xy-selection-border-default: 1px dotted rgba(200, 200, 220, 0.8);
-
-  --xy-controls-button-background-color-default: #2b2b2b;
-  --xy-controls-button-background-color-hover-default: #3e3e3e;
-  --xy-controls-button-color-default: #f8f8f8;
-  --xy-controls-button-color-hover-default: #fff;
-  --xy-controls-button-border-color-default: #5b5b5b;
-  --xy-controls-box-shadow-default: 0 0 2px 1px rgba(0, 0, 0, 0.08);
-
-  --xy-edge-label-background-color-default: #141414;
-  --xy-edge-label-color-default: #f8f8f8;
-}
-.dvui-root .react-flow__background {
-  background-color: var(--xy-background-color-props, var(--xy-background-color, var(--xy-background-color-default)));
-  pointer-events: none;
-  z-index: -1;
-}
-.dvui-root .react-flow__container {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  top: 0;
-  left: 0;
-}
-.dvui-root .react-flow__pane {
-  z-index: 1;
-  touch-action: none;
-}
-.dvui-root .react-flow__pane.draggable {
-    cursor: grab;
-  }
-.dvui-root .react-flow__pane.dragging {
-    cursor: grabbing;
-  }
-.dvui-root .react-flow__pane.selection {
-    cursor: pointer;
-  }
-.dvui-root .react-flow__viewport {
-  transform-origin: 0 0;
-  z-index: 2;
-  pointer-events: none;
-}
-.dvui-root .react-flow__renderer {
-  z-index: 4;
-}
-.dvui-root .react-flow__selection {
-  z-index: 6;
-}
-.dvui-root .react-flow__nodesselection-rect:focus,
-.dvui-root .react-flow__nodesselection-rect:focus-visible {
-  outline: none;
-}
-.dvui-root .react-flow__edge-path {
-  stroke: var(--xy-edge-stroke, var(--xy-edge-stroke-default));
-  stroke-width: var(--xy-edge-stroke-width, var(--xy-edge-stroke-width-default));
-  fill: none;
-}
-.dvui-root .react-flow__connection-path {
-  stroke: var(--xy-connectionline-stroke, var(--xy-connectionline-stroke-default));
-  stroke-width: var(--xy-connectionline-stroke-width, var(--xy-connectionline-stroke-width-default));
-  fill: none;
-}
-.dvui-root .react-flow .react-flow__edges {
-  position: absolute;
-}
-.dvui-root .react-flow .react-flow__edges svg {
-    overflow: visible;
-    position: absolute;
-    pointer-events: none;
-  }
-.dvui-root .react-flow__edge {
-  pointer-events: visibleStroke;
-}
-.dvui-root .react-flow__edge.selectable {
-    cursor: pointer;
-  }
-.dvui-root .react-flow__edge.animated path {
-    stroke-dasharray: 5;
-    animation: dashdraw 0.5s linear infinite;
-  }
-.dvui-root .react-flow__edge.animated path.react-flow__edge-interaction {
-    stroke-dasharray: none;
-    animation: none;
-  }
-.dvui-root .react-flow__edge.inactive {
-    pointer-events: none;
-  }
-.dvui-root .react-flow__edge.selected,
-  .dvui-root .react-flow__edge:focus,
-  .dvui-root .react-flow__edge:focus-visible {
-    outline: none;
-  }
-.dvui-root .react-flow__edge.selected .react-flow__edge-path,
-  .dvui-root .react-flow__edge.selectable:focus .react-flow__edge-path,
-  .dvui-root .react-flow__edge.selectable:focus-visible .react-flow__edge-path {
-    stroke: var(--xy-edge-stroke-selected, var(--xy-edge-stroke-selected-default));
-  }
-.dvui-root .react-flow__edge-textwrapper {
-    pointer-events: all;
-  }
-.dvui-root .react-flow__edge .react-flow__edge-text {
-    pointer-events: none;
-    -webkit-user-select: none;
-       -moz-user-select: none;
-            user-select: none;
-  }
-/* Arrowhead marker styles - use CSS custom properties as default */
-.dvui-root .react-flow__arrowhead polyline {
-  stroke: var(--xy-edge-stroke, var(--xy-edge-stroke-default));
-}
-.dvui-root .react-flow__arrowhead polyline.arrowclosed {
-  fill: var(--xy-edge-stroke, var(--xy-edge-stroke-default));
-}
-.dvui-root .react-flow__connection {
-  pointer-events: none;
-}
-.dvui-root .react-flow__connection .animated {
-    stroke-dasharray: 5;
-    animation: dashdraw 0.5s linear infinite;
-  }
-.dvui-root svg.react-flow__connectionline {
-  z-index: 1001;
-  overflow: visible;
-  position: absolute;
-}
-.dvui-root .react-flow__nodes {
-  pointer-events: none;
-  transform-origin: 0 0;
-}
-.dvui-root .react-flow__node {
-  position: absolute;
-  -webkit-user-select: none;
-     -moz-user-select: none;
-          user-select: none;
-  pointer-events: all;
-  transform-origin: 0 0;
-  box-sizing: border-box;
-  cursor: default;
-}
-.dvui-root .react-flow__node.selectable {
-    cursor: pointer;
-  }
-.dvui-root .react-flow__node.draggable {
-    cursor: grab;
-    pointer-events: all;
-  }
-.dvui-root .react-flow__node.draggable.dragging {
-      cursor: grabbing;
-    }
-.dvui-root .react-flow__nodesselection {
-  z-index: 3;
-  transform-origin: left top;
-  pointer-events: none;
-}
-.dvui-root .react-flow__nodesselection-rect {
-    position: absolute;
-    pointer-events: all;
-    cursor: grab;
-  }
-.dvui-root .react-flow__handle {
-  position: absolute;
-  pointer-events: none;
-  min-width: 5px;
-  min-height: 5px;
-  width: 6px;
-  height: 6px;
-  background-color: var(--xy-handle-background-color, var(--xy-handle-background-color-default));
-  border: 1px solid var(--xy-handle-border-color, var(--xy-handle-border-color-default));
-  border-radius: 100%;
-}
-.dvui-root .react-flow__handle.connectingfrom {
-    pointer-events: all;
-  }
-.dvui-root .react-flow__handle.connectionindicator {
-    pointer-events: all;
-    cursor: crosshair;
-  }
-.dvui-root .react-flow__handle-bottom {
-    top: auto;
-    left: 50%;
-    bottom: 0;
-    transform: translate(-50%, 50%);
-  }
-.dvui-root .react-flow__handle-top {
-    top: 0;
-    left: 50%;
-    transform: translate(-50%, -50%);
-  }
-.dvui-root .react-flow__handle-left {
-    top: 50%;
-    left: 0;
-    transform: translate(-50%, -50%);
-  }
-.dvui-root .react-flow__handle-right {
-    top: 50%;
-    right: 0;
-    transform: translate(50%, -50%);
-  }
-.dvui-root .react-flow__edgeupdater {
-  cursor: move;
-  pointer-events: all;
-}
-.dvui-root .react-flow__pane.selection .react-flow__panel {
-  pointer-events: none;
-}
-.dvui-root .react-flow__panel {
-  position: absolute;
-  z-index: 5;
-  margin: 15px;
-}
-.dvui-root .react-flow__panel.top {
-    top: 0;
-  }
-.dvui-root .react-flow__panel.bottom {
-    bottom: 0;
-  }
-.dvui-root .react-flow__panel.top.center, .dvui-root .react-flow__panel.bottom.center {
-      left: 50%;
-      transform: translateX(-15px) translateX(-50%);
-    }
-.dvui-root .react-flow__panel.left {
-    left: 0;
-  }
-.dvui-root .react-flow__panel.right {
-    right: 0;
-  }
-.dvui-root .react-flow__panel.left.center, .dvui-root .react-flow__panel.right.center {
-      top: 50%;
-      transform: translateY(-15px) translateY(-50%);
-    }
-.dvui-root .react-flow__attribution {
-  font-size: 10px;
-  background: var(--xy-attribution-background-color, var(--xy-attribution-background-color-default));
-  padding: 2px 3px;
-  margin: 0;
-}
-.dvui-root .react-flow__attribution a {
-    text-decoration: none;
-    color: #999;
-  }
-@keyframes dashdraw {
-  from {
-    stroke-dashoffset: 10;
-  }
-}
-.dvui-root .react-flow__edgelabel-renderer {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  -webkit-user-select: none;
-     -moz-user-select: none;
-          user-select: none;
-  left: 0;
-  top: 0;
-}
-.dvui-root .react-flow__viewport-portal {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  left: 0;
-  top: 0;
-  -webkit-user-select: none;
-     -moz-user-select: none;
-          user-select: none;
-}
-.dvui-root .react-flow__minimap {
-  background: var(
-    --xy-minimap-background-color-props,
-    var(--xy-minimap-background-color, var(--xy-minimap-background-color-default))
-  );
-}
-.dvui-root .react-flow__minimap-svg {
-    display: block;
-  }
-.dvui-root .react-flow__minimap-mask {
-    fill: var(
-      --xy-minimap-mask-background-color-props,
-      var(--xy-minimap-mask-background-color, var(--xy-minimap-mask-background-color-default))
-    );
-    stroke: var(
-      --xy-minimap-mask-stroke-color-props,
-      var(--xy-minimap-mask-stroke-color, var(--xy-minimap-mask-stroke-color-default))
-    );
-    stroke-width: var(
-      --xy-minimap-mask-stroke-width-props,
-      var(--xy-minimap-mask-stroke-width, var(--xy-minimap-mask-stroke-width-default))
-    );
-  }
-.dvui-root .react-flow__minimap-node {
-    fill: var(
-      --xy-minimap-node-background-color-props,
-      var(--xy-minimap-node-background-color, var(--xy-minimap-node-background-color-default))
-    );
-    stroke: var(
-      --xy-minimap-node-stroke-color-props,
-      var(--xy-minimap-node-stroke-color, var(--xy-minimap-node-stroke-color-default))
-    );
-    stroke-width: var(
-      --xy-minimap-node-stroke-width-props,
-      var(--xy-minimap-node-stroke-width, var(--xy-minimap-node-stroke-width-default))
-    );
-  }
-.dvui-root .react-flow__background-pattern.dots {
-    fill: var(
-      --xy-background-pattern-color-props,
-      var(--xy-background-pattern-color, var(--xy-background-pattern-dots-color-default))
-    );
-  }
-.dvui-root .react-flow__background-pattern.lines {
-    stroke: var(
-      --xy-background-pattern-color-props,
-      var(--xy-background-pattern-color, var(--xy-background-pattern-lines-color-default))
-    );
-  }
-.dvui-root .react-flow__background-pattern.cross {
-    stroke: var(
-      --xy-background-pattern-color-props,
-      var(--xy-background-pattern-color, var(--xy-background-pattern-cross-color-default))
-    );
-  }
-.dvui-root .react-flow__controls {
-  display: flex;
-  flex-direction: column;
-  box-shadow: var(--xy-controls-box-shadow, var(--xy-controls-box-shadow-default));
-}
-.dvui-root .react-flow__controls.horizontal {
-    flex-direction: row;
-  }
-.dvui-root .react-flow__controls-button {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 26px;
-    width: 26px;
-    padding: 4px;
-    border: none;
-    background: var(--xy-controls-button-background-color, var(--xy-controls-button-background-color-default));
-    border-bottom: 1px solid
-      var(
-        --xy-controls-button-border-color-props,
-        var(--xy-controls-button-border-color, var(--xy-controls-button-border-color-default))
-      );
-    color: var(
-      --xy-controls-button-color-props,
-      var(--xy-controls-button-color, var(--xy-controls-button-color-default))
-    );
-    cursor: pointer;
-    -webkit-user-select: none;
-       -moz-user-select: none;
-            user-select: none;
-  }
-.dvui-root .react-flow__controls-button svg {
-      width: 100%;
-      max-width: 12px;
-      max-height: 12px;
-      fill: currentColor;
-    }
-.dvui-root .react-flow__edge.updating .react-flow__edge-path {
-      stroke: #777;
-    }
-.dvui-root .react-flow__edge-text {
-    font-size: 10px;
-  }
-.dvui-root .react-flow__node.selectable:focus,
-  .dvui-root .react-flow__node.selectable:focus-visible {
-    outline: none;
-  }
-.dvui-root .react-flow__node-input,
-.dvui-root .react-flow__node-default,
-.dvui-root .react-flow__node-output,
-.dvui-root .react-flow__node-group {
-  padding: 10px;
-  border-radius: var(--xy-node-border-radius, var(--xy-node-border-radius-default));
-  width: 150px;
-  font-size: 12px;
-  color: var(--xy-node-color, var(--xy-node-color-default));
-  text-align: center;
-  border: var(--xy-node-border, var(--xy-node-border-default));
-  background-color: var(--xy-node-background-color, var(--xy-node-background-color-default));
-}
-.dvui-root .react-flow__node-input.selectable:hover, .dvui-root .react-flow__node-default.selectable:hover, .dvui-root .react-flow__node-output.selectable:hover, .dvui-root .react-flow__node-group.selectable:hover {
-      box-shadow: var(--xy-node-boxshadow-hover, var(--xy-node-boxshadow-hover-default));
-    }
-.dvui-root .react-flow__node-input.selectable.selected,
-    .dvui-root .react-flow__node-input.selectable:focus,
-    .dvui-root .react-flow__node-input.selectable:focus-visible,
-    .dvui-root .react-flow__node-default.selectable.selected,
-    .dvui-root .react-flow__node-default.selectable:focus,
-    .dvui-root .react-flow__node-default.selectable:focus-visible,
-    .dvui-root .react-flow__node-output.selectable.selected,
-    .dvui-root .react-flow__node-output.selectable:focus,
-    .dvui-root .react-flow__node-output.selectable:focus-visible,
-    .dvui-root .react-flow__node-group.selectable.selected,
-    .dvui-root .react-flow__node-group.selectable:focus,
-    .dvui-root .react-flow__node-group.selectable:focus-visible {
-      box-shadow: var(--xy-node-boxshadow-selected, var(--xy-node-boxshadow-selected-default));
-    }
-.dvui-root .react-flow__node-group {
-  background-color: var(--xy-node-group-background-color, var(--xy-node-group-background-color-default));
-}
-.dvui-root .react-flow__nodesselection-rect,
-.dvui-root .react-flow__selection {
-  background: var(--xy-selection-background-color, var(--xy-selection-background-color-default));
-  border: var(--xy-selection-border, var(--xy-selection-border-default));
-}
-.dvui-root .react-flow__nodesselection-rect:focus,
-  .dvui-root .react-flow__nodesselection-rect:focus-visible,
-  .dvui-root .react-flow__selection:focus,
-  .dvui-root .react-flow__selection:focus-visible {
-    outline: none;
-  }
-.dvui-root .react-flow__controls-button:hover {
-      background: var(
-        --xy-controls-button-background-color-hover-props,
-        var(--xy-controls-button-background-color-hover, var(--xy-controls-button-background-color-hover-default))
-      );
-      color: var(
-        --xy-controls-button-color-hover-props,
-        var(--xy-controls-button-color-hover, var(--xy-controls-button-color-hover-default))
-      );
-    }
-.dvui-root .react-flow__controls-button:disabled {
-      pointer-events: none;
-    }
-.dvui-root .react-flow__controls-button:disabled svg {
-        fill-opacity: 0.4;
-      }
-.dvui-root .react-flow__controls-button:last-child {
-    border-bottom: none;
-  }
-.dvui-root .react-flow__controls.horizontal .react-flow__controls-button {
-    border-bottom: none;
-    border-right: 1px solid
-      var(
-        --xy-controls-button-border-color-props,
-        var(--xy-controls-button-border-color, var(--xy-controls-button-border-color-default))
-      );
-  }
-.dvui-root .react-flow__controls.horizontal .react-flow__controls-button:last-child {
-    border-right: none;
-  }
-.dvui-root .react-flow__resize-control {
-  position: absolute;
-}
-.dvui-root .react-flow__resize-control.left,
-.dvui-root .react-flow__resize-control.right {
-  cursor: ew-resize;
-}
-.dvui-root .react-flow__resize-control.top,
-.dvui-root .react-flow__resize-control.bottom {
-  cursor: ns-resize;
-}
-.dvui-root .react-flow__resize-control.top.left,
-.dvui-root .react-flow__resize-control.bottom.right {
-  cursor: nwse-resize;
-}
-.dvui-root .react-flow__resize-control.bottom.left,
-.dvui-root .react-flow__resize-control.top.right {
-  cursor: nesw-resize;
-}
-/* handle styles */
-.dvui-root .react-flow__resize-control.handle {
-  width: 5px;
-  height: 5px;
-  border: 1px solid #fff;
-  border-radius: 1px;
-  background-color: var(--xy-resize-background-color, var(--xy-resize-background-color-default));
-  translate: -50% -50%;
-}
-.dvui-root .react-flow__resize-control.handle.left {
-  left: 0;
-  top: 50%;
-}
-.dvui-root .react-flow__resize-control.handle.right {
-  left: 100%;
-  top: 50%;
-}
-.dvui-root .react-flow__resize-control.handle.top {
-  left: 50%;
-  top: 0;
-}
-.dvui-root .react-flow__resize-control.handle.bottom {
-  left: 50%;
-  top: 100%;
-}
-.dvui-root .react-flow__resize-control.handle.top.left {
-  left: 0;
-}
-.dvui-root .react-flow__resize-control.handle.bottom.left {
-  left: 0;
-}
-.dvui-root .react-flow__resize-control.handle.top.right {
-  left: 100%;
-}
-.dvui-root .react-flow__resize-control.handle.bottom.right {
-  left: 100%;
-}
-/* line styles */
-.dvui-root .react-flow__resize-control.line {
-  border-color: var(--xy-resize-background-color, var(--xy-resize-background-color-default));
-  border-width: 0;
-  border-style: solid;
-}
-.dvui-root .react-flow__resize-control.line.left,
-.dvui-root .react-flow__resize-control.line.right {
-  width: 1px;
-  transform: translate(-50%, 0);
-  top: 0;
-  height: 100%;
-}
-.dvui-root .react-flow__resize-control.line.left {
-  left: 0;
-  border-left-width: 1px;
-}
-.dvui-root .react-flow__resize-control.line.right {
-  left: 100%;
-  border-right-width: 1px;
-}
-.dvui-root .react-flow__resize-control.line.top,
-.dvui-root .react-flow__resize-control.line.bottom {
-  height: 1px;
-  transform: translate(0, -50%);
-  left: 0;
-  width: 100%;
-}
-.dvui-root .react-flow__resize-control.line.top {
-  top: 0;
-  border-top-width: 1px;
-}
-.dvui-root .react-flow__resize-control.line.bottom {
-  border-bottom-width: 1px;
-  top: 100%;
-}
-.dvui-root .react-flow__edge-textbg {
-  fill: var(--xy-edge-label-background-color, var(--xy-edge-label-background-color-default));
-}
-.dvui-root .react-flow__edge-text {
-  fill: var(--xy-edge-label-color, var(--xy-edge-label-color-default));
-}
-
-.dvui-root .maplibregl-map{font:12px/20px Helvetica Neue,Arial,Helvetica,sans-serif;overflow:hidden;position:relative;-webkit-tap-highlight-color:rgb(0 0 0/0);-webkit-touch-callout:none}.dvui-root .maplibregl-canvas{position:absolute;left:0;top:0}.dvui-root .maplibregl-map:fullscreen{width:100%;height:100%}.dvui-root .maplibregl-ctrl-group button.maplibregl-ctrl-compass{touch-action:none}.dvui-root .maplibregl-canvas-container.maplibregl-interactive,.dvui-root .maplibregl-ctrl-group button.maplibregl-ctrl-compass{cursor:grab;-webkit-user-select:none;-moz-user-select:none;user-select:none}.dvui-root .maplibregl-canvas-container.maplibregl-interactive.maplibregl-track-pointer{cursor:pointer}.dvui-root .maplibregl-canvas-container.maplibregl-interactive:active,.dvui-root .maplibregl-ctrl-group button.maplibregl-ctrl-compass:active{cursor:grabbing}.dvui-root .maplibregl-canvas-container.maplibregl-touch-zoom-rotate,.dvui-root .maplibregl-canvas-container.maplibregl-touch-zoom-rotate .maplibregl-canvas{touch-action:pan-x pan-y}.dvui-root .maplibregl-canvas-container.maplibregl-touch-drag-pan,.dvui-root .maplibregl-canvas-container.maplibregl-touch-drag-pan .maplibregl-canvas{touch-action:pinch-zoom}.dvui-root .maplibregl-canvas-container.maplibregl-touch-zoom-rotate.maplibregl-touch-drag-pan,.dvui-root .maplibregl-canvas-container.maplibregl-touch-zoom-rotate.maplibregl-touch-drag-pan .maplibregl-canvas{touch-action:none}.dvui-root .maplibregl-canvas-container.maplibregl-touch-drag-pan.maplibregl-cooperative-gestures,.dvui-root .maplibregl-canvas-container.maplibregl-touch-drag-pan.maplibregl-cooperative-gestures .maplibregl-canvas{touch-action:pan-x pan-y}.dvui-root .maplibregl-ctrl-bottom-left,.dvui-root .maplibregl-ctrl-bottom-right,.dvui-root .maplibregl-ctrl-top-left,.dvui-root .maplibregl-ctrl-top-right{position:absolute;pointer-events:none;z-index:2}.dvui-root .maplibregl-ctrl-top-left{top:0;left:0}.dvui-root .maplibregl-ctrl-top-right{top:0;right:0}.dvui-root .maplibregl-ctrl-bottom-left{bottom:0;left:0}.dvui-root .maplibregl-ctrl-bottom-right{right:0;bottom:0}.dvui-root .maplibregl-ctrl{clear:both;pointer-events:auto;transform:translate(0)}.dvui-root .maplibregl-ctrl-top-left .maplibregl-ctrl{margin:10px 0 0 10px;float:left}.dvui-root .maplibregl-ctrl-top-right .maplibregl-ctrl{margin:10px 10px 0 0;float:right}.dvui-root .maplibregl-ctrl-bottom-left .maplibregl-ctrl{margin:0 0 10px 10px;float:left}.dvui-root .maplibregl-ctrl-bottom-right .maplibregl-ctrl{margin:0 10px 10px 0;float:right}.dvui-root .maplibregl-ctrl-group{border-radius:4px;background:#fff}.dvui-root .maplibregl-ctrl-group:not(:empty){box-shadow:0 0 0 2px rgba(0,0,0,.1)}.dvui-root .maplibregl-ctrl-group button{width:29px;height:29px;display:block;padding:0;outline:none;border:0;box-sizing:border-box;background-color:transparent;cursor:pointer}.dvui-root .maplibregl-ctrl button{-webkit-user-select:none;-moz-user-select:none;user-select:none}.dvui-root .maplibregl-ctrl-group button+button{border-top:1px solid #ddd}.dvui-root .maplibregl-ctrl button .maplibregl-ctrl-icon{display:block;width:100%;height:100%;background-repeat:no-repeat;background-position:50%}@media(forced-colors:active){.dvui-root .maplibregl-ctrl-group:not(:empty){box-shadow:0 0 0 2px ButtonText}.dvui-root .maplibregl-ctrl-icon{background-color:transparent}.dvui-root .maplibregl-ctrl-group button+button{border-top:1px solid buttontext}}.dvui-root .maplibregl-ctrl button::-moz-focus-inner{border:0;padding:0}.dvui-root .maplibregl-ctrl-attrib-button:focus,.dvui-root .maplibregl-ctrl-group button:focus{box-shadow:0 0 2px 2px #0096ff}.dvui-root .maplibregl-ctrl button:disabled{cursor:not-allowed}.dvui-root .maplibregl-ctrl button:disabled .maplibregl-ctrl-icon{opacity:.25}@media(hover:hover){.dvui-root .maplibregl-ctrl button:not(:disabled):hover{background-color:rgba(0,0,0,.05)}}.dvui-root .maplibregl-ctrl button:not(:disabled):active{background-color:rgba(0,0,0,.05)}.dvui-root .maplibregl-ctrl-group button:focus:focus-visible{box-shadow:0 0 2px 2px #0096ff}.dvui-root .maplibregl-ctrl-group button:focus:not(:focus-visible){box-shadow:none}.dvui-root .maplibregl-ctrl-group button:focus:first-child{border-radius:4px 4px 0 0}.dvui-root .maplibregl-ctrl-group button:focus:last-child{border-radius:0 0 4px 4px}.dvui-root .maplibregl-ctrl-group button:focus:only-child{border-radius:inherit}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23333'%3E %3Cpath d='M10 13c-.75 0-1.5.75-1.5 1.5S9.25 16 10 16h9c.75 0 1.5-.75 1.5-1.5S19.75 13 19 13z'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23333'%3E %3Cpath d='M14.5 8.5c-.75 0-1.5.75-1.5 1.5v3h-3c-.75 0-1.5.75-1.5 1.5S9.25 16 10 16h3v3c0 .75.75 1.5 1.5 1.5S16 19.75 16 19v-3h3c.75 0 1.5-.75 1.5-1.5S19.75 13 19 13h-3v-3c0-.75-.75-1.5-1.5-1.5'/%3E %3C/svg%3E")}@media(forced-colors:active){.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23fff'%3E %3Cpath d='M10 13c-.75 0-1.5.75-1.5 1.5S9.25 16 10 16h9c.75 0 1.5-.75 1.5-1.5S19.75 13 19 13z'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23fff'%3E %3Cpath d='M14.5 8.5c-.75 0-1.5.75-1.5 1.5v3h-3c-.75 0-1.5.75-1.5 1.5S9.25 16 10 16h3v3c0 .75.75 1.5 1.5 1.5S16 19.75 16 19v-3h3c.75 0 1.5-.75 1.5-1.5S19.75 13 19 13h-3v-3c0-.75-.75-1.5-1.5-1.5'/%3E %3C/svg%3E")}}@media(forced-colors:active) and (prefers-color-scheme:light){.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23000'%3E %3Cpath d='M10 13c-.75 0-1.5.75-1.5 1.5S9.25 16 10 16h9c.75 0 1.5-.75 1.5-1.5S19.75 13 19 13z'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23000'%3E %3Cpath d='M14.5 8.5c-.75 0-1.5.75-1.5 1.5v3h-3c-.75 0-1.5.75-1.5 1.5S9.25 16 10 16h3v3c0 .75.75 1.5 1.5 1.5S16 19.75 16 19v-3h3c.75 0 1.5-.75 1.5-1.5S19.75 13 19 13h-3v-3c0-.75-.75-1.5-1.5-1.5'/%3E %3C/svg%3E")}}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-fullscreen .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23333'%3E %3Cpath d='M24 16v5.5c0 1.75-.75 2.5-2.5 2.5H16v-1l3-1.5-4-5.5 1-1 5.5 4 1.5-3zM6 16l1.5 3 5.5-4 1 1-4 5.5 3 1.5v1H7.5C5.75 24 5 23.25 5 21.5V16zm7-11v1l-3 1.5 4 5.5-1 1-5.5-4L6 13H5V7.5C5 5.75 5.75 5 7.5 5zm11 2.5c0-1.75-.75-2.5-2.5-2.5H16v1l3 1.5-4 5.5 1 1 5.5-4 1.5 3h1z'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-shrink .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29'%3E %3Cpath d='M18.5 16c-1.75 0-2.5.75-2.5 2.5V24h1l1.5-3 5.5 4 1-1-4-5.5 3-1.5v-1zM13 18.5c0-1.75-.75-2.5-2.5-2.5H5v1l3 1.5L4 24l1 1 5.5-4 1.5 3h1zm3-8c0 1.75.75 2.5 2.5 2.5H24v-1l-3-1.5L25 5l-1-1-5.5 4L17 5h-1zM10.5 13c1.75 0 2.5-.75 2.5-2.5V5h-1l-1.5 3L5 4 4 5l4 5.5L5 12v1z'/%3E %3C/svg%3E")}@media(forced-colors:active){.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-fullscreen .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23fff'%3E %3Cpath d='M24 16v5.5c0 1.75-.75 2.5-2.5 2.5H16v-1l3-1.5-4-5.5 1-1 5.5 4 1.5-3zM6 16l1.5 3 5.5-4 1 1-4 5.5 3 1.5v1H7.5C5.75 24 5 23.25 5 21.5V16zm7-11v1l-3 1.5 4 5.5-1 1-5.5-4L6 13H5V7.5C5 5.75 5.75 5 7.5 5zm11 2.5c0-1.75-.75-2.5-2.5-2.5H16v1l3 1.5-4 5.5 1 1 5.5-4 1.5 3h1z'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-shrink .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23fff'%3E %3Cpath d='M18.5 16c-1.75 0-2.5.75-2.5 2.5V24h1l1.5-3 5.5 4 1-1-4-5.5 3-1.5v-1zM13 18.5c0-1.75-.75-2.5-2.5-2.5H5v1l3 1.5L4 24l1 1 5.5-4 1.5 3h1zm3-8c0 1.75.75 2.5 2.5 2.5H24v-1l-3-1.5L25 5l-1-1-5.5 4L17 5h-1zM10.5 13c1.75 0 2.5-.75 2.5-2.5V5h-1l-1.5 3L5 4 4 5l4 5.5L5 12v1z'/%3E %3C/svg%3E")}}@media(forced-colors:active) and (prefers-color-scheme:light){.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-fullscreen .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23000'%3E %3Cpath d='M24 16v5.5c0 1.75-.75 2.5-2.5 2.5H16v-1l3-1.5-4-5.5 1-1 5.5 4 1.5-3zM6 16l1.5 3 5.5-4 1 1-4 5.5 3 1.5v1H7.5C5.75 24 5 23.25 5 21.5V16zm7-11v1l-3 1.5 4 5.5-1 1-5.5-4L6 13H5V7.5C5 5.75 5.75 5 7.5 5zm11 2.5c0-1.75-.75-2.5-2.5-2.5H16v1l3 1.5-4 5.5 1 1 5.5-4 1.5 3h1z'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-shrink .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23000'%3E %3Cpath d='M18.5 16c-1.75 0-2.5.75-2.5 2.5V24h1l1.5-3 5.5 4 1-1-4-5.5 3-1.5v-1zM13 18.5c0-1.75-.75-2.5-2.5-2.5H5v1l3 1.5L4 24l1 1 5.5-4 1.5 3h1zm3-8c0 1.75.75 2.5 2.5 2.5H24v-1l-3-1.5L25 5l-1-1-5.5 4L17 5h-1zM10.5 13c1.75 0 2.5-.75 2.5-2.5V5h-1l-1.5 3L5 4 4 5l4 5.5L5 12v1z'/%3E %3C/svg%3E")}}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-compass .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23333'%3E %3Cpath d='m10.5 14 4-8 4 8z'/%3E %3Cpath fill='%23ccc' d='m10.5 16 4 8 4-8z'/%3E %3C/svg%3E")}@media(forced-colors:active){.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-compass .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23fff'%3E %3Cpath d='m10.5 14 4-8 4 8z'/%3E %3Cpath fill='%23ccc' d='m10.5 16 4 8 4-8z'/%3E %3C/svg%3E")}}@media(forced-colors:active) and (prefers-color-scheme:light){.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-compass .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='%23000'%3E %3Cpath d='m10.5 14 4-8 4 8z'/%3E %3Cpath fill='%23ccc' d='m10.5 16 4 8 4-8z'/%3E %3C/svg%3E")}}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-globe .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' viewBox='0 0 22 22' stroke='%23333'%3E %3Ccircle cx='11' cy='11' r='8.5'/%3E %3Cpath d='M17.5 11c0 4.819-3.02 8.5-6.5 8.5S4.5 15.819 4.5 11 7.52 2.5 11 2.5s6.5 3.681 6.5 8.5Z'/%3E %3Cpath d='M13.5 11c0 2.447-.331 4.64-.853 6.206-.262.785-.562 1.384-.872 1.777-.314.399-.58.517-.775.517-.195 0-.461-.118-.775-.517-.31-.393-.61-.992-.872-1.777C8.831 15.64 8.5 13.446 8.5 11c0-2.447.331-4.64.853-6.206.262-.785.562-1.384.872-1.777.314-.399.58-.517.775-.517.195 0 .461.118.775.517.31.393.61.992.872 1.777.522 1.565.853 3.76.853 6.206Z'/%3E %3Cpath d='M11 7.5c-1.909 0-3.622-.166-4.845-.428-.616-.132-1.08-.283-1.379-.434a1.333 1.333 0 0 1-.224-.138c.047-.038.12-.085.224-.138.299-.151.763-.302 1.379-.434C7.378 5.666 9.091 5.5 11 5.5c1.909 0 3.622.166 4.845.428.616.132 1.08.283 1.379.434.105.053.177.1.224.138-.047.038-.12.085-.224.138-.299.151-.763.302-1.379.434-1.223.262-2.936.428-4.845.428ZM4.486 6.436ZM11 16.5c-1.909 0-3.622-.166-4.845-.428-.616-.132-1.08-.283-1.379-.434a1.33 1.33 0 0 1-.224-.138 1.33 1.33 0 0 1 .224-.138c.299-.151.763-.302 1.379-.434C7.378 14.666 9.091 14.5 11 14.5c1.909 0 3.622.166 4.845.428.616.132 1.08.283 1.379.434.105.053.177.1.224.138a1.33 1.33 0 0 1-.224.138c-.299.151-.763.302-1.379.434-1.223.262-2.936.428-4.845.428Zm-6.514-1.064ZM11 12.5c-2.46 0-4.672-.222-6.255-.574-.796-.177-1.406-.38-1.805-.59a1.465 1.465 0 0 1-.39-.272.293.293 0 0 1-.047-.064.293.293 0 0 1 .048-.064c.066-.073.189-.167.389-.272.399-.21 1.009-.413 1.805-.59C6.328 9.722 8.54 9.5 11 9.5s4.672.222 6.256.574c.795.177 1.405.38 1.804.59.2.105.323.2.39.272a.33.33 0 0 1 .047.064.293.293 0 0 1-.048.064 1.435 1.435 0 0 1-.389.272c-.399.21-1.009.413-1.804.59-1.584.352-3.796.574-6.256.574Zm-8.501-1.51v.002-.002Zm0 .018v.002-.002Zm17.002.002v-.002.002Zm0-.018v-.002.002Z'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-globe-enabled .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' viewBox='0 0 22 22' stroke='%2333b5e5'%3E %3Ccircle cx='11' cy='11' r='8.5'/%3E %3Cpath d='M17.5 11c0 4.819-3.02 8.5-6.5 8.5S4.5 15.819 4.5 11 7.52 2.5 11 2.5s6.5 3.681 6.5 8.5Z'/%3E %3Cpath d='M13.5 11c0 2.447-.331 4.64-.853 6.206-.262.785-.562 1.384-.872 1.777-.314.399-.58.517-.775.517-.195 0-.461-.118-.775-.517-.31-.393-.61-.992-.872-1.777C8.831 15.64 8.5 13.446 8.5 11c0-2.447.331-4.64.853-6.206.262-.785.562-1.384.872-1.777.314-.399.58-.517.775-.517.195 0 .461.118.775.517.31.393.61.992.872 1.777.522 1.565.853 3.76.853 6.206Z'/%3E %3Cpath d='M11 7.5c-1.909 0-3.622-.166-4.845-.428-.616-.132-1.08-.283-1.379-.434a1.333 1.333 0 0 1-.224-.138c.047-.038.12-.085.224-.138.299-.151.763-.302 1.379-.434C7.378 5.666 9.091 5.5 11 5.5c1.909 0 3.622.166 4.845.428.616.132 1.08.283 1.379.434.105.053.177.1.224.138-.047.038-.12.085-.224.138-.299.151-.763.302-1.379.434-1.223.262-2.936.428-4.845.428ZM4.486 6.436ZM11 16.5c-1.909 0-3.622-.166-4.845-.428-.616-.132-1.08-.283-1.379-.434a1.33 1.33 0 0 1-.224-.138 1.33 1.33 0 0 1 .224-.138c.299-.151.763-.302 1.379-.434C7.378 14.666 9.091 14.5 11 14.5c1.909 0 3.622.166 4.845.428.616.132 1.08.283 1.379.434.105.053.177.1.224.138a1.33 1.33 0 0 1-.224.138c-.299.151-.763.302-1.379.434-1.223.262-2.936.428-4.845.428Zm-6.514-1.064ZM11 12.5c-2.46 0-4.672-.222-6.255-.574-.796-.177-1.406-.38-1.805-.59a1.465 1.465 0 0 1-.39-.272.293.293 0 0 1-.047-.064.293.293 0 0 1 .048-.064c.066-.073.189-.167.389-.272.399-.21 1.009-.413 1.805-.59C6.328 9.722 8.54 9.5 11 9.5s4.672.222 6.256.574c.795.177 1.405.38 1.804.59.2.105.323.2.39.272a.33.33 0 0 1 .047.064.293.293 0 0 1-.048.064 1.435 1.435 0 0 1-.389.272c-.399.21-1.009.413-1.804.59-1.584.352-3.796.574-6.256.574Zm-8.501-1.51v.002-.002Zm0 .018v.002-.002Zm17.002.002v-.002.002Zm0-.018v-.002.002Z'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-terrain .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22' fill='%23333'%3E %3Cpath d='m1.754 13.406 4.453-4.851 3.09 3.09 3.281 3.277.969-.969-3.309-3.312 3.844-4.121 6.148 6.886h1.082v-.855l-7.207-8.07-4.84 5.187L6.169 6.57l-5.48 5.965v.871ZM.688 16.844h20.625v1.375H.688Zm0 0'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-terrain-enabled .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22' fill='%2333b5e5'%3E %3Cpath d='m1.754 13.406 4.453-4.851 3.09 3.09 3.281 3.277.969-.969-3.309-3.312 3.844-4.121 6.148 6.886h1.082v-.855l-7.207-8.07-4.84 5.187L6.169 6.57l-5.48 5.965v.871ZM.688 16.844h20.625v1.375H.688Zm0 0'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%23333'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' display='none'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate:disabled .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%23aaa'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' fill='%23f00'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate.maplibregl-ctrl-geolocate-active .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%2333b5e5'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' display='none'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate.maplibregl-ctrl-geolocate-active-error .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%23e58978'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' display='none'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate.maplibregl-ctrl-geolocate-background .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%2333b5e5'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2' display='none'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' display='none'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate.maplibregl-ctrl-geolocate-background-error .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%23e54e33'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2' display='none'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' display='none'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate.maplibregl-ctrl-geolocate-waiting .maplibregl-ctrl-icon{animation:maplibregl-spin 2s linear infinite}@media(forced-colors:active){.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%23fff'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' display='none'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate:disabled .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%23999'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' fill='%23f00'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate.maplibregl-ctrl-geolocate-active .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%2333b5e5'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' display='none'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate.maplibregl-ctrl-geolocate-active-error .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%23e58978'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' display='none'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate.maplibregl-ctrl-geolocate-background .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%2333b5e5'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2' display='none'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' display='none'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate.maplibregl-ctrl-geolocate-background-error .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%23e54e33'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2' display='none'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' display='none'/%3E %3C/svg%3E")}}@media(forced-colors:active) and (prefers-color-scheme:light){.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%23000'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' display='none'/%3E %3C/svg%3E")}.dvui-root .maplibregl-ctrl button.maplibregl-ctrl-geolocate:disabled .maplibregl-ctrl-icon{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 20 20' fill='%23666'%3E %3Cpath d='M10 4C9 4 9 5 9 5v.1A5 5 0 0 0 5.1 9H5s-1 0-1 1 1 1 1 1h.1A5 5 0 0 0 9 14.9v.1s0 1 1 1 1-1 1-1v-.1a5 5 0 0 0 3.9-3.9h.1s1 0 1-1-1-1-1-1h-.1A5 5 0 0 0 11 5.1V5s0-1-1-1m0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7'/%3E %3Ccircle id='dot' cx='10' cy='10' r='2'/%3E %3Cpath id='stroke' d='m14 5 1 1-9 9-1-1z' fill='%23f00'/%3E %3C/svg%3E")}}@keyframes maplibregl-spin{0%{transform:rotate(0deg)}to{transform:rotate(1turn)}}.dvui-root a.maplibregl-ctrl-logo{width:88px;height:23px;margin:0 0 -4px -4px;display:block;background-repeat:no-repeat;cursor:pointer;overflow:hidden;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='23' fill='none'%3E %3Cpath fill='%23000' fill-opacity='.4' fill-rule='evenodd' d='M17.408 16.796h-1.827l2.501-12.095h.198l3.324 6.533.988 2.19.988-2.19 3.258-6.533h.181l2.6 12.095h-1.81l-1.218-5.644-.362-1.71-.658 1.71-2.929 5.644h-.098l-2.914-5.644-.757-1.71-.345 1.71zm1.958-3.42-.726 3.663a1.255 1.255 0 0 1-1.232 1.011h-1.827a1.255 1.255 0 0 1-1.229-1.509l2.501-12.095a1.255 1.255 0 0 1 1.23-1.001h.197a1.25 1.25 0 0 1 1.12.685l3.19 6.273 3.125-6.263a1.25 1.25 0 0 1 1.123-.695h.181a1.255 1.255 0 0 1 1.227.991l1.443 6.71a5 5 0 0 1 .314-.787l.009-.016a4.6 4.6 0 0 1 1.777-1.887c.782-.46 1.668-.667 2.611-.667a4.6 4.6 0 0 1 1.7.32l.306.134c.21-.16.474-.256.759-.256h1.694a1.255 1.255 0 0 1 1.212.925 1.255 1.255 0 0 1 1.212-.925h1.711c.284 0 .545.094.755.252.613-.3 1.312-.45 2.075-.45 1.356 0 2.557.445 3.482 1.4q.47.48.763 1.064V4.701a1.255 1.255 0 0 1 1.255-1.255h1.86A1.255 1.255 0 0 1 54.44 4.7v9.194h2.217c.19 0 .37.043.532.118v-4.77c0-.356.147-.678.385-.906a2.42 2.42 0 0 1-.682-1.71c0-.665.267-1.253.735-1.7a2.45 2.45 0 0 1 1.722-.674 2.43 2.43 0 0 1 1.705.675q.318.302.504.683V4.7a1.255 1.255 0 0 1 1.255-1.255h1.744A1.255 1.255 0 0 1 65.812 4.7v3.335a4.8 4.8 0 0 1 1.526-.246c.938 0 1.817.214 2.59.69a4.47 4.47 0 0 1 1.67 1.743v-.98a1.255 1.255 0 0 1 1.256-1.256h1.777c.233 0 .451.064.639.174a3.4 3.4 0 0 1 1.567-.372c.346 0 .861.02 1.285.232a1.25 1.25 0 0 1 .689 1.004 4.7 4.7 0 0 1 .853-.588c.795-.44 1.675-.647 2.61-.647 1.385 0 2.65.39 3.525 1.396.836.938 1.168 2.173 1.168 3.528q-.001.515-.056 1.051a1.255 1.255 0 0 1-.947 1.09l.408.952a1.255 1.255 0 0 1-.477 1.552c-.418.268-.92.463-1.458.612-.613.171-1.304.244-2.049.244-1.06 0-2.043-.207-2.886-.698l-.015-.008c-.798-.48-1.419-1.135-1.818-1.963l-.004-.008a5.8 5.8 0 0 1-.548-2.512q0-.429.053-.843a1.3 1.3 0 0 1-.333-.086l-.166-.004c-.223 0-.426.062-.643.228-.03.024-.142.139-.142.59v3.883a1.255 1.255 0 0 1-1.256 1.256h-1.777a1.255 1.255 0 0 1-1.256-1.256V15.69l-.032.057a4.8 4.8 0 0 1-1.86 1.833 5.04 5.04 0 0 1-2.484.634 4.5 4.5 0 0 1-1.935-.424 1.25 1.25 0 0 1-.764.258h-1.71a1.255 1.255 0 0 1-1.256-1.255V7.687a2.4 2.4 0 0 1-.428.625c.253.23.412.561.412.93v7.553a1.255 1.255 0 0 1-1.256 1.255h-1.843a1.25 1.25 0 0 1-.894-.373c-.228.23-.544.373-.894.373H51.32a1.255 1.255 0 0 1-1.256-1.255v-1.251l-.061.117a4.7 4.7 0 0 1-1.782 1.884 4.77 4.77 0 0 1-2.485.67 5.6 5.6 0 0 1-1.485-.188l.009 2.764a1.255 1.255 0 0 1-1.255 1.259h-1.729a1.255 1.255 0 0 1-1.255-1.255v-3.537a1.255 1.255 0 0 1-1.167.793h-1.679a1.25 1.25 0 0 1-.77-.263 4.5 4.5 0 0 1-1.945.429c-.885 0-1.724-.21-2.495-.632l-.017-.01a5 5 0 0 1-1.081-.836 1.255 1.255 0 0 1-1.254 1.312h-1.81a1.255 1.255 0 0 1-1.228-.99l-.782-3.625-2.044 3.939a1.25 1.25 0 0 1-1.115.676h-.098a1.25 1.25 0 0 1-1.116-.68l-2.061-3.994zM35.92 16.63l.207-.114.223-.15q.493-.356.735-.785l.061-.118.033 1.332h1.678V9.242h-1.694l-.033 1.267q-.133-.329-.526-.658l-.032-.028a3.2 3.2 0 0 0-.668-.428l-.27-.12a3.3 3.3 0 0 0-1.235-.23q-1.136-.001-1.974.493a3.36 3.36 0 0 0-1.3 1.382q-.445.89-.444 2.074 0 1.2.51 2.107a3.8 3.8 0 0 0 1.382 1.381 3.9 3.9 0 0 0 1.893.477q.795 0 1.455-.33zm-2.789-5.38q-.576.675-.575 1.762 0 1.102.559 1.794.576.675 1.645.675a2.25 2.25 0 0 0 .934-.19 2.2 2.2 0 0 0 .468-.29l.178-.161a2.2 2.2 0 0 0 .397-.561q.244-.5.244-1.15v-.115q0-.708-.296-1.267l-.043-.077a2.2 2.2 0 0 0-.633-.709l-.13-.086-.047-.028a2.1 2.1 0 0 0-1.073-.285q-1.052 0-1.629.692zm2.316 2.706c.163-.17.28-.407.28-.83v-.114c0-.292-.06-.508-.15-.68a.96.96 0 0 0-.353-.389.85.85 0 0 0-.464-.127c-.4 0-.56.114-.664.239l-.01.012c-.148.174-.275.45-.275.945 0 .506.122.801.27.99.097.11.266.224.68.224.303 0 .504-.09.687-.269zm7.545 1.705a2.6 2.6 0 0 0 .331.423q.319.33.755.548l.173.074q.65.255 1.49.255 1.02 0 1.844-.493a3.45 3.45 0 0 0 1.316-1.4q.493-.904.493-2.089 0-1.909-.988-2.913-.988-1.02-2.584-1.02-.898 0-1.575.347a3 3 0 0 0-.415.262l-.199.166a3.4 3.4 0 0 0-.64.82V9.242h-1.712v11.553h1.729l-.017-5.134zm.53-1.138q.206.29.48.5l.155.11.053.034q.51.296 1.119.297 1.07 0 1.645-.675.577-.69.576-1.762 0-1.119-.576-1.777-.558-.675-1.645-.675-.435 0-.835.16a2 2 0 0 0-.284.136 2 2 0 0 0-.363.254 2.2 2.2 0 0 0-.46.569l-.082.162a2.6 2.6 0 0 0-.213 1.072v.115q0 .707.296 1.267l.135.211zm.964-.818a1.1 1.1 0 0 0 .367.385.94.94 0 0 0 .476.118c.423 0 .59-.117.687-.23.159-.194.28-.478.28-.95 0-.53-.133-.8-.266-.952l-.021-.025c-.078-.094-.231-.221-.68-.221a1 1 0 0 0-.503.135l-.012.007a.86.86 0 0 0-.335.343c-.073.133-.132.324-.132.614v.115a1.4 1.4 0 0 0 .14.66zm15.7-6.222q.347-.346.346-.856a1.05 1.05 0 0 0-.345-.79 1.18 1.18 0 0 0-.84-.329q-.51 0-.855.33a1.05 1.05 0 0 0-.346.79q0 .51.346.855.345.346.856.346.51 0 .839-.346zm4.337 9.314.033-1.332q.191.403.59.747l.098.081a4 4 0 0 0 .316.224l.223.122a3.2 3.2 0 0 0 1.44.322 3.8 3.8 0 0 0 1.875-.477 3.5 3.5 0 0 0 1.382-1.366q.527-.89.526-2.09 0-1.184-.444-2.073a3.24 3.24 0 0 0-1.283-1.399q-.823-.51-1.942-.51a3.5 3.5 0 0 0-1.527.344l-.086.043-.165.09a3 3 0 0 0-.33.214q-.432.315-.656.707a2 2 0 0 0-.099.198l.082-1.283V4.701h-1.744v12.095zm.473-2.509a2.5 2.5 0 0 0 .566.7q.117.098.245.18l.144.08a2.1 2.1 0 0 0 .975.232q1.07 0 1.645-.675.576-.69.576-1.778 0-1.102-.576-1.777-.56-.691-1.645-.692a2.2 2.2 0 0 0-1.015.235q-.22.113-.415.282l-.15.142a2.1 2.1 0 0 0-.42.594q-.223.479-.223 1.1v.115q0 .705.293 1.26zm2.616-.293c.157-.191.28-.479.28-.967 0-.51-.13-.79-.276-.961l-.021-.026c-.082-.1-.232-.225-.67-.225a.87.87 0 0 0-.681.279l-.012.011c-.154.155-.274.38-.274.807v.115c0 .285.057.499.144.669a1.1 1.1 0 0 0 .367.405c.137.082.28.123.455.123.423 0 .59-.118.686-.23zm8.266-3.013q.345-.13.724-.14l.069-.002q.493 0 .642.099l.247-1.794q-.196-.099-.717-.099a2.3 2.3 0 0 0-.545.063 2 2 0 0 0-.411.148 2.2 2.2 0 0 0-.4.249 2.5 2.5 0 0 0-.485.499 2.7 2.7 0 0 0-.32.581l-.05.137v-1.48h-1.778v7.553h1.777v-3.884q0-.546.159-.943a1.5 1.5 0 0 1 .466-.636 2.5 2.5 0 0 1 .399-.253 2 2 0 0 1 .224-.099zm9.784 2.656.05-.922q0-1.743-.856-2.698-.838-.97-2.584-.97-1.119-.001-2.007.493a3.46 3.46 0 0 0-1.4 1.382q-.493.906-.493 2.106 0 1.07.428 1.975.428.89 1.332 1.432.906.526 2.255.526.973 0 1.668-.185l.044-.012.135-.04q.613-.184.984-.421l-.542-1.267q-.3.162-.642.274l-.297.087q-.51.131-1.3.131-.954 0-1.497-.444a1.6 1.6 0 0 1-.192-.193q-.366-.44-.512-1.234l-.004-.021zm-5.427-1.256-.003.022h3.752v-.138q-.011-.727-.288-1.118a1 1 0 0 0-.156-.176q-.46-.428-1.316-.428-.986 0-1.494.604-.379.45-.494 1.234zm-27.053 2.77V4.7h-1.86v12.095h5.333V15.15zm7.103-5.908v7.553h-1.843V9.242h1.843z'/%3E %3Cpath fill='%23fff' d='m19.63 11.151-.757-1.71-.345 1.71-1.12 5.644h-1.827L18.083 4.7h.197l3.325 6.533.988 2.19.988-2.19L26.839 4.7h.181l2.6 12.095h-1.81l-1.218-5.644-.362-1.71-.658 1.71-2.93 5.644h-.098l-2.913-5.644zm14.836 5.81q-1.02 0-1.893-.478a3.8 3.8 0 0 1-1.381-1.382q-.51-.906-.51-2.106 0-1.185.444-2.074a3.36 3.36 0 0 1 1.3-1.382q.839-.494 1.974-.494a3.3 3.3 0 0 1 1.234.231 3.3 3.3 0 0 1 .97.575q.396.33.527.659l.033-1.267h1.694v7.553H37.18l-.033-1.332q-.279.593-1.02 1.053a3.17 3.17 0 0 1-1.662.444zm.296-1.482q.938 0 1.58-.642.642-.66.642-1.711v-.115q0-.708-.296-1.267a2.2 2.2 0 0 0-.807-.872 2.1 2.1 0 0 0-1.119-.313q-1.053 0-1.629.692-.575.675-.575 1.76 0 1.103.559 1.795.577.675 1.645.675zm6.521-6.237h1.711v1.4q.906-1.597 2.83-1.597 1.596 0 2.584 1.02.988 1.005.988 2.914 0 1.185-.493 2.09a3.46 3.46 0 0 1-1.316 1.399 3.5 3.5 0 0 1-1.844.493q-.954 0-1.662-.329a2.67 2.67 0 0 1-1.086-.97l.017 5.134h-1.728zm4.048 6.22q1.07 0 1.645-.674.577-.69.576-1.762 0-1.119-.576-1.777-.558-.675-1.645-.675-.592 0-1.12.296-.51.28-.822.823-.296.527-.296 1.234v.115q0 .708.296 1.267.313.543.823.855.51.296 1.119.297z'/%3E %3Cpath fill='%23e1e3e9' d='M51.325 4.7h1.86v10.45h3.473v1.646h-5.333zm7.12 4.542h1.843v7.553h-1.843zm.905-1.415a1.16 1.16 0 0 1-.856-.346 1.17 1.17 0 0 1-.346-.856 1.05 1.05 0 0 1 .346-.79q.346-.329.856-.329.494 0 .839.33a1.05 1.05 0 0 1 .345.79 1.16 1.16 0 0 1-.345.855q-.33.346-.84.346zm7.875 9.133a3.17 3.17 0 0 1-1.662-.444q-.723-.46-1.004-1.053l-.033 1.332h-1.71V4.701h1.743v4.657l-.082 1.283q.279-.658 1.086-1.119a3.5 3.5 0 0 1 1.778-.477q1.119 0 1.942.51a3.24 3.24 0 0 1 1.283 1.4q.445.888.444 2.072 0 1.201-.526 2.09a3.5 3.5 0 0 1-1.382 1.366 3.8 3.8 0 0 1-1.876.477zm-.296-1.481q1.069 0 1.645-.675.577-.69.577-1.778 0-1.102-.577-1.776-.56-.691-1.645-.692a2.12 2.12 0 0 0-1.58.659q-.642.641-.642 1.694v.115q0 .71.296 1.267a2.4 2.4 0 0 0 .807.872 2.1 2.1 0 0 0 1.119.313zm5.927-6.237h1.777v1.481q.263-.757.856-1.217a2.14 2.14 0 0 1 1.349-.46q.527 0 .724.098l-.247 1.794q-.149-.099-.642-.099-.774 0-1.416.494-.626.493-.626 1.58v3.883h-1.777V9.242zm9.534 7.718q-1.35 0-2.255-.526-.904-.543-1.332-1.432a4.6 4.6 0 0 1-.428-1.975q0-1.2.493-2.106a3.46 3.46 0 0 1 1.4-1.382q.889-.495 2.007-.494 1.744 0 2.584.97.855.956.856 2.7 0 .444-.05.92h-5.43q.18 1.005.708 1.45.542.443 1.497.443.79 0 1.3-.131a4 4 0 0 0 .938-.362l.542 1.267q-.411.263-1.119.46-.708.198-1.711.197zm1.596-4.558q.016-1.02-.444-1.432-.46-.428-1.316-.428-1.728 0-1.991 1.86z'/%3E %3Cpath d='M5.074 15.948a.484.657 0 0 0-.486.659v1.84a.484.657 0 0 0 .486.659h4.101a.484.657 0 0 0 .486-.659v-1.84a.484.657 0 0 0-.486-.659zm3.56 1.16H5.617v.838h3.017z' style='fill:%23fff;fill-rule:evenodd;stroke-width:1.03600001'/%3E %3Cg style='stroke-width:1.12603545'%3E %3Cpath d='M-9.408-1.416c-3.833-.025-7.056 2.912-7.08 6.615-.02 3.08 1.653 4.832 3.107 6.268.903.892 1.721 1.74 2.32 2.902l-.525-.004c-.543-.003-.992.304-1.24.639a1.87 1.87 0 0 0-.362 1.121l-.011 1.877c-.003.402.104.787.347 1.125.244.338.688.653 1.23.656l4.142.028c.542.003.99-.306 1.238-.641a1.87 1.87 0 0 0 .363-1.121l.012-1.875a1.87 1.87 0 0 0-.348-1.127c-.243-.338-.688-.653-1.23-.656l-.518-.004c.597-1.145 1.425-1.983 2.348-2.87 1.473-1.414 3.18-3.149 3.2-6.226-.016-3.59-2.923-6.684-6.993-6.707m-.006 1.1v.002c3.274.02 5.92 2.532 5.9 5.6-.017 2.706-1.39 4.026-2.863 5.44-1.034.994-2.118 2.033-2.814 3.633-.018.041-.052.055-.075.065q-.013.004-.02.01a.34.34 0 0 1-.226.084.34.34 0 0 1-.224-.086l-.092-.077c-.699-1.615-1.768-2.669-2.781-3.67-1.454-1.435-2.797-2.762-2.78-5.478.02-3.067 2.7-5.545 5.975-5.523m-.02 2.826c-1.62-.01-2.944 1.315-2.955 2.96-.01 1.646 1.295 2.988 2.916 2.999h.002c1.621.01 2.943-1.316 2.953-2.961.011-1.646-1.294-2.988-2.916-2.998m-.005 1.1c1.017.006 1.829.83 1.822 1.89s-.83 1.874-1.848 1.867c-1.018-.006-1.829-.83-1.822-1.89s.83-1.874 1.848-1.868m-2.155 11.857 4.14.025c.271.002.49.305.487.676l-.013 1.875c-.003.37-.224.67-.495.668l-4.14-.025c-.27-.002-.487-.306-.485-.676l.012-1.875c.003-.37.224-.67.494-.668' style='color:%23000;font-style:normal;font-variant:normal;font-weight:400;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;font-variant-ligatures:normal;font-variant-position:normal;font-variant-caps:normal;font-variant-numeric:normal;font-variant-alternates:normal;font-feature-settings:normal;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:%23000;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;text-orientation:mixed;dominant-baseline:auto;baseline-shift:baseline;text-anchor:start;white-space:normal;shape-padding:0;clip-rule:evenodd;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:%23000;solid-opacity:1;vector-effect:none;fill:%23000;fill-opacity:.4;fill-rule:evenodd;stroke:none;stroke-width:2.47727823;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto' transform='translate(15.553 2.85)scale(.88807)'/%3E %3Cpath d='M-9.415-.316C-12.69-.338-15.37 2.14-15.39 5.207c-.017 2.716 1.326 4.041 2.78 5.477 1.013 1 2.081 2.055 2.78 3.67l.092.076a.34.34 0 0 0 .225.086.34.34 0 0 0 .227-.083l.019-.01c.022-.009.057-.024.074-.064.697-1.6 1.78-2.64 2.814-3.634 1.473-1.414 2.847-2.733 2.864-5.44.02-3.067-2.627-5.58-5.901-5.601m-.057 8.784c1.621.011 2.944-1.315 2.955-2.96.01-1.646-1.295-2.988-2.916-2.999-1.622-.01-2.945 1.315-2.955 2.96s1.295 2.989 2.916 3' style='clip-rule:evenodd;fill:%23e1e3e9;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:2.47727823;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:.4' transform='translate(15.553 2.85)scale(.88807)'/%3E %3Cpath d='M-11.594 15.465c-.27-.002-.492.297-.494.668l-.012 1.876c-.003.371.214.673.485.675l4.14.027c.271.002.492-.298.495-.668l.012-1.877c.003-.37-.215-.672-.485-.674z' style='clip-rule:evenodd;fill:%23fff;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:2.47727823;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:.4' transform='translate(15.553 2.85)scale(.88807)'/%3E %3C/g%3E %3C/svg%3E")}.dvui-root a.maplibregl-ctrl-logo.maplibregl-compact{width:14px}@media(forced-colors:active){.dvui-root a.maplibregl-ctrl-logo{background-color:transparent;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='23' fill='none'%3E %3Cpath fill='%23000' fill-opacity='.4' fill-rule='evenodd' d='M17.408 16.796h-1.827l2.501-12.095h.198l3.324 6.533.988 2.19.988-2.19 3.258-6.533h.181l2.6 12.095h-1.81l-1.218-5.644-.362-1.71-.658 1.71-2.929 5.644h-.098l-2.914-5.644-.757-1.71-.345 1.71zm1.958-3.42-.726 3.663a1.255 1.255 0 0 1-1.232 1.011h-1.827a1.255 1.255 0 0 1-1.229-1.509l2.501-12.095a1.255 1.255 0 0 1 1.23-1.001h.197a1.25 1.25 0 0 1 1.12.685l3.19 6.273 3.125-6.263a1.25 1.25 0 0 1 1.123-.695h.181a1.255 1.255 0 0 1 1.227.991l1.443 6.71a5 5 0 0 1 .314-.787l.009-.016a4.6 4.6 0 0 1 1.777-1.887c.782-.46 1.668-.667 2.611-.667a4.6 4.6 0 0 1 1.7.32l.306.134c.21-.16.474-.256.759-.256h1.694a1.255 1.255 0 0 1 1.212.925 1.255 1.255 0 0 1 1.212-.925h1.711c.284 0 .545.094.755.252.613-.3 1.312-.45 2.075-.45 1.356 0 2.557.445 3.482 1.4q.47.48.763 1.064V4.701a1.255 1.255 0 0 1 1.255-1.255h1.86A1.255 1.255 0 0 1 54.44 4.7v9.194h2.217c.19 0 .37.043.532.118v-4.77c0-.356.147-.678.385-.906a2.42 2.42 0 0 1-.682-1.71c0-.665.267-1.253.735-1.7a2.45 2.45 0 0 1 1.722-.674 2.43 2.43 0 0 1 1.705.675q.318.302.504.683V4.7a1.255 1.255 0 0 1 1.255-1.255h1.744A1.255 1.255 0 0 1 65.812 4.7v3.335a4.8 4.8 0 0 1 1.526-.246c.938 0 1.817.214 2.59.69a4.47 4.47 0 0 1 1.67 1.743v-.98a1.255 1.255 0 0 1 1.256-1.256h1.777c.233 0 .451.064.639.174a3.4 3.4 0 0 1 1.567-.372c.346 0 .861.02 1.285.232a1.25 1.25 0 0 1 .689 1.004 4.7 4.7 0 0 1 .853-.588c.795-.44 1.675-.647 2.61-.647 1.385 0 2.65.39 3.525 1.396.836.938 1.168 2.173 1.168 3.528q-.001.515-.056 1.051a1.255 1.255 0 0 1-.947 1.09l.408.952a1.255 1.255 0 0 1-.477 1.552c-.418.268-.92.463-1.458.612-.613.171-1.304.244-2.049.244-1.06 0-2.043-.207-2.886-.698l-.015-.008c-.798-.48-1.419-1.135-1.818-1.963l-.004-.008a5.8 5.8 0 0 1-.548-2.512q0-.429.053-.843a1.3 1.3 0 0 1-.333-.086l-.166-.004c-.223 0-.426.062-.643.228-.03.024-.142.139-.142.59v3.883a1.255 1.255 0 0 1-1.256 1.256h-1.777a1.255 1.255 0 0 1-1.256-1.256V15.69l-.032.057a4.8 4.8 0 0 1-1.86 1.833 5.04 5.04 0 0 1-2.484.634 4.5 4.5 0 0 1-1.935-.424 1.25 1.25 0 0 1-.764.258h-1.71a1.255 1.255 0 0 1-1.256-1.255V7.687a2.4 2.4 0 0 1-.428.625c.253.23.412.561.412.93v7.553a1.255 1.255 0 0 1-1.256 1.255h-1.843a1.25 1.25 0 0 1-.894-.373c-.228.23-.544.373-.894.373H51.32a1.255 1.255 0 0 1-1.256-1.255v-1.251l-.061.117a4.7 4.7 0 0 1-1.782 1.884 4.77 4.77 0 0 1-2.485.67 5.6 5.6 0 0 1-1.485-.188l.009 2.764a1.255 1.255 0 0 1-1.255 1.259h-1.729a1.255 1.255 0 0 1-1.255-1.255v-3.537a1.255 1.255 0 0 1-1.167.793h-1.679a1.25 1.25 0 0 1-.77-.263 4.5 4.5 0 0 1-1.945.429c-.885 0-1.724-.21-2.495-.632l-.017-.01a5 5 0 0 1-1.081-.836 1.255 1.255 0 0 1-1.254 1.312h-1.81a1.255 1.255 0 0 1-1.228-.99l-.782-3.625-2.044 3.939a1.25 1.25 0 0 1-1.115.676h-.098a1.25 1.25 0 0 1-1.116-.68l-2.061-3.994zM35.92 16.63l.207-.114.223-.15q.493-.356.735-.785l.061-.118.033 1.332h1.678V9.242h-1.694l-.033 1.267q-.133-.329-.526-.658l-.032-.028a3.2 3.2 0 0 0-.668-.428l-.27-.12a3.3 3.3 0 0 0-1.235-.23q-1.136-.001-1.974.493a3.36 3.36 0 0 0-1.3 1.382q-.445.89-.444 2.074 0 1.2.51 2.107a3.8 3.8 0 0 0 1.382 1.381 3.9 3.9 0 0 0 1.893.477q.795 0 1.455-.33zm-2.789-5.38q-.576.675-.575 1.762 0 1.102.559 1.794.576.675 1.645.675a2.25 2.25 0 0 0 .934-.19 2.2 2.2 0 0 0 .468-.29l.178-.161a2.2 2.2 0 0 0 .397-.561q.244-.5.244-1.15v-.115q0-.708-.296-1.267l-.043-.077a2.2 2.2 0 0 0-.633-.709l-.13-.086-.047-.028a2.1 2.1 0 0 0-1.073-.285q-1.052 0-1.629.692zm2.316 2.706c.163-.17.28-.407.28-.83v-.114c0-.292-.06-.508-.15-.68a.96.96 0 0 0-.353-.389.85.85 0 0 0-.464-.127c-.4 0-.56.114-.664.239l-.01.012c-.148.174-.275.45-.275.945 0 .506.122.801.27.99.097.11.266.224.68.224.303 0 .504-.09.687-.269zm7.545 1.705a2.6 2.6 0 0 0 .331.423q.319.33.755.548l.173.074q.65.255 1.49.255 1.02 0 1.844-.493a3.45 3.45 0 0 0 1.316-1.4q.493-.904.493-2.089 0-1.909-.988-2.913-.988-1.02-2.584-1.02-.898 0-1.575.347a3 3 0 0 0-.415.262l-.199.166a3.4 3.4 0 0 0-.64.82V9.242h-1.712v11.553h1.729l-.017-5.134zm.53-1.138q.206.29.48.5l.155.11.053.034q.51.296 1.119.297 1.07 0 1.645-.675.577-.69.576-1.762 0-1.119-.576-1.777-.558-.675-1.645-.675-.435 0-.835.16a2 2 0 0 0-.284.136 2 2 0 0 0-.363.254 2.2 2.2 0 0 0-.46.569l-.082.162a2.6 2.6 0 0 0-.213 1.072v.115q0 .707.296 1.267l.135.211zm.964-.818a1.1 1.1 0 0 0 .367.385.94.94 0 0 0 .476.118c.423 0 .59-.117.687-.23.159-.194.28-.478.28-.95 0-.53-.133-.8-.266-.952l-.021-.025c-.078-.094-.231-.221-.68-.221a1 1 0 0 0-.503.135l-.012.007a.86.86 0 0 0-.335.343c-.073.133-.132.324-.132.614v.115a1.4 1.4 0 0 0 .14.66zm15.7-6.222q.347-.346.346-.856a1.05 1.05 0 0 0-.345-.79 1.18 1.18 0 0 0-.84-.329q-.51 0-.855.33a1.05 1.05 0 0 0-.346.79q0 .51.346.855.345.346.856.346.51 0 .839-.346zm4.337 9.314.033-1.332q.191.403.59.747l.098.081a4 4 0 0 0 .316.224l.223.122a3.2 3.2 0 0 0 1.44.322 3.8 3.8 0 0 0 1.875-.477 3.5 3.5 0 0 0 1.382-1.366q.527-.89.526-2.09 0-1.184-.444-2.073a3.24 3.24 0 0 0-1.283-1.399q-.823-.51-1.942-.51a3.5 3.5 0 0 0-1.527.344l-.086.043-.165.09a3 3 0 0 0-.33.214q-.432.315-.656.707a2 2 0 0 0-.099.198l.082-1.283V4.701h-1.744v12.095zm.473-2.509a2.5 2.5 0 0 0 .566.7q.117.098.245.18l.144.08a2.1 2.1 0 0 0 .975.232q1.07 0 1.645-.675.576-.69.576-1.778 0-1.102-.576-1.777-.56-.691-1.645-.692a2.2 2.2 0 0 0-1.015.235q-.22.113-.415.282l-.15.142a2.1 2.1 0 0 0-.42.594q-.223.479-.223 1.1v.115q0 .705.293 1.26zm2.616-.293c.157-.191.28-.479.28-.967 0-.51-.13-.79-.276-.961l-.021-.026c-.082-.1-.232-.225-.67-.225a.87.87 0 0 0-.681.279l-.012.011c-.154.155-.274.38-.274.807v.115c0 .285.057.499.144.669a1.1 1.1 0 0 0 .367.405c.137.082.28.123.455.123.423 0 .59-.118.686-.23zm8.266-3.013q.345-.13.724-.14l.069-.002q.493 0 .642.099l.247-1.794q-.196-.099-.717-.099a2.3 2.3 0 0 0-.545.063 2 2 0 0 0-.411.148 2.2 2.2 0 0 0-.4.249 2.5 2.5 0 0 0-.485.499 2.7 2.7 0 0 0-.32.581l-.05.137v-1.48h-1.778v7.553h1.777v-3.884q0-.546.159-.943a1.5 1.5 0 0 1 .466-.636 2.5 2.5 0 0 1 .399-.253 2 2 0 0 1 .224-.099zm9.784 2.656.05-.922q0-1.743-.856-2.698-.838-.97-2.584-.97-1.119-.001-2.007.493a3.46 3.46 0 0 0-1.4 1.382q-.493.906-.493 2.106 0 1.07.428 1.975.428.89 1.332 1.432.906.526 2.255.526.973 0 1.668-.185l.044-.012.135-.04q.613-.184.984-.421l-.542-1.267q-.3.162-.642.274l-.297.087q-.51.131-1.3.131-.954 0-1.497-.444a1.6 1.6 0 0 1-.192-.193q-.366-.44-.512-1.234l-.004-.021zm-5.427-1.256-.003.022h3.752v-.138q-.011-.727-.288-1.118a1 1 0 0 0-.156-.176q-.46-.428-1.316-.428-.986 0-1.494.604-.379.45-.494 1.234zm-27.053 2.77V4.7h-1.86v12.095h5.333V15.15zm7.103-5.908v7.553h-1.843V9.242h1.843z'/%3E %3Cpath fill='%23fff' d='m19.63 11.151-.757-1.71-.345 1.71-1.12 5.644h-1.827L18.083 4.7h.197l3.325 6.533.988 2.19.988-2.19L26.839 4.7h.181l2.6 12.095h-1.81l-1.218-5.644-.362-1.71-.658 1.71-2.93 5.644h-.098l-2.913-5.644zm14.836 5.81q-1.02 0-1.893-.478a3.8 3.8 0 0 1-1.381-1.382q-.51-.906-.51-2.106 0-1.185.444-2.074a3.36 3.36 0 0 1 1.3-1.382q.839-.494 1.974-.494a3.3 3.3 0 0 1 1.234.231 3.3 3.3 0 0 1 .97.575q.396.33.527.659l.033-1.267h1.694v7.553H37.18l-.033-1.332q-.279.593-1.02 1.053a3.17 3.17 0 0 1-1.662.444zm.296-1.482q.938 0 1.58-.642.642-.66.642-1.711v-.115q0-.708-.296-1.267a2.2 2.2 0 0 0-.807-.872 2.1 2.1 0 0 0-1.119-.313q-1.053 0-1.629.692-.575.675-.575 1.76 0 1.103.559 1.795.577.675 1.645.675zm6.521-6.237h1.711v1.4q.906-1.597 2.83-1.597 1.596 0 2.584 1.02.988 1.005.988 2.914 0 1.185-.493 2.09a3.46 3.46 0 0 1-1.316 1.399 3.5 3.5 0 0 1-1.844.493q-.954 0-1.662-.329a2.67 2.67 0 0 1-1.086-.97l.017 5.134h-1.728zm4.048 6.22q1.07 0 1.645-.674.577-.69.576-1.762 0-1.119-.576-1.777-.558-.675-1.645-.675-.592 0-1.12.296-.51.28-.822.823-.296.527-.296 1.234v.115q0 .708.296 1.267.313.543.823.855.51.296 1.119.297z'/%3E %3Cpath fill='%23e1e3e9' d='M51.325 4.7h1.86v10.45h3.473v1.646h-5.333zm7.12 4.542h1.843v7.553h-1.843zm.905-1.415a1.16 1.16 0 0 1-.856-.346 1.17 1.17 0 0 1-.346-.856 1.05 1.05 0 0 1 .346-.79q.346-.329.856-.329.494 0 .839.33a1.05 1.05 0 0 1 .345.79 1.16 1.16 0 0 1-.345.855q-.33.346-.84.346zm7.875 9.133a3.17 3.17 0 0 1-1.662-.444q-.723-.46-1.004-1.053l-.033 1.332h-1.71V4.701h1.743v4.657l-.082 1.283q.279-.658 1.086-1.119a3.5 3.5 0 0 1 1.778-.477q1.119 0 1.942.51a3.24 3.24 0 0 1 1.283 1.4q.445.888.444 2.072 0 1.201-.526 2.09a3.5 3.5 0 0 1-1.382 1.366 3.8 3.8 0 0 1-1.876.477zm-.296-1.481q1.069 0 1.645-.675.577-.69.577-1.778 0-1.102-.577-1.776-.56-.691-1.645-.692a2.12 2.12 0 0 0-1.58.659q-.642.641-.642 1.694v.115q0 .71.296 1.267a2.4 2.4 0 0 0 .807.872 2.1 2.1 0 0 0 1.119.313zm5.927-6.237h1.777v1.481q.263-.757.856-1.217a2.14 2.14 0 0 1 1.349-.46q.527 0 .724.098l-.247 1.794q-.149-.099-.642-.099-.774 0-1.416.494-.626.493-.626 1.58v3.883h-1.777V9.242zm9.534 7.718q-1.35 0-2.255-.526-.904-.543-1.332-1.432a4.6 4.6 0 0 1-.428-1.975q0-1.2.493-2.106a3.46 3.46 0 0 1 1.4-1.382q.889-.495 2.007-.494 1.744 0 2.584.97.855.956.856 2.7 0 .444-.05.92h-5.43q.18 1.005.708 1.45.542.443 1.497.443.79 0 1.3-.131a4 4 0 0 0 .938-.362l.542 1.267q-.411.263-1.119.46-.708.198-1.711.197zm1.596-4.558q.016-1.02-.444-1.432-.46-.428-1.316-.428-1.728 0-1.991 1.86z'/%3E %3Cpath d='M5.074 15.948a.484.657 0 0 0-.486.659v1.84a.484.657 0 0 0 .486.659h4.101a.484.657 0 0 0 .486-.659v-1.84a.484.657 0 0 0-.486-.659zm3.56 1.16H5.617v.838h3.017z' style='fill:%23fff;fill-rule:evenodd;stroke-width:1.03600001'/%3E %3Cg style='stroke-width:1.12603545'%3E %3Cpath d='M-9.408-1.416c-3.833-.025-7.056 2.912-7.08 6.615-.02 3.08 1.653 4.832 3.107 6.268.903.892 1.721 1.74 2.32 2.902l-.525-.004c-.543-.003-.992.304-1.24.639a1.87 1.87 0 0 0-.362 1.121l-.011 1.877c-.003.402.104.787.347 1.125.244.338.688.653 1.23.656l4.142.028c.542.003.99-.306 1.238-.641a1.87 1.87 0 0 0 .363-1.121l.012-1.875a1.87 1.87 0 0 0-.348-1.127c-.243-.338-.688-.653-1.23-.656l-.518-.004c.597-1.145 1.425-1.983 2.348-2.87 1.473-1.414 3.18-3.149 3.2-6.226-.016-3.59-2.923-6.684-6.993-6.707m-.006 1.1v.002c3.274.02 5.92 2.532 5.9 5.6-.017 2.706-1.39 4.026-2.863 5.44-1.034.994-2.118 2.033-2.814 3.633-.018.041-.052.055-.075.065q-.013.004-.02.01a.34.34 0 0 1-.226.084.34.34 0 0 1-.224-.086l-.092-.077c-.699-1.615-1.768-2.669-2.781-3.67-1.454-1.435-2.797-2.762-2.78-5.478.02-3.067 2.7-5.545 5.975-5.523m-.02 2.826c-1.62-.01-2.944 1.315-2.955 2.96-.01 1.646 1.295 2.988 2.916 2.999h.002c1.621.01 2.943-1.316 2.953-2.961.011-1.646-1.294-2.988-2.916-2.998m-.005 1.1c1.017.006 1.829.83 1.822 1.89s-.83 1.874-1.848 1.867c-1.018-.006-1.829-.83-1.822-1.89s.83-1.874 1.848-1.868m-2.155 11.857 4.14.025c.271.002.49.305.487.676l-.013 1.875c-.003.37-.224.67-.495.668l-4.14-.025c-.27-.002-.487-.306-.485-.676l.012-1.875c.003-.37.224-.67.494-.668' style='color:%23000;font-style:normal;font-variant:normal;font-weight:400;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;font-variant-ligatures:normal;font-variant-position:normal;font-variant-caps:normal;font-variant-numeric:normal;font-variant-alternates:normal;font-feature-settings:normal;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:%23000;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;text-orientation:mixed;dominant-baseline:auto;baseline-shift:baseline;text-anchor:start;white-space:normal;shape-padding:0;clip-rule:evenodd;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:%23000;solid-opacity:1;vector-effect:none;fill:%23000;fill-opacity:.4;fill-rule:evenodd;stroke:none;stroke-width:2.47727823;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto' transform='translate(15.553 2.85)scale(.88807)'/%3E %3Cpath d='M-9.415-.316C-12.69-.338-15.37 2.14-15.39 5.207c-.017 2.716 1.326 4.041 2.78 5.477 1.013 1 2.081 2.055 2.78 3.67l.092.076a.34.34 0 0 0 .225.086.34.34 0 0 0 .227-.083l.019-.01c.022-.009.057-.024.074-.064.697-1.6 1.78-2.64 2.814-3.634 1.473-1.414 2.847-2.733 2.864-5.44.02-3.067-2.627-5.58-5.901-5.601m-.057 8.784c1.621.011 2.944-1.315 2.955-2.96.01-1.646-1.295-2.988-2.916-2.999-1.622-.01-2.945 1.315-2.955 2.96s1.295 2.989 2.916 3' style='clip-rule:evenodd;fill:%23e1e3e9;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:2.47727823;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:.4' transform='translate(15.553 2.85)scale(.88807)'/%3E %3Cpath d='M-11.594 15.465c-.27-.002-.492.297-.494.668l-.012 1.876c-.003.371.214.673.485.675l4.14.027c.271.002.492-.298.495-.668l.012-1.877c.003-.37-.215-.672-.485-.674z' style='clip-rule:evenodd;fill:%23fff;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:2.47727823;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:.4' transform='translate(15.553 2.85)scale(.88807)'/%3E %3C/g%3E %3C/svg%3E")}}@media(forced-colors:active) and (prefers-color-scheme:light){.dvui-root a.maplibregl-ctrl-logo{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='23' fill='none'%3E %3Cpath fill='%23000' fill-opacity='.4' fill-rule='evenodd' d='M17.408 16.796h-1.827l2.501-12.095h.198l3.324 6.533.988 2.19.988-2.19 3.258-6.533h.181l2.6 12.095h-1.81l-1.218-5.644-.362-1.71-.658 1.71-2.929 5.644h-.098l-2.914-5.644-.757-1.71-.345 1.71zm1.958-3.42-.726 3.663a1.255 1.255 0 0 1-1.232 1.011h-1.827a1.255 1.255 0 0 1-1.229-1.509l2.501-12.095a1.255 1.255 0 0 1 1.23-1.001h.197a1.25 1.25 0 0 1 1.12.685l3.19 6.273 3.125-6.263a1.25 1.25 0 0 1 1.123-.695h.181a1.255 1.255 0 0 1 1.227.991l1.443 6.71a5 5 0 0 1 .314-.787l.009-.016a4.6 4.6 0 0 1 1.777-1.887c.782-.46 1.668-.667 2.611-.667a4.6 4.6 0 0 1 1.7.32l.306.134c.21-.16.474-.256.759-.256h1.694a1.255 1.255 0 0 1 1.212.925 1.255 1.255 0 0 1 1.212-.925h1.711c.284 0 .545.094.755.252.613-.3 1.312-.45 2.075-.45 1.356 0 2.557.445 3.482 1.4q.47.48.763 1.064V4.701a1.255 1.255 0 0 1 1.255-1.255h1.86A1.255 1.255 0 0 1 54.44 4.7v9.194h2.217c.19 0 .37.043.532.118v-4.77c0-.356.147-.678.385-.906a2.42 2.42 0 0 1-.682-1.71c0-.665.267-1.253.735-1.7a2.45 2.45 0 0 1 1.722-.674 2.43 2.43 0 0 1 1.705.675q.318.302.504.683V4.7a1.255 1.255 0 0 1 1.255-1.255h1.744A1.255 1.255 0 0 1 65.812 4.7v3.335a4.8 4.8 0 0 1 1.526-.246c.938 0 1.817.214 2.59.69a4.47 4.47 0 0 1 1.67 1.743v-.98a1.255 1.255 0 0 1 1.256-1.256h1.777c.233 0 .451.064.639.174a3.4 3.4 0 0 1 1.567-.372c.346 0 .861.02 1.285.232a1.25 1.25 0 0 1 .689 1.004 4.7 4.7 0 0 1 .853-.588c.795-.44 1.675-.647 2.61-.647 1.385 0 2.65.39 3.525 1.396.836.938 1.168 2.173 1.168 3.528q-.001.515-.056 1.051a1.255 1.255 0 0 1-.947 1.09l.408.952a1.255 1.255 0 0 1-.477 1.552c-.418.268-.92.463-1.458.612-.613.171-1.304.244-2.049.244-1.06 0-2.043-.207-2.886-.698l-.015-.008c-.798-.48-1.419-1.135-1.818-1.963l-.004-.008a5.8 5.8 0 0 1-.548-2.512q0-.429.053-.843a1.3 1.3 0 0 1-.333-.086l-.166-.004c-.223 0-.426.062-.643.228-.03.024-.142.139-.142.59v3.883a1.255 1.255 0 0 1-1.256 1.256h-1.777a1.255 1.255 0 0 1-1.256-1.256V15.69l-.032.057a4.8 4.8 0 0 1-1.86 1.833 5.04 5.04 0 0 1-2.484.634 4.5 4.5 0 0 1-1.935-.424 1.25 1.25 0 0 1-.764.258h-1.71a1.255 1.255 0 0 1-1.256-1.255V7.687a2.4 2.4 0 0 1-.428.625c.253.23.412.561.412.93v7.553a1.255 1.255 0 0 1-1.256 1.255h-1.843a1.25 1.25 0 0 1-.894-.373c-.228.23-.544.373-.894.373H51.32a1.255 1.255 0 0 1-1.256-1.255v-1.251l-.061.117a4.7 4.7 0 0 1-1.782 1.884 4.77 4.77 0 0 1-2.485.67 5.6 5.6 0 0 1-1.485-.188l.009 2.764a1.255 1.255 0 0 1-1.255 1.259h-1.729a1.255 1.255 0 0 1-1.255-1.255v-3.537a1.255 1.255 0 0 1-1.167.793h-1.679a1.25 1.25 0 0 1-.77-.263 4.5 4.5 0 0 1-1.945.429c-.885 0-1.724-.21-2.495-.632l-.017-.01a5 5 0 0 1-1.081-.836 1.255 1.255 0 0 1-1.254 1.312h-1.81a1.255 1.255 0 0 1-1.228-.99l-.782-3.625-2.044 3.939a1.25 1.25 0 0 1-1.115.676h-.098a1.25 1.25 0 0 1-1.116-.68l-2.061-3.994zM35.92 16.63l.207-.114.223-.15q.493-.356.735-.785l.061-.118.033 1.332h1.678V9.242h-1.694l-.033 1.267q-.133-.329-.526-.658l-.032-.028a3.2 3.2 0 0 0-.668-.428l-.27-.12a3.3 3.3 0 0 0-1.235-.23q-1.136-.001-1.974.493a3.36 3.36 0 0 0-1.3 1.382q-.445.89-.444 2.074 0 1.2.51 2.107a3.8 3.8 0 0 0 1.382 1.381 3.9 3.9 0 0 0 1.893.477q.795 0 1.455-.33zm-2.789-5.38q-.576.675-.575 1.762 0 1.102.559 1.794.576.675 1.645.675a2.25 2.25 0 0 0 .934-.19 2.2 2.2 0 0 0 .468-.29l.178-.161a2.2 2.2 0 0 0 .397-.561q.244-.5.244-1.15v-.115q0-.708-.296-1.267l-.043-.077a2.2 2.2 0 0 0-.633-.709l-.13-.086-.047-.028a2.1 2.1 0 0 0-1.073-.285q-1.052 0-1.629.692zm2.316 2.706c.163-.17.28-.407.28-.83v-.114c0-.292-.06-.508-.15-.68a.96.96 0 0 0-.353-.389.85.85 0 0 0-.464-.127c-.4 0-.56.114-.664.239l-.01.012c-.148.174-.275.45-.275.945 0 .506.122.801.27.99.097.11.266.224.68.224.303 0 .504-.09.687-.269zm7.545 1.705a2.6 2.6 0 0 0 .331.423q.319.33.755.548l.173.074q.65.255 1.49.255 1.02 0 1.844-.493a3.45 3.45 0 0 0 1.316-1.4q.493-.904.493-2.089 0-1.909-.988-2.913-.988-1.02-2.584-1.02-.898 0-1.575.347a3 3 0 0 0-.415.262l-.199.166a3.4 3.4 0 0 0-.64.82V9.242h-1.712v11.553h1.729l-.017-5.134zm.53-1.138q.206.29.48.5l.155.11.053.034q.51.296 1.119.297 1.07 0 1.645-.675.577-.69.576-1.762 0-1.119-.576-1.777-.558-.675-1.645-.675-.435 0-.835.16a2 2 0 0 0-.284.136 2 2 0 0 0-.363.254 2.2 2.2 0 0 0-.46.569l-.082.162a2.6 2.6 0 0 0-.213 1.072v.115q0 .707.296 1.267l.135.211zm.964-.818a1.1 1.1 0 0 0 .367.385.94.94 0 0 0 .476.118c.423 0 .59-.117.687-.23.159-.194.28-.478.28-.95 0-.53-.133-.8-.266-.952l-.021-.025c-.078-.094-.231-.221-.68-.221a1 1 0 0 0-.503.135l-.012.007a.86.86 0 0 0-.335.343c-.073.133-.132.324-.132.614v.115a1.4 1.4 0 0 0 .14.66zm15.7-6.222q.347-.346.346-.856a1.05 1.05 0 0 0-.345-.79 1.18 1.18 0 0 0-.84-.329q-.51 0-.855.33a1.05 1.05 0 0 0-.346.79q0 .51.346.855.345.346.856.346.51 0 .839-.346zm4.337 9.314.033-1.332q.191.403.59.747l.098.081a4 4 0 0 0 .316.224l.223.122a3.2 3.2 0 0 0 1.44.322 3.8 3.8 0 0 0 1.875-.477 3.5 3.5 0 0 0 1.382-1.366q.527-.89.526-2.09 0-1.184-.444-2.073a3.24 3.24 0 0 0-1.283-1.399q-.823-.51-1.942-.51a3.5 3.5 0 0 0-1.527.344l-.086.043-.165.09a3 3 0 0 0-.33.214q-.432.315-.656.707a2 2 0 0 0-.099.198l.082-1.283V4.701h-1.744v12.095zm.473-2.509a2.5 2.5 0 0 0 .566.7q.117.098.245.18l.144.08a2.1 2.1 0 0 0 .975.232q1.07 0 1.645-.675.576-.69.576-1.778 0-1.102-.576-1.777-.56-.691-1.645-.692a2.2 2.2 0 0 0-1.015.235q-.22.113-.415.282l-.15.142a2.1 2.1 0 0 0-.42.594q-.223.479-.223 1.1v.115q0 .705.293 1.26zm2.616-.293c.157-.191.28-.479.28-.967 0-.51-.13-.79-.276-.961l-.021-.026c-.082-.1-.232-.225-.67-.225a.87.87 0 0 0-.681.279l-.012.011c-.154.155-.274.38-.274.807v.115c0 .285.057.499.144.669a1.1 1.1 0 0 0 .367.405c.137.082.28.123.455.123.423 0 .59-.118.686-.23zm8.266-3.013q.345-.13.724-.14l.069-.002q.493 0 .642.099l.247-1.794q-.196-.099-.717-.099a2.3 2.3 0 0 0-.545.063 2 2 0 0 0-.411.148 2.2 2.2 0 0 0-.4.249 2.5 2.5 0 0 0-.485.499 2.7 2.7 0 0 0-.32.581l-.05.137v-1.48h-1.778v7.553h1.777v-3.884q0-.546.159-.943a1.5 1.5 0 0 1 .466-.636 2.5 2.5 0 0 1 .399-.253 2 2 0 0 1 .224-.099zm9.784 2.656.05-.922q0-1.743-.856-2.698-.838-.97-2.584-.97-1.119-.001-2.007.493a3.46 3.46 0 0 0-1.4 1.382q-.493.906-.493 2.106 0 1.07.428 1.975.428.89 1.332 1.432.906.526 2.255.526.973 0 1.668-.185l.044-.012.135-.04q.613-.184.984-.421l-.542-1.267q-.3.162-.642.274l-.297.087q-.51.131-1.3.131-.954 0-1.497-.444a1.6 1.6 0 0 1-.192-.193q-.366-.44-.512-1.234l-.004-.021zm-5.427-1.256-.003.022h3.752v-.138q-.011-.727-.288-1.118a1 1 0 0 0-.156-.176q-.46-.428-1.316-.428-.986 0-1.494.604-.379.45-.494 1.234zm-27.053 2.77V4.7h-1.86v12.095h5.333V15.15zm7.103-5.908v7.553h-1.843V9.242h1.843z'/%3E %3Cpath fill='%23fff' d='m19.63 11.151-.757-1.71-.345 1.71-1.12 5.644h-1.827L18.083 4.7h.197l3.325 6.533.988 2.19.988-2.19L26.839 4.7h.181l2.6 12.095h-1.81l-1.218-5.644-.362-1.71-.658 1.71-2.93 5.644h-.098l-2.913-5.644zm14.836 5.81q-1.02 0-1.893-.478a3.8 3.8 0 0 1-1.381-1.382q-.51-.906-.51-2.106 0-1.185.444-2.074a3.36 3.36 0 0 1 1.3-1.382q.839-.494 1.974-.494a3.3 3.3 0 0 1 1.234.231 3.3 3.3 0 0 1 .97.575q.396.33.527.659l.033-1.267h1.694v7.553H37.18l-.033-1.332q-.279.593-1.02 1.053a3.17 3.17 0 0 1-1.662.444zm.296-1.482q.938 0 1.58-.642.642-.66.642-1.711v-.115q0-.708-.296-1.267a2.2 2.2 0 0 0-.807-.872 2.1 2.1 0 0 0-1.119-.313q-1.053 0-1.629.692-.575.675-.575 1.76 0 1.103.559 1.795.577.675 1.645.675zm6.521-6.237h1.711v1.4q.906-1.597 2.83-1.597 1.596 0 2.584 1.02.988 1.005.988 2.914 0 1.185-.493 2.09a3.46 3.46 0 0 1-1.316 1.399 3.5 3.5 0 0 1-1.844.493q-.954 0-1.662-.329a2.67 2.67 0 0 1-1.086-.97l.017 5.134h-1.728zm4.048 6.22q1.07 0 1.645-.674.577-.69.576-1.762 0-1.119-.576-1.777-.558-.675-1.645-.675-.592 0-1.12.296-.51.28-.822.823-.296.527-.296 1.234v.115q0 .708.296 1.267.313.543.823.855.51.296 1.119.297z'/%3E %3Cpath fill='%23e1e3e9' d='M51.325 4.7h1.86v10.45h3.473v1.646h-5.333zm7.12 4.542h1.843v7.553h-1.843zm.905-1.415a1.16 1.16 0 0 1-.856-.346 1.17 1.17 0 0 1-.346-.856 1.05 1.05 0 0 1 .346-.79q.346-.329.856-.329.494 0 .839.33a1.05 1.05 0 0 1 .345.79 1.16 1.16 0 0 1-.345.855q-.33.346-.84.346zm7.875 9.133a3.17 3.17 0 0 1-1.662-.444q-.723-.46-1.004-1.053l-.033 1.332h-1.71V4.701h1.743v4.657l-.082 1.283q.279-.658 1.086-1.119a3.5 3.5 0 0 1 1.778-.477q1.119 0 1.942.51a3.24 3.24 0 0 1 1.283 1.4q.445.888.444 2.072 0 1.201-.526 2.09a3.5 3.5 0 0 1-1.382 1.366 3.8 3.8 0 0 1-1.876.477zm-.296-1.481q1.069 0 1.645-.675.577-.69.577-1.778 0-1.102-.577-1.776-.56-.691-1.645-.692a2.12 2.12 0 0 0-1.58.659q-.642.641-.642 1.694v.115q0 .71.296 1.267a2.4 2.4 0 0 0 .807.872 2.1 2.1 0 0 0 1.119.313zm5.927-6.237h1.777v1.481q.263-.757.856-1.217a2.14 2.14 0 0 1 1.349-.46q.527 0 .724.098l-.247 1.794q-.149-.099-.642-.099-.774 0-1.416.494-.626.493-.626 1.58v3.883h-1.777V9.242zm9.534 7.718q-1.35 0-2.255-.526-.904-.543-1.332-1.432a4.6 4.6 0 0 1-.428-1.975q0-1.2.493-2.106a3.46 3.46 0 0 1 1.4-1.382q.889-.495 2.007-.494 1.744 0 2.584.97.855.956.856 2.7 0 .444-.05.92h-5.43q.18 1.005.708 1.45.542.443 1.497.443.79 0 1.3-.131a4 4 0 0 0 .938-.362l.542 1.267q-.411.263-1.119.46-.708.198-1.711.197zm1.596-4.558q.016-1.02-.444-1.432-.46-.428-1.316-.428-1.728 0-1.991 1.86z'/%3E %3Cpath d='M5.074 15.948a.484.657 0 0 0-.486.659v1.84a.484.657 0 0 0 .486.659h4.101a.484.657 0 0 0 .486-.659v-1.84a.484.657 0 0 0-.486-.659zm3.56 1.16H5.617v.838h3.017z' style='fill:%23fff;fill-rule:evenodd;stroke-width:1.03600001'/%3E %3Cg style='stroke-width:1.12603545'%3E %3Cpath d='M-9.408-1.416c-3.833-.025-7.056 2.912-7.08 6.615-.02 3.08 1.653 4.832 3.107 6.268.903.892 1.721 1.74 2.32 2.902l-.525-.004c-.543-.003-.992.304-1.24.639a1.87 1.87 0 0 0-.362 1.121l-.011 1.877c-.003.402.104.787.347 1.125.244.338.688.653 1.23.656l4.142.028c.542.003.99-.306 1.238-.641a1.87 1.87 0 0 0 .363-1.121l.012-1.875a1.87 1.87 0 0 0-.348-1.127c-.243-.338-.688-.653-1.23-.656l-.518-.004c.597-1.145 1.425-1.983 2.348-2.87 1.473-1.414 3.18-3.149 3.2-6.226-.016-3.59-2.923-6.684-6.993-6.707m-.006 1.1v.002c3.274.02 5.92 2.532 5.9 5.6-.017 2.706-1.39 4.026-2.863 5.44-1.034.994-2.118 2.033-2.814 3.633-.018.041-.052.055-.075.065q-.013.004-.02.01a.34.34 0 0 1-.226.084.34.34 0 0 1-.224-.086l-.092-.077c-.699-1.615-1.768-2.669-2.781-3.67-1.454-1.435-2.797-2.762-2.78-5.478.02-3.067 2.7-5.545 5.975-5.523m-.02 2.826c-1.62-.01-2.944 1.315-2.955 2.96-.01 1.646 1.295 2.988 2.916 2.999h.002c1.621.01 2.943-1.316 2.953-2.961.011-1.646-1.294-2.988-2.916-2.998m-.005 1.1c1.017.006 1.829.83 1.822 1.89s-.83 1.874-1.848 1.867c-1.018-.006-1.829-.83-1.822-1.89s.83-1.874 1.848-1.868m-2.155 11.857 4.14.025c.271.002.49.305.487.676l-.013 1.875c-.003.37-.224.67-.495.668l-4.14-.025c-.27-.002-.487-.306-.485-.676l.012-1.875c.003-.37.224-.67.494-.668' style='color:%23000;font-style:normal;font-variant:normal;font-weight:400;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;font-variant-ligatures:normal;font-variant-position:normal;font-variant-caps:normal;font-variant-numeric:normal;font-variant-alternates:normal;font-feature-settings:normal;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:%23000;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;text-orientation:mixed;dominant-baseline:auto;baseline-shift:baseline;text-anchor:start;white-space:normal;shape-padding:0;clip-rule:evenodd;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:%23000;solid-opacity:1;vector-effect:none;fill:%23000;fill-opacity:.4;fill-rule:evenodd;stroke:none;stroke-width:2.47727823;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto' transform='translate(15.553 2.85)scale(.88807)'/%3E %3Cpath d='M-9.415-.316C-12.69-.338-15.37 2.14-15.39 5.207c-.017 2.716 1.326 4.041 2.78 5.477 1.013 1 2.081 2.055 2.78 3.67l.092.076a.34.34 0 0 0 .225.086.34.34 0 0 0 .227-.083l.019-.01c.022-.009.057-.024.074-.064.697-1.6 1.78-2.64 2.814-3.634 1.473-1.414 2.847-2.733 2.864-5.44.02-3.067-2.627-5.58-5.901-5.601m-.057 8.784c1.621.011 2.944-1.315 2.955-2.96.01-1.646-1.295-2.988-2.916-2.999-1.622-.01-2.945 1.315-2.955 2.96s1.295 2.989 2.916 3' style='clip-rule:evenodd;fill:%23e1e3e9;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:2.47727823;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:.4' transform='translate(15.553 2.85)scale(.88807)'/%3E %3Cpath d='M-11.594 15.465c-.27-.002-.492.297-.494.668l-.012 1.876c-.003.371.214.673.485.675l4.14.027c.271.002.492-.298.495-.668l.012-1.877c.003-.37-.215-.672-.485-.674z' style='clip-rule:evenodd;fill:%23fff;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:2.47727823;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:.4' transform='translate(15.553 2.85)scale(.88807)'/%3E %3C/g%3E %3C/svg%3E")}}.dvui-root .maplibregl-ctrl.maplibregl-ctrl-attrib{padding:0 5px;background-color:hsla(0,0%,100%,.5);margin:0}@media screen{.dvui-root .maplibregl-ctrl-attrib.maplibregl-compact{min-height:20px;padding:2px 24px 2px 0;margin:10px;position:relative;background-color:#fff;color:#000;border-radius:12px;box-sizing:content-box}.dvui-root .maplibregl-ctrl-attrib.maplibregl-compact-show{padding:2px 28px 2px 8px;visibility:visible}.dvui-root .maplibregl-ctrl-bottom-left>.maplibregl-ctrl-attrib.maplibregl-compact-show,.dvui-root .maplibregl-ctrl-top-left>.maplibregl-ctrl-attrib.maplibregl-compact-show{padding:2px 8px 2px 28px;border-radius:12px}.dvui-root .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-inner{display:none}.dvui-root .maplibregl-ctrl-attrib-button{display:none;cursor:pointer;position:absolute;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill-rule='evenodd' viewBox='0 0 20 20'%3E %3Cpath d='M4 10a6 6 0 1 0 12 0 6 6 0 1 0-12 0m5-3a1 1 0 1 0 2 0 1 1 0 1 0-2 0m0 3a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0'/%3E %3C/svg%3E");background-color:hsla(0,0%,100%,.5);width:24px;height:24px;box-sizing:border-box;border-radius:12px;outline:none;top:0;right:0;border:0}.dvui-root .maplibregl-ctrl-attrib summary.maplibregl-ctrl-attrib-button{-webkit-appearance:none;-moz-appearance:none;appearance:none;list-style:none}.dvui-root .maplibregl-ctrl-attrib summary.maplibregl-ctrl-attrib-button::-webkit-details-marker{display:none}.dvui-root .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib-button,.dvui-root .maplibregl-ctrl-top-left .maplibregl-ctrl-attrib-button{left:0}.dvui-root .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button,.dvui-root .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner{display:block}.dvui-root .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button{background-color:rgba(0,0,0,.05)}.dvui-root .maplibregl-ctrl-bottom-right>.maplibregl-ctrl-attrib.maplibregl-compact:after{bottom:0;right:0}.dvui-root .maplibregl-ctrl-top-right>.maplibregl-ctrl-attrib.maplibregl-compact:after{top:0;right:0}.dvui-root .maplibregl-ctrl-top-left>.maplibregl-ctrl-attrib.maplibregl-compact:after{top:0;left:0}.dvui-root .maplibregl-ctrl-bottom-left>.maplibregl-ctrl-attrib.maplibregl-compact:after{bottom:0;left:0}}@media screen and (forced-colors:active){.dvui-root .maplibregl-ctrl-attrib.maplibregl-compact:after{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill-rule='evenodd' viewBox='0 0 20 20' fill='%23fff'%3E %3Cpath d='M4 10a6 6 0 1 0 12 0 6 6 0 1 0-12 0m5-3a1 1 0 1 0 2 0 1 1 0 1 0-2 0m0 3a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0'/%3E %3C/svg%3E")}}@media screen and (forced-colors:active) and (prefers-color-scheme:light){.dvui-root .maplibregl-ctrl-attrib.maplibregl-compact:after{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill-rule='evenodd' viewBox='0 0 20 20'%3E %3Cpath d='M4 10a6 6 0 1 0 12 0 6 6 0 1 0-12 0m5-3a1 1 0 1 0 2 0 1 1 0 1 0-2 0m0 3a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0'/%3E %3C/svg%3E")}}.dvui-root .maplibregl-ctrl-attrib a{color:rgba(0,0,0,.75);text-decoration:none}.dvui-root .maplibregl-ctrl-attrib a:hover{color:inherit;text-decoration:underline}.dvui-root .maplibregl-attrib-empty{display:none}.dvui-root .maplibregl-ctrl-scale{background-color:hsla(0,0%,100%,.75);font-size:10px;white-space:nowrap;border-color:#333;border-style:none solid solid;border-width:medium 2px 2px;padding:0 5px;color:#333;box-sizing:border-box}.dvui-root .maplibregl-popup{position:absolute;top:0;left:0;display:flex;will-change:transform;pointer-events:none}.dvui-root .maplibregl-popup-anchor-top,.dvui-root .maplibregl-popup-anchor-top-left,.dvui-root .maplibregl-popup-anchor-top-right{flex-direction:column}.dvui-root .maplibregl-popup-anchor-bottom,.dvui-root .maplibregl-popup-anchor-bottom-left,.dvui-root .maplibregl-popup-anchor-bottom-right{flex-direction:column-reverse}.dvui-root .maplibregl-popup-anchor-left{flex-direction:row}.dvui-root .maplibregl-popup-anchor-right,.dvui-root [dir=rtl] .maplibregl-popup-anchor-left{flex-direction:row-reverse}.dvui-root .maplibregl-popup-tip{width:0;height:0;border:10px solid transparent;z-index:1}.dvui-root .maplibregl-popup-anchor-top .maplibregl-popup-tip{align-self:center;border-top:none;border-bottom-color:#fff}.dvui-root .maplibregl-popup-anchor-top-left .maplibregl-popup-tip{align-self:flex-start;border-top:none;border-left:none;border-bottom-color:#fff}.dvui-root .maplibregl-popup-anchor-top-right .maplibregl-popup-tip{align-self:flex-end;border-top:none;border-right:none;border-bottom-color:#fff}.dvui-root .maplibregl-popup-anchor-bottom .maplibregl-popup-tip{align-self:center;border-bottom:none;border-top-color:#fff}.dvui-root .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip{align-self:flex-start;border-bottom:none;border-left:none;border-top-color:#fff}.dvui-root .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip{align-self:flex-end;border-bottom:none;border-right:none;border-top-color:#fff}.dvui-root .maplibregl-popup-anchor-left .maplibregl-popup-tip{align-self:center;border-left:none;border-right-color:#fff}.dvui-root .maplibregl-popup-anchor-right .maplibregl-popup-tip{align-self:center;border-right:none;border-left-color:#fff}.dvui-root [dir=rtl] .maplibregl-popup-anchor-right{flex-direction:row}.dvui-root [dir=rtl] .maplibregl-popup-anchor-top-left .maplibregl-popup-tip{align-self:flex-end}.dvui-root [dir=rtl] .maplibregl-popup-anchor-top-right .maplibregl-popup-tip{align-self:flex-start}.dvui-root [dir=rtl] .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip{align-self:flex-end}.dvui-root [dir=rtl] .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip{align-self:flex-start}.dvui-root .maplibregl-popup-close-button{position:absolute;right:0;top:0;border:0;border-radius:0 3px 0 0;cursor:pointer;background-color:transparent}.dvui-root .maplibregl-popup-close-button:hover{background-color:rgba(0,0,0,.05)}.dvui-root .maplibregl-popup-content{position:relative;background:#fff;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.1);padding:15px 10px;pointer-events:auto}.dvui-root .maplibregl-popup-anchor-top-left .maplibregl-popup-content{border-top-left-radius:0}.dvui-root .maplibregl-popup-anchor-top-right .maplibregl-popup-content{border-top-right-radius:0}.dvui-root .maplibregl-popup-anchor-bottom-left .maplibregl-popup-content{border-bottom-left-radius:0}.dvui-root .maplibregl-popup-anchor-bottom-right .maplibregl-popup-content{border-bottom-right-radius:0}.dvui-root .maplibregl-popup-track-pointer{display:none}.dvui-root .maplibregl-popup-track-pointer *{pointer-events:none;-webkit-user-select:none;-moz-user-select:none;user-select:none}.dvui-root .maplibregl-map:hover .maplibregl-popup-track-pointer{display:flex}.dvui-root .maplibregl-map:active .maplibregl-popup-track-pointer{display:none}.dvui-root .maplibregl-marker{position:absolute;top:0;left:0;will-change:transform;transition:opacity .2s}.dvui-root .maplibregl-marker-draggable{cursor:grab}.dvui-root .maplibregl-user-location-dot,.dvui-root .maplibregl-user-location-dot:before{background-color:#1da1f2;width:15px;height:15px;border-radius:50%}.dvui-root .maplibregl-user-location-dot:before{content:"";position:absolute;animation:maplibregl-user-location-dot-pulse 2s infinite}.dvui-root .maplibregl-user-location-dot:after{border-radius:50%;border:2px solid #fff;content:"";height:19px;left:-2px;position:absolute;top:-2px;width:19px;box-sizing:border-box;box-shadow:0 0 3px rgba(0,0,0,.35)}@media(prefers-reduced-motion:reduce){.dvui-root .maplibregl-user-location-dot:before{animation:none}}@keyframes maplibregl-user-location-dot-pulse{0%{transform:scale(1);opacity:1}70%{transform:scale(3);opacity:0}to{transform:scale(1);opacity:0}}.dvui-root .maplibregl-user-location-dot-stale{background-color:#aaa}.dvui-root .maplibregl-user-location-dot-stale:after{display:none}.dvui-root .maplibregl-user-location-accuracy-circle{background-color:#1da1f233;width:1px;height:1px;border-radius:100%}.dvui-root .maplibregl-crosshair,.dvui-root .maplibregl-crosshair .maplibregl-interactive,.dvui-root .maplibregl-crosshair .maplibregl-interactive:active{cursor:crosshair}.dvui-root .maplibregl-boxzoom{position:absolute;top:0;left:0;width:0;height:0;background:#fff;border:2px dotted #202020;opacity:.5}.dvui-root .maplibregl-cooperative-gesture-screen{background:rgba(0,0,0,.4);position:absolute;inset:0;display:flex;justify-content:center;align-items:center;color:#fff;padding:1rem;font-size:1.4em;line-height:1.2;opacity:0;pointer-events:none;transition:opacity 1s 1s;z-index:99999}.dvui-root .maplibregl-cooperative-gesture-screen.maplibregl-show{opacity:1;transition:opacity .05s}.dvui-root .maplibregl-cooperative-gesture-screen .maplibregl-mobile-message{display:none}@media(hover:none),(pointer:coarse){.dvui-root .maplibregl-cooperative-gesture-screen .maplibregl-desktop-message{display:none}.dvui-root .maplibregl-cooperative-gesture-screen .maplibregl-mobile-message{display:block}}.dvui-root .maplibregl-pseudo-fullscreen{position:fixed!important;width:100%!important;height:100%!important;top:0!important;left:0!important;z-index:99999}`;
 
 // src/deep-view/styles.js
 var TOKEN_BRIDGE_CSS = `
@@ -62206,7 +61919,6 @@ var DEEP_VIEW_CSS2 = [
   viewStyles,
   richStyles,
   mathStyles,
-  vendorCss,
   COMPAT_CSS
 ].join("\n");
 
@@ -65586,56 +65298,57 @@ function autoLayoutFlow(nodes, edges, direction, groups) {
   const anyBothMissing = nodes.some((item) => item.x === void 0 && item.y === void 0);
   if (!allMissing && !allZero && !anyBothMissing) return { nodes, groups: flowGroupBoxes(list, nodes) };
   const ids = nodes.map((item) => typeof item.id === "string" ? item.id : "");
-  const indexById = new Map(ids.map((id, index) => [id, index]));
-  const outgoing = Array.from({ length: nodes.length }, () => []);
-  const indegree = new Array(nodes.length).fill(0);
-  const links = [];
-  for (const edge of Array.isArray(edges) ? edges : []) {
-    if (!isRecord(edge)) continue;
-    const u = indexById.get(edge.source);
-    const v = indexById.get(edge.target);
-    if (u === void 0 || v === void 0 || u === v) continue;
-    outgoing[u].push(v);
-    indegree[v] += 1;
-    links.push([edge.source, edge.target]);
-  }
-  const rank = new Array(nodes.length).fill(0);
-  const remaining = [...indegree];
-  const settled = new Array(nodes.length).fill(false);
-  let processed = 0;
-  while (processed < nodes.length) {
-    const queue2 = [];
-    for (let index = 0; index < nodes.length; index += 1) if (!settled[index] && remaining[index] <= 0) queue2.push(index);
-    if (queue2.length === 0) {
-      const next = settled.findIndex((value) => !value);
-      if (next >= 0) queue2.push(next);
+  const vertical = direction !== "LR";
+  const ranksep = Array.isArray(edges) && edges.some((edge) => edge?.label) ? vertical ? 44 : 120 : vertical ? 24 : 64;
+  if (dagreLib === null) {
+    const indexById = new Map(ids.map((id, index) => [id, index]));
+    const outgoing = Array.from({ length: nodes.length }, () => []);
+    const indegree = Array.from({ length: nodes.length }, () => 0);
+    for (const edge of Array.isArray(edges) ? edges : []) {
+      if (!isRecord(edge)) continue;
+      const u = indexById.get(edge.source);
+      const v = indexById.get(edge.target);
+      if (u === void 0 || v === void 0 || u === v) continue;
+      outgoing[u].push(v);
+      indegree[v] += 1;
     }
-    for (const u of queue2) {
-      settled[u] = true;
-      processed += 1;
-      for (const v of outgoing[u]) {
-        if (!settled[v]) rank[v] = Math.max(rank[v], Math.min(nodes.length - 1, rank[u] + 1));
-        remaining[v] -= 1;
+    const rank = Array.from({ length: nodes.length }, () => 0);
+    const remaining = [...indegree];
+    const settled = Array.from({ length: nodes.length }, () => false);
+    let processed = 0;
+    while (processed < nodes.length) {
+      const queue2 = [];
+      for (let index = 0; index < nodes.length; index += 1) if (!settled[index] && remaining[index] <= 0) queue2.push(index);
+      if (queue2.length === 0) {
+        const next = settled.findIndex((value) => !value);
+        if (next >= 0) queue2.push(next);
+      }
+      for (const u of queue2) {
+        settled[u] = true;
+        processed += 1;
+        for (const v of outgoing[u]) {
+          if (!settled[v]) rank[v] = Math.max(rank[v], Math.min(nodes.length - 1, rank[u] + 1));
+          remaining[v] -= 1;
+        }
       }
     }
-  }
-  const rankdir = direction === "LR" || direction === "TB" ? direction : Math.max(...rank, 0) >= 4 ? "TB" : "LR";
-  if (dagreLib === null) {
     const byRank = /* @__PURE__ */ new Map();
     for (let index = 0; index < nodes.length; index += 1) {
       const listAtRank = byRank.get(rank[index]) ?? [];
       listAtRank.push(index);
       byRank.set(rank[index], listAtRank);
     }
+    const breadth = Math.max(...Array.from(byRank.values(), (row) => row.length));
     const placed2 = nodes.map((item, index) => {
       const needs = allMissing || allZero || item.x === void 0 && item.y === void 0;
       if (!needs) return item;
       const col = rank[index];
-      const row = (byRank.get(col) ?? []).indexOf(index);
+      const peers = byRank.get(col);
+      const row = peers.indexOf(index) + (breadth - peers.length) / 2;
       const next = {};
       for (const key of Object.keys(item)) setOwn(next, key, item[key]);
-      setOwn(next, "x", rankdir === "TB" ? row * (FLOW_NODE_WIDTH + 44) : col * (FLOW_NODE_WIDTH + 76));
-      setOwn(next, "y", rankdir === "TB" ? col * (FLOW_NODE_HEIGHT + 76) : row * (FLOW_NODE_HEIGHT + 44));
+      setOwn(next, "x", vertical ? row * (FLOW_NODE_WIDTH + 16) : col * (FLOW_NODE_WIDTH + ranksep));
+      setOwn(next, "y", vertical ? col * (FLOW_NODE_HEIGHT + ranksep) : row * (FLOW_NODE_HEIGHT + 24));
       return next;
     });
     return { nodes: placed2, groups: flowGroupBoxes(list, placed2) };
@@ -65643,12 +65356,17 @@ function autoLayoutFlow(nodes, edges, direction, groups) {
   let graph;
   try {
     graph = new dagreLib.graphlib.Graph({ directed: true, multigraph: false, compound: list.length > 0 });
-    graph.setGraph({ rankdir, nodesep: 44, ranksep: 76, marginx: 0, marginy: 0 });
+    graph.setGraph({ rankdir: vertical ? "BT" : "LR", ranker: "longest-path", nodesep: 24, ranksep, marginx: 0, marginy: 0 });
     graph.setDefaultEdgeLabel(() => ({}));
     for (const id of ids) if (id !== "") graph.setNode(id, { width: FLOW_NODE_WIDTH, height: FLOW_NODE_HEIGHT });
     for (const group of list) graph.setNode(`group:${group.id}`, {});
     for (const group of list) for (const nodeId of group.nodes) if (graph.hasNode(nodeId)) graph.setParent(nodeId, `group:${group.id}`);
-    for (const [source, target] of links) if (graph.hasNode(source) && graph.hasNode(target)) graph.setEdge(source, target);
+    const links = Array.isArray(edges) ? edges.filter(isRecord) : [];
+    for (const { source, target } of vertical ? links.reverse() : links) {
+      if (source === target || !graph.hasNode(source) || !graph.hasNode(target)) continue;
+      if (vertical) graph.setEdge(target, source);
+      else graph.setEdge(source, target);
+    }
     dagreLib.layout(graph);
   } catch {
     return { nodes, groups: flowGroupBoxes(list, nodes) };
@@ -69561,22 +69279,22 @@ function isWorkspaceImagePath(value) {
 }
 var MAX_CACHED_IMAGES = 64;
 var currentRead;
-var listeners2 = /* @__PURE__ */ new Set();
+var listeners3 = /* @__PURE__ */ new Set();
 var live = /* @__PURE__ */ new Set();
 function disposeWorkspaceImageResolvers() {
   for (const resolver of [...live]) resolver.dispose();
 }
 function setWorkspaceImageReader(read) {
   currentRead = read;
-  for (const listener of [...listeners2]) listener();
+  for (const listener of [...listeners3]) listener();
 }
 function getWorkspaceImageReader() {
   return currentRead;
 }
 function subscribeWorkspaceImageReader(listener) {
-  listeners2.add(listener);
+  listeners3.add(listener);
   return () => {
-    listeners2.delete(listener);
+    listeners3.delete(listener);
   };
 }
 function createWorkspaceImageResolver(getRead, sessionId) {
@@ -69689,6 +69407,34 @@ function AskButton({ ask, element, t: t2, className }) {
     },
     t2("Ask this")
   );
+}
+function useRowFollowup(ask, t2) {
+  const [selected, setSelected] = (0, import_react34.useState)(null);
+  return (index, element, cells, span, highlight = false) => {
+    const enabled = !!ask && element.label.trim() !== "";
+    const expanded = enabled && selected === index;
+    const toggle = () => setSelected((prev) => prev === index ? null : index);
+    return /* @__PURE__ */ import_react34.default.createElement(import_react34.Fragment, { key: index }, /* @__PURE__ */ import_react34.default.createElement(
+      "tr",
+      {
+        "data-highlight": highlight || expanded ? "" : void 0,
+        tabIndex: enabled ? 0 : void 0,
+        "aria-expanded": enabled ? expanded : void 0,
+        onClick: enabled ? (event) => {
+          if (event.target.closest("a,button,input,select,textarea,summary") || window.getSelection()?.isCollapsed === false) return;
+          toggle();
+        } : void 0,
+        onKeyDown: enabled ? (event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === "Escape") setSelected(null);
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          if (!event.repeat) toggle();
+        } : void 0
+      },
+      cells
+    ), expanded && /* @__PURE__ */ import_react34.default.createElement("tr", { className: "dvui-row-action" }, /* @__PURE__ */ import_react34.default.createElement("td", { colSpan: span }, /* @__PURE__ */ import_react34.default.createElement(AskButton, { ask, element, t: t2 }))));
+  };
 }
 
 // src/deep-view/react/canvas/theme-bridge.js
@@ -69981,16 +69727,16 @@ function stepListFocus(event, selector) {
 }
 var keyCards2 = /* @__PURE__ */ (() => {
   let count = 0;
-  const listeners6 = /* @__PURE__ */ new Set();
+  const listeners7 = /* @__PURE__ */ new Set();
   return {
     subscribe: (fn2) => {
-      listeners6.add(fn2);
-      return () => listeners6.delete(fn2);
+      listeners7.add(fn2);
+      return () => listeners7.delete(fn2);
     },
     getSnapshot: () => count,
     set: (change) => {
       count = change(count);
-      for (const fn2 of listeners6) fn2();
+      for (const fn2 of listeners7) fn2();
     }
   };
 })();
@@ -70058,81 +69804,7 @@ var InfoIcon2 = () => /* @__PURE__ */ import_react36.default.createElement(LineI
 var LinkIcon = () => /* @__PURE__ */ import_react36.default.createElement("svg", { width: "12", height: "12", viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ import_react36.default.createElement("path", { d: "M8.5 11.5l3-3" }), /* @__PURE__ */ import_react36.default.createElement("path", { d: "M7 9.5L5.5 11a2.5 2.5 0 0 0 3.5 3.5L10.5 13" }), /* @__PURE__ */ import_react36.default.createElement("path", { d: "M13 10.5l1.5-1.5A2.5 2.5 0 0 0 11 5.5L9.5 7" }));
 var CloseIcon2 = () => /* @__PURE__ */ import_react36.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 20 20", "aria-hidden": "true" }, /* @__PURE__ */ import_react36.default.createElement("path", { d: "M5 5l10 10M15 5L5 15", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }));
 function Segmented2({ label, value, className, children }) {
-  const root = (0, import_react36.useRef)(null);
-  const valueRef = (0, import_react36.useRef)(value);
-  valueRef.current = value;
-  const [indicator, setIndicator] = (0, import_react36.useState)({ x: 0, y: 0, width: 0, height: 0 });
-  const measureRef = (0, import_react36.useRef)(() => {
-  });
-  measureRef.current = () => {
-    const element = root.current;
-    if (!element || !element.children) return;
-    let active;
-    let fallback;
-    let buttonIndex = 0;
-    for (let i = 0; i < element.children.length; i++) {
-      const child = element.children[i];
-      if (child?.tagName === "BUTTON") {
-        if (child.getAttribute?.("aria-pressed") === "true") {
-          active = child;
-          break;
-        }
-        if (buttonIndex === valueRef.current) fallback = child;
-        buttonIndex += 1;
-      }
-    }
-    const target = active ?? fallback;
-    const x = target ? target.offsetLeft : 0;
-    const y = target ? target.offsetTop : 0;
-    const width = target ? target.offsetWidth : 0;
-    const height = target ? target.offsetHeight : 0;
-    setIndicator((prev) => prev.x === x && prev.y === y && prev.width === width && prev.height === height ? prev : { x, y, width, height });
-  };
-  const observerRef = (0, import_react36.useRef)(null);
-  const observedRef = (0, import_react36.useRef)(/* @__PURE__ */ new Set());
-  (0, import_react36.useLayoutEffect)(() => {
-    const element = root.current;
-    if (!element || typeof ResizeObserver !== "function") return void 0;
-    const observer2 = new ResizeObserver(() => measureRef.current());
-    observer2.observe(element);
-    observerRef.current = observer2;
-    const observed = observedRef.current;
-    observed.clear();
-    observed.add(element);
-    return () => {
-      observer2.disconnect();
-      observerRef.current = null;
-      observed.clear();
-    };
-  }, []);
-  (0, import_react36.useLayoutEffect)(() => {
-    const element = root.current;
-    if (!element) return;
-    measureRef.current();
-    const observer2 = observerRef.current;
-    if (!observer2 || !element.children) return;
-    const observed = observedRef.current;
-    let buttonCount = 0;
-    for (let i = 0; i < element.children.length; i++) {
-      const child = element.children[i];
-      if (child?.tagName === "BUTTON") {
-        buttonCount += 1;
-        if (!observed.has(child)) {
-          observer2.observe(child);
-          observed.add(child);
-        }
-      }
-    }
-    if (observed.size > buttonCount + 1) {
-      for (const entry of observed) {
-        if (entry !== element && entry.parentElement !== element) {
-          observer2.unobserve(entry);
-          observed.delete(entry);
-        }
-      }
-    }
-  }, [value, children]);
-  return /* @__PURE__ */ import_react36.default.createElement("div", { ref: root, className: className ? `dvui-seg dv-seg ${className}` : "dvui-seg dv-seg", role: "group", "aria-label": label, "data-active": value }, /* @__PURE__ */ import_react36.default.createElement("span", { className: "dvui-seg-indicator", "aria-hidden": "true", style: { width: indicator.width, height: indicator.height, transform: `translate(${indicator.x}px, ${indicator.y}px)` } }), children);
+  return /* @__PURE__ */ import_react36.default.createElement("div", { className: className ? `dvui-seg dv-seg ${className}` : "dvui-seg dv-seg", role: "group", "aria-label": label, "data-active": value }, children);
 }
 
 // src/deep-view/react/chart.jsx
@@ -70685,23 +70357,21 @@ function useWidth(box, initial) {
   return width;
 }
 function ChartTable({ data, t: t2 = english, ask }) {
+  const renderRow = useRowFollowup(ask, t2);
   const { kind, categories, series, unit, scatter } = data;
   if (kind === "scatter" && scatter) {
     const shownRows = scatter.points.slice(0, SCATTER_TABLE_ROWS);
-    return /* @__PURE__ */ import_react37.default.createElement("div", { className: "dvui-table" }, /* @__PURE__ */ import_react37.default.createElement("table", null, /* @__PURE__ */ import_react37.default.createElement("thead", null, /* @__PURE__ */ import_react37.default.createElement("tr", null, scatter.columns.map((col) => /* @__PURE__ */ import_react37.default.createElement("th", { key: col, scope: "col", className: col === scatter.xKey || col === scatter.yKey ? "dvui-num" : void 0 }, col)), ask ? /* @__PURE__ */ import_react37.default.createElement("th", { scope: "col", className: "dvui-ask-cell" }) : null)), /* @__PURE__ */ import_react37.default.createElement("tbody", null, shownRows.map((pt2, at3) => {
-      const rowElement2 = {
-        label: pt2.category,
-        value: scatter.columns.map((col) => `${col} ${asText(pt2.row[col])}`).join(" · ")
-      };
-      return /* @__PURE__ */ import_react37.default.createElement("tr", { key: at3 }, scatter.columns.map((col) => /* @__PURE__ */ import_react37.default.createElement("td", { key: col, className: typeof pt2.row[col] === "number" ? "dvui-num" : void 0 }, asText(pt2.row[col]))), ask ? /* @__PURE__ */ import_react37.default.createElement("td", { className: "dvui-ask-cell" }, /* @__PURE__ */ import_react37.default.createElement(AskButton, { ask, element: rowElement2, t: t2 })) : null);
-    }))), scatter.points.length > SCATTER_TABLE_ROWS ? /* @__PURE__ */ import_react37.default.createElement("p", { className: "dvui-caption" }, t2("Showing {shown} of {n} rows", { shown: SCATTER_TABLE_ROWS, n: scatter.points.length })) : null);
+    return /* @__PURE__ */ import_react37.default.createElement("div", { className: "dvui-table" }, /* @__PURE__ */ import_react37.default.createElement("table", null, /* @__PURE__ */ import_react37.default.createElement("thead", null, /* @__PURE__ */ import_react37.default.createElement("tr", null, scatter.columns.map((col) => /* @__PURE__ */ import_react37.default.createElement("th", { key: col, scope: "col", className: col === scatter.xKey || col === scatter.yKey ? "dvui-num" : void 0 }, col)))), /* @__PURE__ */ import_react37.default.createElement("tbody", null, shownRows.map((pt2, at3) => renderRow(at3, {
+      label: pt2.category,
+      value: scatter.columns.map((col) => col + " " + asText(pt2.row[col])).join(" · ")
+    }, scatter.columns.map((col) => /* @__PURE__ */ import_react37.default.createElement("td", { key: col, className: typeof pt2.row[col] === "number" ? "dvui-num" : void 0 }, asText(pt2.row[col]))), scatter.columns.length)))), scatter.points.length > SCATTER_TABLE_ROWS ? /* @__PURE__ */ import_react37.default.createElement("p", { className: "dvui-caption" }, t2("Showing {shown} of {n} rows", { shown: SCATTER_TABLE_ROWS, n: scatter.points.length })) : null);
   }
   const heads = series.map((item, index) => item.name || (series.length === 1 ? unit || t2("Value") : `${t2("Series")} ${index + 1}`));
   const rowElement = (at3) => ({
     label: categories[at3] ?? "",
     value: series.map((item, index) => `${heads[index]} ${withUnit(item.values[at3], series.length === 1 && !item.name ? "" : unit)}`).join(" · ")
   });
-  return /* @__PURE__ */ import_react37.default.createElement("div", { className: "dvui-table" }, /* @__PURE__ */ import_react37.default.createElement("table", null, /* @__PURE__ */ import_react37.default.createElement("thead", null, /* @__PURE__ */ import_react37.default.createElement("tr", null, /* @__PURE__ */ import_react37.default.createElement("th", { scope: "col" }), heads.map((head, index) => /* @__PURE__ */ import_react37.default.createElement("th", { key: index, scope: "col", className: "dvui-num" }, head)), ask ? /* @__PURE__ */ import_react37.default.createElement("th", { scope: "col", className: "dvui-ask-cell" }) : null)), /* @__PURE__ */ import_react37.default.createElement("tbody", null, categories.map((label, at3) => /* @__PURE__ */ import_react37.default.createElement("tr", { key: `${at3}-${label}` }, /* @__PURE__ */ import_react37.default.createElement("th", { scope: "row" }, label), series.map((item, index) => /* @__PURE__ */ import_react37.default.createElement("td", { key: index, className: "dvui-num" }, withUnit(item.values[at3], series.length === 1 && !item.name ? "" : unit))), ask ? /* @__PURE__ */ import_react37.default.createElement("td", { className: "dvui-ask-cell" }, /* @__PURE__ */ import_react37.default.createElement(AskButton, { ask, element: rowElement(at3), t: t2 })) : null)))));
+  return /* @__PURE__ */ import_react37.default.createElement("div", { className: "dvui-table" }, /* @__PURE__ */ import_react37.default.createElement("table", null, /* @__PURE__ */ import_react37.default.createElement("thead", null, /* @__PURE__ */ import_react37.default.createElement("tr", null, /* @__PURE__ */ import_react37.default.createElement("th", { scope: "col" }), heads.map((head, index) => /* @__PURE__ */ import_react37.default.createElement("th", { key: index, scope: "col", className: "dvui-num" }, head)))), /* @__PURE__ */ import_react37.default.createElement("tbody", null, categories.map((label, at3) => renderRow(at3, rowElement(at3), /* @__PURE__ */ import_react37.default.createElement(import_react37.default.Fragment, null, /* @__PURE__ */ import_react37.default.createElement("th", { scope: "row" }, label), series.map((item, index) => /* @__PURE__ */ import_react37.default.createElement("td", { key: index, className: "dvui-num" }, withUnit(item.values[at3], series.length === 1 && !item.name ? "" : unit)))), heads.length + 1)))));
 }
 var INLINE_STYLE_PROPS = ["fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "fill-opacity", "font-size", "font-family", "font-weight"];
 function saveImage(svg3, name) {
@@ -73561,6 +73231,7 @@ function WidgetTable({ node, lookup, Markdown, labels: labels2, ask, t: t2 }) {
   const sortable = node.sortable === true;
   const frozen = node.freezeFirstColumn === true;
   const highlight = new Set(Array.isArray(node.highlightRows) ? node.highlightRows : []);
+  const renderRow = useRowFollowup(ask, t2);
   const [sort, setSort] = (0, import_react43.useState)(null);
   const sortBy = (index) => setSort((current2) => current2 === null || current2.index !== index ? { index, desc: false } : current2.desc ? null : { index, desc: true });
   const maxima = columns2.map((_, index) => Math.max(0, ...rawRows.map((row) => {
@@ -73630,7 +73301,13 @@ function WidgetTable({ node, lookup, Markdown, labels: labels2, ask, t: t2 }) {
   return /* @__PURE__ */ import_react43.default.createElement("div", { className: `dvui-table-wrap${frozen ? " dvui-table-frozen" : ""}` }, /* @__PURE__ */ import_react43.default.createElement("div", { className: "dvui-table" }, /* @__PURE__ */ import_react43.default.createElement("table", null, /* @__PURE__ */ import_react43.default.createElement("thead", null, /* @__PURE__ */ import_react43.default.createElement("tr", null, columns2.map((column, index) => {
     const sorted = sort?.index === index ? sort.desc ? "descending" : "ascending" : "none";
     return /* @__PURE__ */ import_react43.default.createElement("th", { key: column.key ?? index, scope: "col", "aria-sort": sortable ? sorted : void 0, className: cellClass(index) }, sortable ? /* @__PURE__ */ import_react43.default.createElement("button", { type: "button", className: "dvui-table-sort", onClick: () => sortBy(index) }, column.label, /* @__PURE__ */ import_react43.default.createElement("span", { "aria-hidden": "true" }, sort?.index === index ? sort.desc ? "↓" : "↑" : "↕")) : column.label);
-  }), ask ? /* @__PURE__ */ import_react43.default.createElement("th", { scope: "col", className: "dvui-ask-cell" }) : null)), /* @__PURE__ */ import_react43.default.createElement("tbody", null, order.map((rowIndex) => /* @__PURE__ */ import_react43.default.createElement("tr", { key: rowIndex, "data-highlight": highlight.has(rowIndex) ? "" : void 0 }, columns2.map((column, index) => /* @__PURE__ */ import_react43.default.createElement("td", { key: column.key ?? index, className: cellClass(index) }, renderCell(rawRows[rowIndex][index], column, index))), ask ? /* @__PURE__ */ import_react43.default.createElement("td", { className: "dvui-ask-cell" }, /* @__PURE__ */ import_react43.default.createElement(AskButton, { ask, element: rowElement(rawRows[rowIndex]), t: t2 })) : null))))), caption !== "" ? /* @__PURE__ */ import_react43.default.createElement("div", { className: "dvui-caption" }, caption) : null);
+  }))), /* @__PURE__ */ import_react43.default.createElement("tbody", null, order.map((rowIndex) => renderRow(
+    rowIndex,
+    rowElement(rawRows[rowIndex]),
+    columns2.map((column, index) => /* @__PURE__ */ import_react43.default.createElement("td", { key: column.key ?? index, className: cellClass(index) }, renderCell(rawRows[rowIndex][index], column, index))),
+    columns2.length,
+    highlight.has(rowIndex)
+  ))))), caption !== "" ? /* @__PURE__ */ import_react43.default.createElement("div", { className: "dvui-caption" }, caption) : null);
 }
 function WidgetProgress({ node, lookup, t: t2 }) {
   const tone = resolve(node.tone, lookup);
@@ -73665,56 +73342,13 @@ function WidgetProgress({ node, lookup, t: t2 }) {
   }
   return /* @__PURE__ */ import_react43.default.createElement("div", { className: "dvui-progress", "data-tone": toneAttr }, /* @__PURE__ */ import_react43.default.createElement("span", { className: "dvui-progress-label" }, /* @__PURE__ */ import_react43.default.createElement("span", null, node.label), /* @__PURE__ */ import_react43.default.createElement("span", null, text)), /* @__PURE__ */ import_react43.default.createElement("div", { className: "dvui-progress-track", role: "progressbar", "aria-valuenow": Math.round(percent3), "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": node.label ?? t2("Progress"), "aria-valuetext": text }, /* @__PURE__ */ import_react43.default.createElement("div", { className: "dvui-progress-fill", "data-incomplete": Math.round(percent3) < 100 ? "" : void 0, style: { width: `${percent3}%` } })));
 }
-function useMetricCountUp(value, enabled) {
-  const canAnimate = enabled && typeof requestAnimationFrame === "function" && !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [shown, setShown] = (0, import_react43.useState)(canAnimate ? 0 : value);
-  const renderedValue = (0, import_react43.useRef)(canAnimate ? 0 : value);
-  (0, import_react43.useEffect)(() => {
-    if (!canAnimate) {
-      if (renderedValue.current !== value) {
-        renderedValue.current = value;
-        setShown(value);
-      }
-      return void 0;
-    }
-    const from = renderedValue.current;
-    if (from === value) return void 0;
-    const decimals = Math.min(6, (String(value).split(".")[1] ?? "").length);
-    const factor = decimals === 0 ? 1 : 10 ** decimals;
-    const started = performance.now();
-    let frame3 = 0;
-    const tick2 = (now3) => {
-      const ratio = Math.min(1, (now3 - started) / 600);
-      if (ratio >= 1) {
-        if (renderedValue.current !== value) {
-          renderedValue.current = value;
-          setShown(value);
-        }
-        return;
-      }
-      const eased = 1 - (1 - ratio) ** 3;
-      const raw = from + (value - from) * eased;
-      const rounded = decimals === 0 ? Math.round(raw) : Math.round(raw * factor) / factor;
-      const next = rounded === 0 ? 0 : rounded;
-      if (next !== renderedValue.current) {
-        renderedValue.current = next;
-        setShown(next);
-      }
-      frame3 = requestAnimationFrame(tick2);
-    };
-    frame3 = requestAnimationFrame(tick2);
-    return () => cancelAnimationFrame(frame3);
-  }, [value, canAnimate]);
-  return shown;
-}
-function WidgetMetric({ node, lookup, t: t2 = english, noMotion = false }) {
+function WidgetMetric({ node, lookup, t: t2 = english }) {
   const tone = resolve(node.tone, lookup);
   const caption = node.caption === void 0 ? "" : asText(resolve(node.caption, lookup, ""));
   const resolved = resolve(node.value, lookup, "—");
   const unit = node.unit === void 0 ? "" : asText(resolve(node.unit, lookup, ""));
   const numeric2 = typeof resolved === "number" && Number.isFinite(resolved);
-  const counted = useMetricCountUp(numeric2 ? resolved : 0, numeric2 && !noMotion);
-  const display = `${numeric2 ? groupedText(counted) : asText(resolved)}${unit ? ` ${unit}` : ""}`;
+  const display = `${numeric2 ? groupedText(resolved) : asText(resolved)}${unit ? ` ${unit}` : ""}`;
   const deltaValue = node.delta === void 0 ? void 0 : resolve(node.delta, lookup, void 0);
   const delta = typeof deltaValue === "number" && Number.isFinite(deltaValue) ? deltaValue : void 0;
   const deltaToneValue = resolve(node.deltaTone, lookup, void 0);
@@ -74031,12 +73665,18 @@ function ChildSlots({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, 
   }
   return /* @__PURE__ */ import_react43.default.createElement(import_react43.Fragment, null, drawn);
 }
+var CHART_TYPES = /* @__PURE__ */ new Set(["chart"]);
 function TabsNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, skeletons }) {
   const children = node.children ?? [];
   const slots = skeletons(path2);
   const total = children.length + slots.length;
   const [picked, setPicked] = (0, import_react43.useState)(0);
   const current2 = Math.min(picked, Math.max(0, total - 1));
+  const [visited, setVisited] = (0, import_react43.useState)(() => /* @__PURE__ */ new Set([0]));
+  const visit = (index) => {
+    setVisited((previous) => previous.has(index) ? previous : new Set(previous).add(index));
+    setPicked(index);
+  };
   const base = (0, import_react43.useId)();
   const list = (0, import_react43.useRef)(null);
   const panels = [];
@@ -74049,9 +73689,10 @@ function TabsNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, sk
     const index = position - cursor;
     const child = children[index];
     if (child === void 0) continue;
+    const panelCtx = position === current2 || visited.has(position) ? ctx : { ...ctx, chartsOnly: true };
     panels.push({
       title: child.label ?? String(position + 1),
-      body: /* @__PURE__ */ import_react43.default.createElement(WidgetNode, { key: child.id ?? `${child.type}-${position}`, node: child, ctx, Markdown, labels: labels2, t: t2, path: [...path2, index], skeletons })
+      body: /* @__PURE__ */ import_react43.default.createElement(WidgetNode, { key: child.id ?? `${child.type}-${position}`, node: child, ctx: panelCtx, Markdown, labels: labels2, t: t2, path: [...path2, index], skeletons })
     });
   }
   const move = (event) => {
@@ -74059,7 +73700,7 @@ function TabsNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, sk
     const at3 = event.key === "Home" ? 0 : event.key === "End" ? total - 1 : step[event.key] === void 0 ? void 0 : (current2 + step[event.key] + total) % total;
     if (at3 === void 0) return;
     event.preventDefault();
-    setPicked(at3);
+    visit(at3);
     list.current?.querySelectorAll("[role=tab]")?.[at3]?.focus();
   };
   return /* @__PURE__ */ import_react43.default.createElement("div", { className: "dvui-tabs" }, /* @__PURE__ */ import_react43.default.createElement("div", { className: "dvui-tablist", role: "tablist", "aria-label": node.label ?? t2("Tabs"), ref: list, onKeyDown: move }, panels.map((panel, index) => /* @__PURE__ */ import_react43.default.createElement(
@@ -74073,7 +73714,7 @@ function TabsNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, sk
       "aria-selected": index === current2,
       "aria-controls": `${base}-panel-${index}`,
       tabIndex: index === current2 ? 0 : -1,
-      onClick: () => setPicked(index)
+      onClick: () => visit(index)
     },
     panel.title
   ))), panels.map((panel, index) => /* @__PURE__ */ import_react43.default.createElement(
@@ -74091,6 +73732,7 @@ function TabsNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, sk
   )));
 }
 function WidgetNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, skeletons }) {
+  if (ctx.chartsOnly && (!ctx.registerChart || !hasType(node, CHART_TYPES))) return null;
   const { lookup } = ctx;
   switch (node.type) {
     case "stack":
@@ -74103,7 +73745,7 @@ function WidgetNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, 
       return node.tone === "muted" ? /* @__PURE__ */ import_react43.default.createElement("div", { className: "dvui-muted" }, text) : text;
     }
     case "metric":
-      return /* @__PURE__ */ import_react43.default.createElement(WidgetMetric, { node, lookup, t: t2, noMotion: ctx.noMotion });
+      return /* @__PURE__ */ import_react43.default.createElement(WidgetMetric, { node, lookup, t: t2 });
     case "badge":
       return /* @__PURE__ */ import_react43.default.createElement(BadgeNode, { node, lookup });
     case "image":
@@ -74143,7 +73785,7 @@ function WidgetNode({ node, ctx, Markdown, labels: labels2, t: t2, path: path2, 
     case "math":
     case "flow":
     case "map":
-      return /* @__PURE__ */ import_react43.default.createElement(RichNode, { node, lookup, setInput: ctx.setInput, editable: ctx.editable, t: t2, ask: ctx.ask });
+      return /* @__PURE__ */ import_react43.default.createElement(RichNode, { key: node.type, Dialog: ctx.Dialog, node, lookup, setInput: ctx.setInput, editable: ctx.editable, t: t2, ask: ctx.ask });
     default:
       return null;
   }
@@ -74170,7 +73812,7 @@ function WidgetView({
   resolveImage,
   ask,
   scopeRef,
-  noMotion = false
+  Dialog: Dialog2
 }) {
   const ui = useViewUi();
   const t2 = tProp ?? ui.t ?? english;
@@ -74275,7 +73917,7 @@ function WidgetView({
     refreshCharts,
     resolveImage,
     ask,
-    noMotion
+    Dialog: Dialog2 ?? ui.Dialog
   };
   if (scopeRef !== void 0) scopeRef.current = ctx.lookup;
   return /* @__PURE__ */ import_react43.default.createElement(WidgetNode, { node: view, ctx, Markdown, labels: labels2, t: t2, path: ROOT_PATH, skeletons: skeletonAt });
@@ -74367,7 +74009,7 @@ function WidgetCard({
   streaming = false,
   resolveImage,
   actions,
-  noMotion = false
+  Dialog: Dialog2
 }) {
   const ui = useViewUi();
   const t2 = tProp ?? ui.t ?? english;
@@ -74457,7 +74099,7 @@ function WidgetCard({
         skeletons,
         resolveImage,
         scopeRef,
-        noMotion
+        Dialog: Dialog2
       }
     )),
     note ? /* @__PURE__ */ import_react43.default.createElement("p", { className: "dvui-card-note", role: "status" }, note) : null,
@@ -75897,6 +75539,7 @@ function DeepViewFence(props) {
   return /* @__PURE__ */ import_react44.default.createElement(DvuiRoot, { className: `dvui-fence dvui-fence-card${filledAnswer && collapsed ? " dvui-fence-collapsed" : ""}` }, filledAnswer ? /* @__PURE__ */ import_react44.default.createElement("button", { type: "button", className: "dvui-settled-bar", "aria-expanded": !collapsed, onClick: () => setCollapsed((value) => !value) }, /* @__PURE__ */ import_react44.default.createElement("span", { className: "dvui-settled-check", "aria-hidden": "true" }, /* @__PURE__ */ import_react44.default.createElement(CheckIcon2, null)), /* @__PURE__ */ import_react44.default.createElement("span", { className: "dvui-settled-text" }, `${settledCardSummary(shown.title, shown.view, filledAnswer, viewT2)} · ${t2("filled")}`), /* @__PURE__ */ import_react44.default.createElement("span", { className: "dvui-settled-toggle" }, collapsed ? viewT2("Expand") : viewT2("Collapse"))) : null, /* @__PURE__ */ import_react44.default.createElement(
     WidgetCard,
     {
+      Dialog: props.Dialog,
       title: shown.title,
       view: shown.view,
       ButtonComponent: props.ButtonComponent,
@@ -75989,7 +75632,7 @@ var import_react47 = require("react");
 init_i18n();
 var noop = () => {
 };
-var VIEW_UI = { t: viewT, Markdown: import_dsh_client_ui_primitives.MarkdownText };
+var VIEW_UI = { Dialog, t: viewT, Markdown: import_dsh_client_ui_primitives.MarkdownText };
 var withUi = (Component3) => (props) => (0, import_react47.createElement)(ViewUi.Provider, { value: VIEW_UI }, (0, import_react47.createElement)(Component3, props));
 var WidgetView2 = withUi(WidgetView);
 var ViewMenuList2 = withUi(ViewMenuList);
@@ -81754,12 +81397,12 @@ var POLL_MS = 3e4;
 var PENDING_POLL_MS = 1e3;
 var shared = null;
 var publishSeq = 0;
-var listeners3 = /* @__PURE__ */ new Set();
+var listeners4 = /* @__PURE__ */ new Set();
 var rescheduleListeners = /* @__PURE__ */ new Set();
 function publish(view) {
   publishSeq += 1;
   shared = view;
-  for (const listener of listeners3) listener(view);
+  for (const listener of listeners4) listener(view);
   for (const listener of rescheduleListeners) listener(view);
 }
 function useSchedulesState(actions) {
@@ -81767,7 +81410,7 @@ function useSchedulesState(actions) {
   const [error, setError] = (0, import_react57.useState)("");
   const loadRef = (0, import_react57.useRef)(null);
   (0, import_react57.useEffect)(() => {
-    listeners3.add(setView);
+    listeners4.add(setView);
     let stopped = false;
     let inFlight = false;
     let timer3;
@@ -81815,7 +81458,7 @@ function useSchedulesState(actions) {
       loadRef.current = null;
       clearTimeout(timer3);
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility3);
-      listeners3.delete(setView);
+      listeners4.delete(setView);
       rescheduleListeners.delete(onPublish);
     };
   }, []);
@@ -83632,6 +83275,110 @@ function MemoryDialog({ owner, actions, leaving = false }) {
     ),
     moveShown && moving !== null && view !== null ? (0, import_react60.createElement)(MoveMenu, { menuRef: moveRef, moving, view, move, leaving: moveLeaving }) : null
   );
+}
+
+// src/shared/theme-editor.js
+var BACKGROUND_STARTS = { color: { light: "#dfe6f5", dark: "#1d2433" }, from: "#9ab6ff", to: "#f7c6d9" };
+var VSCODE_DEFAULTS = { dark: "#1e1e1e", light: "#ffffff", accent: "#4d6bfe" };
+var channels2 = (hex) => [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16));
+var toHex = (rgb) => `#${rgb.map((value) => Math.round(Math.min(255, Math.max(0, value))).toString(16).padStart(2, "0")).join("")}`;
+var distance2 = (a, b2) => Math.max(...channels2(a).map((value, index) => Math.abs(value - channels2(b2)[index])));
+var anchorOf = (color, mode) => {
+  const [toText, toBg] = [distance2(color, mode.text), distance2(color, mode.bg)];
+  if (Math.min(toText, toBg) > 24) return void 0;
+  return toText <= toBg ? "text" : "bg";
+};
+var SPAN = 16;
+function followBasics(mode, change) {
+  const next = { ...mode, ...change };
+  const [bg, text, newBg, newText] = [mode.bg, mode.text, next.bg, next.text].map(channels2);
+  const spans = bg.map((value, index) => text[index] - value);
+  for (const key of ["sidebar", "bubble", "card"]) {
+    const at3 = channels2(mode[key]).map((value, index) => Math.abs(spans[index]) >= SPAN ? (value - bg[index]) / spans[index] : void 0);
+    const known = at3.filter((value) => value !== void 0);
+    if (known.length === 0) continue;
+    const mean = known.reduce((sum, value) => sum + value, 0) / known.length;
+    next[key] = toHex(at3.map((value, index) => newBg[index] + (value ?? mean) * (newText[index] - newBg[index])));
+  }
+  const [user, userText] = [anchorOf(mode.user, mode), anchorOf(mode.userText, mode)];
+  if (user !== userText || user === void 0) {
+    if (user !== void 0) next.user = next[user];
+    if (userText !== void 0) next.userText = next[userText];
+  }
+  if (bubbleFollows(mode)) {
+    const onDark = luminance(next.text) > 0.4;
+    next.user = bubbleTint(next.accent, onDark);
+    next.userText = [next.text, onDark ? "#ffffff" : "#141414"].find((color) => contrast(color, next.user) >= READABLE);
+    return next;
+  }
+  const basics = [next.bg, next.text];
+  const readOn = (other) => basics.reduce((best, color) => contrast(color, other) > contrast(best, other) ? color : best);
+  if (user === void 0 && userText !== void 0 && contrast(next.userText, next.user) < READABLE) next.userText = readOn(next.user);
+  if (userText === void 0 && user !== void 0 && contrast(next.user, next.userText) < READABLE) next.user = readOn(next.userText);
+  return next;
+}
+function moveBasics(colors, change) {
+  const base = colors.base ?? Object.fromEntries(BASE_KEYS.map((key) => [key, colors[key]]));
+  const moved = followBasics({ ...colors, ...base }, { bg: colors.bg, text: colors.text, ...change });
+  return { ...colors, ...Object.fromEntries(BASE_KEYS.map((key) => [key, moved[key]])), base };
+}
+function moveAccent(colors, accent) {
+  const follow = (mode) => bubbleFollows({ ...mode, accent: colors.accent }) ? { ...mode, user: bubbleTint(accent, luminance(mode.userText) > 0.4) } : mode;
+  return { ...follow(colors), accent, ...colors.base ? { base: follow(colors.base) } : {} };
+}
+var hslOf = (hex) => {
+  const [r, g, b2] = channels2(hex).map((value) => value / 255);
+  const [hi, lo] = [Math.max(r, g, b2), Math.min(r, g, b2)];
+  const l = (hi + lo) / 2;
+  if (hi === lo) return [0, 0, l];
+  const d = hi - lo;
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h148 = hi === r ? 60 * ((g - b2) / d % 6) : hi === g ? 60 * ((b2 - r) / d + 2) : 60 * ((r - g) / d + 4);
+  return [h148 < 0 ? h148 + 360 : h148, s, l];
+};
+var hexOfHsl = (h148, s, l) => {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(h148 / 60 % 2 - 1));
+  const m = l - c / 2;
+  const rgb = h148 < 60 ? [c, x, 0] : h148 < 120 ? [x, c, 0] : h148 < 180 ? [0, c, x] : h148 < 240 ? [0, x, c] : h148 < 300 ? [x, 0, c] : [c, 0, x];
+  return toHex(rgb.map((value) => (value + m) * 255));
+};
+var toward = (from, to, ratio) => toHex(channels2(from).map((value, index) => value + (channels2(to)[index] - value) * ratio));
+var TEXT_TARGET = 7;
+var readableOn = (ink, canvas) => {
+  const pure = contrast("#000000", canvas) >= contrast("#ffffff", canvas) ? "#000000" : "#ffffff";
+  if (contrast(ink, canvas) >= TEXT_TARGET) return ink;
+  for (let step = 1; step <= 6; step += 1) {
+    const moved = toward(ink, pure, step / 6);
+    if (contrast(moved, canvas) >= TEXT_TARGET) return moved;
+  }
+  return pure;
+};
+function deriveThemeMode(canvasHex, accentHex, appearance) {
+  if (!isHex(canvasHex) || !isHex(accentHex)) throw new TypeError("A canvas and an accent as #rrggbb colors");
+  const canvas = canvasHex.toLowerCase();
+  const accent = accentHex.toLowerCase();
+  const [hue, saturation, lightness] = hslOf(canvas);
+  const dark = appearance === void 0 ? lightness < 0.5 : appearance === "dark";
+  const step = (delta) => hexOfHsl(hue, saturation, Math.min(1, Math.max(0, lightness + delta)));
+  const text = readableOn(dark ? "#f2f2f2" : "#141414", canvas);
+  const awaySign = contrast(text, "#000000") > contrast(text, "#ffffff") ? -1 : 1;
+  const surface = (delta) => {
+    const preferred = step(delta);
+    if (contrast(text, preferred) >= READABLE) return preferred;
+    return step(awaySign * Math.abs(delta));
+  };
+  return {
+    accent,
+    bg: canvas,
+    text,
+    sidebar: surface(dark ? 0.03 : -0.03),
+    bubble: surface(dark ? 0.075 : -0.075),
+    // Cards float a little lighter than the canvas in both modes.
+    card: surface(0.045),
+    user: accent,
+    userText: accentInk(accent)
+  };
 }
 
 // src/client/vscode-theme-import.js
@@ -88481,9 +88228,9 @@ function request(sessionId, seq) {
     });
   }
   return new Promise((resolve2) => {
-    const listeners6 = batch.get(seq) ?? [];
-    listeners6.push(resolve2);
-    batch.set(seq, listeners6);
+    const listeners7 = batch.get(seq) ?? [];
+    listeners7.push(resolve2);
+    batch.set(seq, listeners7);
   });
 }
 function useSessionMentions(sessionId, seq) {
@@ -88583,15 +88330,15 @@ function watchNearViewport(scroller, node, onChange) {
   }
   let entry = nearObservers.get(scroller);
   if (!entry) {
-    const listeners6 = /* @__PURE__ */ new Map();
+    const listeners7 = /* @__PURE__ */ new Map();
     const observer2 = new IntersectionObserver((records) => {
       for (let i = 0; i < records.length; i += 1) {
         const rec = records[i];
-        const cb = listeners6.get(rec.target);
+        const cb = listeners7.get(rec.target);
         if (cb) cb(rec.isIntersecting);
       }
     }, { root: scroller, rootMargin: "250px 0px" });
-    entry = { observer: observer2, listeners: listeners6 };
+    entry = { observer: observer2, listeners: listeners7 };
     nearObservers.set(scroller, entry);
   }
   entry.listeners.set(node, onChange);
@@ -88667,14 +88414,14 @@ function retainObserved(node) {
 function watchSize(node, onSize, ownerScroller) {
   if (typeof ResizeObserver !== "function") return () => {
   };
-  const listeners6 = sized.get(node) ?? /* @__PURE__ */ new Set();
-  sized.set(node, listeners6);
-  listeners6.add(onSize);
+  const listeners7 = sized.get(node) ?? /* @__PURE__ */ new Set();
+  sized.set(node, listeners7);
+  listeners7.add(onSize);
   if (ownerScroller) watchedScrollerOf.set(node, ownerScroller);
   const release2 = retainObserved(node);
   return () => {
-    listeners6.delete(onSize);
-    if (listeners6.size === 0) {
+    listeners7.delete(onSize);
+    if (listeners7.size === 0) {
       sized.delete(node);
       watchedScrollerOf.delete(node);
     }
@@ -88688,10 +88435,10 @@ function measureScrollers(targets, precomputedBands) {
   const news = document.querySelector(".bt-news[data-direction=up]")?.getBoundingClientRect();
   const commits = [];
   for (const scroller of targets) {
-    const listeners6 = followers2.get(scroller);
-    if (!listeners6 || listeners6.size === 0) continue;
+    const listeners7 = followers2.get(scroller);
+    if (!listeners7 || listeners7.size === 0) continue;
     const band = precomputedBands?.get(scroller) ?? readingBand(scroller);
-    listeners6.forEach((listener) => {
+    listeners7.forEach((listener) => {
       try {
         const commit = listener(band, news);
         if (typeof commit === "function") commits.push(commit);
@@ -88717,17 +88464,17 @@ function scheduleScroll() {
 }
 function followScroll(scroller, onFrame) {
   if (followers2.size === 0) window.addEventListener("resize", scheduleScroll);
-  const listeners6 = followers2.get(scroller) ?? /* @__PURE__ */ new Set();
-  followers2.set(scroller, listeners6);
-  listeners6.add(onFrame);
-  if (listeners6.size === 1) {
+  const listeners7 = followers2.get(scroller) ?? /* @__PURE__ */ new Set();
+  followers2.set(scroller, listeners7);
+  listeners7.add(onFrame);
+  if (listeners7.size === 1) {
     scroller.addEventListener("scroll", scheduleScroll, { passive: true });
     scrollerReleases.set(scroller, retainObserved(scroller));
   }
   scheduleScroll();
   return () => {
-    listeners6.delete(onFrame);
-    if (listeners6.size === 0) {
+    listeners7.delete(onFrame);
+    if (listeners7.size === 0) {
       followers2.delete(scroller);
       scroller.removeEventListener("scroll", scheduleScroll);
       scrollerReleases.get(scroller)?.();
@@ -95105,13 +94852,13 @@ function InboxEntry({ roster, open, rail, actions }) {
 var import_react80 = require("react");
 init_i18n();
 var MINUTE = 6e4;
-var listeners4 = /* @__PURE__ */ new Set();
+var listeners5 = /* @__PURE__ */ new Set();
 var now2 = Date.now();
 var timer2 = null;
 var visibilityDoc = null;
 var tick = () => {
   now2 = Date.now();
-  for (const fn2 of listeners4) fn2();
+  for (const fn2 of listeners5) fn2();
 };
 var stopTimer = () => {
   if (timer2 !== null) {
@@ -95120,12 +94867,12 @@ var stopTimer = () => {
   }
 };
 var startTimer = () => {
-  if (timer2 !== null || listeners4.size === 0) return;
+  if (timer2 !== null || listeners5.size === 0) return;
   if (typeof document !== "undefined" && document.hidden === true) return;
   timer2 = setInterval(tick, MINUTE);
 };
 var onVisibility2 = () => {
-  if (listeners4.size === 0) return;
+  if (listeners5.size === 0) return;
   if (typeof document !== "undefined" && document.hidden === true) {
     stopTimer();
   } else {
@@ -95134,8 +94881,8 @@ var onVisibility2 = () => {
   }
 };
 var subscribe = (listener) => {
-  const wasEmpty = listeners4.size === 0;
-  listeners4.add(listener);
+  const wasEmpty = listeners5.size === 0;
+  listeners5.add(listener);
   if (wasEmpty) {
     now2 = Date.now();
     if (visibilityDoc === null && typeof document !== "undefined" && typeof document.addEventListener === "function") {
@@ -95145,8 +94892,8 @@ var subscribe = (listener) => {
     startTimer();
   }
   return () => {
-    listeners4.delete(listener);
-    if (listeners4.size === 0) {
+    listeners5.delete(listener);
+    if (listeners5.size === 0) {
       stopTimer();
       if (visibilityDoc !== null) {
         visibilityDoc.removeEventListener?.("visibilitychange", onVisibility2);
@@ -117467,24 +117214,24 @@ function dispatchShortcutMouseRecord(binding) {
   return activeMouseRecorder(binding) === true;
 }
 function createShortcutStore({ storage, mac = isMacPlatform() } = {}) {
-  const resolveStorage = () => storage !== void 0 ? storage : typeof localStorage === "undefined" ? null : localStorage;
-  let explicit = loadShortcutOverrides(resolveStorage(), mac);
+  const resolveStorage2 = () => storage !== void 0 ? storage : typeof localStorage === "undefined" ? null : localStorage;
+  let explicit = loadShortcutOverrides(resolveStorage2(), mac);
   let effective = resolveEffectiveOverrides(explicit, mac, "desktop");
-  const listeners6 = /* @__PURE__ */ new Set();
+  const listeners7 = /* @__PURE__ */ new Set();
   const notify3 = () => {
-    for (const fn2 of listeners6) fn2();
+    for (const fn2 of listeners7) fn2();
   };
   const commit = (nextExplicit) => {
     explicit = nextExplicit;
     effective = resolveEffectiveOverrides(explicit, mac, "desktop");
-    saveShortcutOverrides(explicit, resolveStorage(), mac);
+    saveShortcutOverrides(explicit, resolveStorage2(), mac);
     notify3();
   };
   return {
     getSnapshot: () => effective,
     subscribe(listener) {
-      listeners6.add(listener);
-      return () => listeners6.delete(listener);
+      listeners7.add(listener);
+      return () => listeners7.delete(listener);
     },
     bindingOf: (id) => effectiveBinding(id, effective),
     isCustomized: (id) => Object.hasOwn(explicit, id),
@@ -122148,7 +121895,7 @@ function callServiceMethod(ctx, serviceName, methodName, ...args) {
 }
 function createSessionStatusSource(ctx) {
   const uiSession = ctx.uiSession;
-  const listeners6 = /* @__PURE__ */ new Set();
+  const listeners7 = /* @__PURE__ */ new Set();
   const pendingListeners = /* @__PURE__ */ new Set();
   let disposed = false;
   let active = null;
@@ -122164,7 +121911,7 @@ function createSessionStatusSource(ctx) {
   let cachedMerged = EMPTY_SESSION_STATUS;
   const emit = () => {
     if (disposed) return;
-    for (const listener of Array.from(listeners6)) {
+    for (const listener of Array.from(listeners7)) {
       try {
         listener();
       } catch {
@@ -122271,9 +122018,9 @@ function createSessionStatusSource(ctx) {
       subscribe: (listener) => {
         if (disposed) return () => {
         };
-        listeners6.add(listener);
+        listeners7.add(listener);
         return () => {
-          listeners6.delete(listener);
+          listeners7.delete(listener);
         };
       }
     },
@@ -122304,7 +122051,7 @@ function createSessionStatusSource(ctx) {
       cachedStatusRef = void 0;
       cachedPendingRef = void 0;
       cachedMerged = EMPTY_SESSION_STATUS;
-      listeners6.clear();
+      listeners7.clear();
       pendingListeners.clear();
       for (const fiber of fibers.splice(0)) {
         fiber?.dispose?.();
@@ -122666,6 +122413,9 @@ function GeneralPage({ roster, actions, run: run2, dsh, openAdvanced = 0, device
   const prefs = roster.prefs ?? {};
   const readOnly = Boolean(roster?.readOnly);
   const inAgentMode = Boolean(actions.setSurface && actions.surfaceMode?.() === "agent");
+  const desktopBrowser = desktopChatLinkOpeningAvailable(roster);
+  const [chatLinkOpening, setChatLinkOpening] = (0, import_react121.useState)(() => readChatLinkOpening());
+  (0, import_react121.useEffect)(() => subscribeChatLinkOpening(() => setChatLinkOpening(readChatLinkOpening())), []);
   const { presets, dsBotDefault, error: presetError, refresh: refreshPresets } = useAgentPresets(actions);
   const [advancedOpen, setAdvancedOpen] = (0, import_react121.useState)(() => Boolean(openAdvanced));
   (0, import_react121.useEffect)(() => {
@@ -122735,6 +122485,15 @@ function GeneralPage({ roster, actions, run: run2, dsh, openAdvanced = 0, device
           pick: (runningEnter) => run2(actions.setPrefs({ runningEnter }))
         })
       ) : dshItem(dsh, "composer-enter"),
+      desktopBrowser ? (0, import_react121.createElement)(
+        SettingRow,
+        { label: t("Open chat links in the sidebar browser"), settingId: "chat-link-opening" },
+        (0, import_react121.createElement)(Switch, {
+          label: t("Open chat links in the sidebar browser"),
+          on: chatLinkOpening === "sidebar",
+          onChange: (sidebar) => setChatLinkOpening(writeChatLinkOpening(sidebar ? "sidebar" : "system"))
+        })
+      ) : null,
       (0, import_react121.createElement)(
         SettingRow,
         { label: t("Always open full settings"), settingId: "settings-expanded" },
@@ -124894,29 +124653,29 @@ var savePrefs = (next) => {
   }
   return next;
 };
-var listeners5 = /* @__PURE__ */ new Set();
+var listeners6 = /* @__PURE__ */ new Set();
 var current = prefsNow();
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("storage", (event) => {
     if (event.key !== null && event.key !== NOTIFY_KEY) return;
     current = prefsNow();
-    for (const run2 of listeners5) run2();
+    for (const run2 of listeners6) run2();
   });
 }
 function useNotifyPrefs() {
   const [, bump] = (0, import_react124.useState)(0);
   (0, import_react124.useEffect)(() => {
     const run2 = () => bump((value) => value + 1);
-    listeners5.add(run2);
+    listeners6.add(run2);
     return () => {
-      listeners5.delete(run2);
+      listeners6.delete(run2);
     };
   }, []);
   return current;
 }
 function changeNotify(change) {
   current = savePrefs(writeNotifyPrefs(current, change));
-  for (const run2 of listeners5) run2();
+  for (const run2 of listeners6) run2();
   return current;
 }
 function NotificationWatcher({ useSessions, useSessionStatus, useRoster, useWork, useBotCompletions, useRegistry, actions }) {
@@ -125242,6 +125001,7 @@ var SEARCH_ENTRIES = [
   { id: "language", label: "Language", group: "General", section: "Basics", page: "general", icon: "general", settingId: "language", requiresDshItem: "language", keywords: "language locale english chinese japanese korean french german spanish ui 语言 界面语言 中文 英文 简体 繁体 日语 韩语 切换语言" },
   { id: "enter-send", label: "Enter sends message", group: "General", section: "Basics", page: "general", icon: "general", settingId: "enter-send", keywords: "input keyboard enter send newline 回车 发送 换行 输入" },
   { id: "enter-while-running", label: "Enter while running", group: "General", section: "Basics", page: "general", icon: "general", settingId: "enter-while-running", keywords: "enter running busy queue steer interrupt send 运行中 回车 排队 插话 引导 发送" },
+  { id: "chat-link-opening", label: "Open chat links in the sidebar browser", group: "General", section: "Basics", page: "general", icon: "general", settingId: "chat-link-opening", requiresDesktopBrowser: true, keywords: "link links opening sidebar browser chat external system open 链接 侧边栏 浏览器 聊天 打开方式 系统浏览器 外部浏览器" },
   { id: "settings-expanded", label: "Always open full settings", group: "General", section: "Basics", page: "general", icon: "general", settingId: "settings-expanded", keywords: "classic full expanded traditional compact intent bar settings window default open 传统 完整 展开 设置页 默认 传统模式 新版 新版设置 简洁 输入框" },
   { id: "approval-model", label: "Approval model", group: "General", section: "Approvals", page: "general", icon: "general", settingId: "approval-model", keywords: "approval model auto approve review safety risk 审批模型 审批 模型 自动审批 审查" },
   { id: "locations", label: "Locations", group: "General", page: "general", icon: "general", settingId: "locations", keywords: "team workspace data location folder path directory 目录 位置 文件夹 总工作区 数据位置 路径" },
@@ -125612,7 +125372,8 @@ function settingEntries({ roster, extra = [], dsh = null, pageAvailable = () => 
     }) : []
   ];
   const hasDesktopProxy = Boolean(globalThis.dsBotApp?.proxy);
-  const baseSettings = SEARCH_ENTRIES.filter((entry) => pageAvailable(entry.page) && (!entry.requiresSurface || hasSurface) && (!entry.requiresDesktopProxy || hasDesktopProxy) && (!entry.requiresMemoryReview || roster.memoryReviewAvailable === true) && (!entry.requiresLearning || roster.learningAvailable === true) && (!entry.requiresOwnWindow || ownWindow) && (!entry.requiresOwnWindowOrDshItem || ownWindow || hasDshItem(entry.requiresOwnWindowOrDshItem)) && (!entry.requiresDshItem || !hasDshItemList || hasDshItem(entry.requiresDshItem)) && (!entry.requiresFlatLayout || flatLayout)).map((entry) => {
+  const hasDesktopBrowser = desktopChatLinkOpeningAvailable(roster);
+  const baseSettings = SEARCH_ENTRIES.filter((entry) => pageAvailable(entry.page) && (!entry.requiresSurface || hasSurface) && (!entry.requiresDesktopProxy || hasDesktopProxy) && (!entry.requiresDesktopBrowser || hasDesktopBrowser) && (!entry.requiresMemoryReview || roster.memoryReviewAvailable === true) && (!entry.requiresLearning || roster.learningAvailable === true) && (!entry.requiresOwnWindow || ownWindow) && (!entry.requiresOwnWindowOrDshItem || ownWindow || hasDshItem(entry.requiresOwnWindowOrDshItem)) && (!entry.requiresDshItem || !hasDshItemList || hasDshItem(entry.requiresDshItem)) && (!entry.requiresFlatLayout || flatLayout)).map((entry) => {
     const title = t(entry.label);
     const meta = settingMeta(entry);
     return {
@@ -127122,15 +126883,15 @@ function useReleaseArc(cards, leaving) {
     function paint() {
       slides.forEach((node, i) => {
         const d = deltaTo(i);
-        const distance2 = Math.abs(d);
-        const edge = Math.max(0, Math.min(1, (1.5 - distance2) * 2));
+        const distance3 = Math.abs(d);
+        const edge = Math.max(0, Math.min(1, (1.5 - distance3) * 2));
         node.style.visibility = edge ? "" : "hidden";
         if (!edge) return;
-        const focus = 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, distance2));
+        const focus = 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, distance3));
         const radius = step / Math.sin(angle);
         const x = radius * Math.sin(angle * d);
         const y = radius * (1 - Math.cos(angle * d));
-        node.style.transform = distance2 < 1e-4 ? "none" : `translate3d(${x}px,${y}px,0) rotate(${angle * d}rad) scale(${0.7 + 0.3 * focus})`;
+        node.style.transform = distance3 < 1e-4 ? "none" : `translate3d(${x}px,${y}px,0) rotate(${angle * d}rad) scale(${0.7 + 0.3 * focus})`;
         node.style.opacity = String(edge);
         node.style.setProperty("--rn-light", String(0.75 + 0.25 * focus));
       });
@@ -127150,17 +126911,17 @@ function useReleaseArc(cards, leaving) {
       stop();
       target = count < 3 ? Math.max(0, Math.min(count - 1, next)) : next;
       setIndex(wrap3(target, count));
-      const from = position, distance2 = target - from;
-      const curve = springFrom(SPRING_SLIDE, distance2 * step, speed * step);
+      const from = position, distance3 = target - from;
+      const curve = springFrom(SPRING_SLIDE, distance3 * step, speed * step);
       const start = window.performance.now();
       function tick2(now3) {
         const elapsed = now3 - start;
-        if (!distance2 || elapsed >= curve.duration || reducedEffects() || !window.requestAnimationFrame) {
+        if (!distance3 || elapsed >= curve.duration || reducedEffects() || !window.requestAnimationFrame) {
           target = position = wrap3(target, count);
           speed = animation = 0;
         } else {
-          position = from + distance2 * curve.progress(elapsed);
-          speed = distance2 * curve.speed(elapsed);
+          position = from + distance3 * curve.progress(elapsed);
+          speed = distance3 * curve.speed(elapsed);
           animation = window.requestAnimationFrame(tick2);
         }
         paint();
@@ -129891,8 +129652,8 @@ function normalizeAnnouncement(raw, { strict = false, index = 0 } = {}) {
   }
   const platforms = normalizeStringEnumList(raw.platforms, ANNOUNCEMENT_PLATFORMS, { strict, field: "platforms", context: entryCtx });
   if (platforms === null) return null;
-  const channels2 = normalizeStringEnumList(raw.channels, ANNOUNCEMENT_CHANNELS, { strict, field: "channels", context: entryCtx });
-  if (channels2 === null) return null;
+  const channels3 = normalizeStringEnumList(raw.channels, ANNOUNCEMENT_CHANNELS, { strict, field: "channels", context: entryCtx });
+  if (channels3 === null) return null;
   let minVersion;
   if (raw.minVersion !== void 0) {
     minVersion = cleanSemver(raw.minVersion);
@@ -129941,7 +129702,7 @@ function normalizeAnnouncement(raw, { strict = false, index = 0 } = {}) {
       rawSeverity
     ),
     ...platforms ? { platforms } : {},
-    ...channels2 ? { channels: channels2 } : {},
+    ...channels3 ? { channels: channels3 } : {},
     ...minVersion ? { minVersion } : {},
     ...maxVersion ? { maxVersion } : {},
     locales
@@ -130611,16 +130372,16 @@ var DIALOG_EXIT_MS = 160;
 var BUSY_PHASES = /* @__PURE__ */ new Set(["checking", "downloading", "verifying", "installing"]);
 function snapshotStore(initial) {
   let value = initial;
-  const listeners6 = /* @__PURE__ */ new Set();
+  const listeners7 = /* @__PURE__ */ new Set();
   return {
     getSnapshot: () => value,
     subscribe: (listener) => {
-      listeners6.add(listener);
-      return () => listeners6.delete(listener);
+      listeners7.add(listener);
+      return () => listeners7.delete(listener);
     },
     set: (next) => {
       value = typeof next === "function" ? next(value) : next;
-      for (const listener of [...listeners6]) listener();
+      for (const listener of [...listeners7]) listener();
     }
   };
 }
@@ -130964,7 +130725,7 @@ function sectionOfRoute(page, id, registered) {
   return void 0;
 }
 function settingsShellMirror({ actions, ui, sections }) {
-  const listeners6 = /* @__PURE__ */ new Set();
+  const listeners7 = /* @__PURE__ */ new Set();
   let live2 = true;
   let staged;
   let mirror2;
@@ -130987,7 +130748,7 @@ function settingsShellMirror({ actions, ui, sections }) {
     const next = derive();
     if (mirror2 !== void 0 && next.open === mirror2.open && next.activeId === mirror2.activeId) return;
     mirror2 = next;
-    for (const listener of Array.from(listeners6)) {
+    for (const listener of Array.from(listeners7)) {
       try {
         listener();
       } catch {
@@ -131035,9 +130796,9 @@ function settingsShellMirror({ actions, ui, sections }) {
   return {
     getSnapshot: () => mirror2,
     subscribe: (listener) => {
-      listeners6.add(listener);
+      listeners7.add(listener);
       return () => {
-        listeners6.delete(listener);
+        listeners7.delete(listener);
       };
     },
     actions: mirrorActions,
@@ -131045,7 +130806,7 @@ function settingsShellMirror({ actions, ui, sections }) {
       live2 = false;
       offUi();
       offSections();
-      listeners6.clear();
+      listeners7.clear();
     }
   };
 }
@@ -138180,7 +137941,7 @@ function followsCleanPart(owner, parts, sessionId) {
   const index = sessionId === owner.sessionId ? parts.length : parts.indexOf(sessionId);
   return index > 0 && owner.cleanParts.includes(parts[index - 1]);
 }
-function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSession, useActivity, useMemoryNews, useTurnClock, useUi, useLive: useLive3, useWork, useUserQuestions, useCards, useBrowserHolds, useBrowserPages, useComputer, useFrame, useSidebarPref, useStore, useConversationViews, useConnection, onReconnect, selectView, actions, PendingLearning: PendingLearning2, todos, dockOwnsForegroundApprovals = false, CleanHistory }) {
+function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSession, useActivity, useMemoryNews, useTurnClock, useUi, useLive: useLive3, useWork, useUserQuestions, useCards, useBrowserHolds, useBrowserPages, useComputer, useFrame, useSidebarPref, useStore, useConversationViews, useConnection, onReconnect, selectView, actions, PendingLearning: PendingLearning2, todos, dockOwnsForegroundApprovals = false, CleanHistory, screenShare = null, screenShareState = null, screenSharePod = null }) {
   const roster = useRoster((value) => value);
   const selectedView = useStore?.((state) => state.view);
   const away = useConversationViews?.((views) => views.some((view2) => view2.id === selectedView && view2.id !== "chat")) === true && typeof selectView === "function";
@@ -138401,6 +138162,7 @@ function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSe
   const memberWorkExpandable = memberWorkItems > 1;
   const hasComputerLeases = useComputer?.((live2) => computerLeasesOf(live2).total > 0) === true;
   const showComputer = !away && !globalThis.dsBotApp?.computer && hasComputerLeases;
+  const showScreenShare = Boolean(screenShareState && subjectId && screenShareState.chatId === subjectId && !away && (screenShareState.phase === "live" || screenShareState.phase === "paused"));
   const voiceTarget = useUi((state) => state.voice);
   const liveVoiceSelected = isSameLiveTarget(roster, sessionId, voiceTarget);
   const showLiveVoice = !away && room2 === void 0 && liveVoiceSelected;
@@ -138420,7 +138182,7 @@ function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSe
   const pendingWorkers = !away && (room2 ? currentPart(room2) : bot?.sessionId) === sessionId ? workerOwner?.workers?.filter(isWorkerPending).length ?? 0 : 0;
   const [openExtraPod, setOpenExtraPod] = (0, import_react144.useState)(null);
   const externalPodOpen = goalOpen || goalCompose || approvalOpen;
-  const activeExtraPod = !externalPodOpen && openExtraPod?.sessionId === sessionId ? openExtraPod.id : null;
+  const activeExtraPod = !externalPodOpen && openExtraPod && openExtraPod.sessionId === sessionId ? openExtraPod.id : null;
   (0, import_react144.useEffect)(() => {
     if (openExtraPod !== null && openExtraPod.sessionId !== sessionId) setOpenExtraPod(null);
   }, [openExtraPod, sessionId]);
@@ -138430,7 +138192,8 @@ function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSe
     else if (activeExtraPod === "computer" && !showComputer) setOpenExtraPod(null);
     else if (activeExtraPod === "live-voice" && !showLiveVoice) setOpenExtraPod(null);
     else if (activeExtraPod === "member-work" && !memberWorkExpandable) setOpenExtraPod(null);
-  }, [activeExtraPod, showLearning, showTodos, showComputer, showLiveVoice, memberWorkExpandable]);
+    else if (activeExtraPod === "screen-share" && !showScreenShare) setOpenExtraPod(null);
+  }, [activeExtraPod, showLearning, showTodos, showComputer, showLiveVoice, memberWorkExpandable, showScreenShare]);
   (0, import_react144.useEffect)(() => {
     if (externalPodOpen) setOpenExtraPod(null);
   }, [externalPodOpen]);
@@ -138448,8 +138211,19 @@ function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSe
   const computerOpen = activeExtraPod === "computer" && showComputer;
   const liveVoiceOpen = activeExtraPod === "live-voice" && showLiveVoice;
   const memberWorkOpen = activeExtraPod === "member-work" && memberWorkExpandable;
+  const screenShareOpen = activeExtraPod === "screen-share" && showScreenShare;
   const extraPods = [
     connStatus ? { id: "connection", node: (0, import_react144.createElement)(ConnectionIslandPod, { status: connStatus, onReconnect }), open: false } : null,
+    showScreenShare && screenSharePod ? {
+      id: "screen-share",
+      node: (0, import_react144.createElement)(screenSharePod, {
+        controller: screenShare,
+        snapshot: screenShareState,
+        open: screenShareOpen,
+        onClick: () => toggleExtraPod("screen-share")
+      }),
+      open: screenShareOpen
+    } : null,
     showLiveVoice ? {
       id: "live-voice",
       node: (0, import_react144.createElement)(LiveVoicePod, {
@@ -138521,7 +138295,7 @@ function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSe
       count: memberWorkItems
     } : null
   ].filter(Boolean);
-  const extraOpen = learningOpen || todoOpen || computerOpen || liveVoiceOpen || memberWorkOpen;
+  const extraOpen = learningOpen || todoOpen || computerOpen || liveVoiceOpen || memberWorkOpen || screenShareOpen;
   const showIsland = showGoal || showApprovals || extraPods.length > 0;
   (0, import_react144.useEffect)(() => {
     if (approvalOpen && !showApprovals) actions.closeApproval?.();
@@ -138849,6 +138623,7 @@ var steerQueued = async (session, steerBatch) => {
 var import_react145 = require("react");
 var import_react_dom22 = require("react-dom");
 init_i18n();
+var ScreenShareMonitorIcon = lineIcon(["M3.5 4.5h13A1.5 1.5 0 0 1 18 6v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 13V6a1.5 1.5 0 0 1 1.5-1.5z", "M8 17.5h4", "M10 14.5v3"]);
 var speechApi2 = () => window.SpeechRecognition ?? window.webkitSpeechRecognition;
 var desktopShell = () => {
   const scope = typeof window === "undefined" ? globalThis : window;
@@ -139386,7 +139161,7 @@ function menuIcons(roster) {
     return Icon;
   };
 }
-function ComposerPlus({ sessionId, inputActions, useInput, useSession, useRoster, actions }) {
+function ComposerPlus({ sessionId, inputActions, useInput, useSession, useRoster, actions, onShareScreen = null, screenSharePending = false }) {
   const roster = useRoster((value) => value);
   const enterToSend = sendsOnEnter(roster.prefs);
   const isRoom = Boolean(roster.roomsById?.[sessionId]);
@@ -139518,6 +139293,12 @@ function ComposerPlus({ sessionId, inputActions, useInput, useSession, useRoster
         "data-leaving": leaving || void 0
       },
       shown.files ? (0, import_react145.createElement)("button", { type: "button", role: "menuitem", onClick: attach }, (0, import_react145.createElement)(PaperclipIcon), (0, import_react145.createElement)("span", { className: "bt-menu-label" }, t("Add files"))) : null,
+      onShareScreen ? (0, import_react145.createElement)("button", { type: "button", role: "menuitem", disabled: Boolean(screenSharePending), onClick: () => {
+        if (!screenSharePending) {
+          setOpen(null);
+          onShareScreen();
+        }
+      } }, (0, import_react145.createElement)(ScreenShareMonitorIcon), (0, import_react145.createElement)("span", { className: "bt-menu-label" }, t("Share screen"))) : null,
       canReference ? (0, import_react145.createElement)("button", { type: "button", role: "menuitem", onMouseDown: keepComposerFocus, onClick: reference }, (0, import_react145.createElement)(ChatsIcon), (0, import_react145.createElement)("span", { className: "bt-menu-label" }, t("Reference a chat"))) : null,
       canSetGoal(room2, roster) ? (0, import_react145.createElement)("button", { type: "button", role: "menuitem", onClick: goal }, (0, import_react145.createElement)(GoalIcon), (0, import_react145.createElement)("span", { className: "bt-menu-label" }, t("Set a goal"))) : null,
       (0, import_react145.createElement)("button", { type: "button", role: "menuitem", onClick: schedule }, (0, import_react145.createElement)(ClockIcon), (0, import_react145.createElement)("span", { className: "bt-menu-label" }, t("Scheduled task")))
@@ -143064,12 +142845,25 @@ function putBackText({ block, inputActions, draft = "" }) {
   inputActions.setDraft?.(`${draft}${text}`);
   return true;
 }
-function PasteCard2({ text, onPutBack, onRemove }) {
+function PasteCard2({ text, status = "ready", error = "", onRetry, retryLabel, retryAriaLabel, onPutBack, onRemove }) {
+  const isError = status === "error";
   return (0, import_react156.createElement)(
     "div",
-    { className: "bt-paste-card" },
+    {
+      className: "bt-paste-card",
+      "data-status": status !== "ready" ? status : void 0,
+      title: isError && error ? error : void 0
+    },
     (0, import_react156.createElement)("span", { className: "bt-paste-icon", "aria-hidden": true }, (0, import_react156.createElement)(TextIcon)),
     (0, import_react156.createElement)("span", { className: "bt-paste-label" }, t("Pasted text · {count} characters", { count: visibleCharCount(text).toLocaleString() })),
+    isError && error ? (0, import_react156.createElement)("span", { className: "bt-paste-err", role: "status" }, error) : null,
+    isError && typeof onRetry === "function" ? (0, import_react156.createElement)("button", {
+      type: "button",
+      className: "bt-paste-put",
+      "aria-label": retryAriaLabel || retryLabel || t("Try again"),
+      title: error || retryAriaLabel || retryLabel || t("Try again"),
+      onClick: onRetry
+    }, retryLabel || t("Try again")) : null,
     onPutBack === void 0 ? null : (0, import_react156.createElement)("button", {
       type: "button",
       className: "bt-paste-put",
@@ -143091,6 +142885,8 @@ var PASTE_CSS = `
 .bt-paste-list{display:flex;flex-direction:column;gap:6px;width:100%;box-sizing:border-box;padding:8px 10px 0}
 .bt-nc-card .bt-paste-list{flex:0 0 100%;padding:4px 4px 2px}
 .bt-paste-card{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 5px 4px 10px;border:.5px solid var(--bt-line-2);border-radius:12px;background:var(--bt-main);color:var(--bt-ink);font:inherit;font-size:13px;line-height:18px}
+.bt-paste-card[data-status=error]{border-color:var(--bt-danger)}
+.bt-paste-err{flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--bt-danger)}
 .bt-paste-icon{flex:none;display:inline-flex;width:16px;height:16px;color:var(--bt-ink-3)}
 .bt-paste-label{min-width:0;flex:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-paste-put{flex:none;border:0;border-radius:8px;background:none;color:var(--bt-accent);font:inherit;font-size:13px;line-height:18px;padding:4px 6px;cursor:pointer}
@@ -146526,7 +146322,7 @@ var POLL_MS3 = 2e3;
 var BACKOFF_MAX_MS = 3e4;
 var MERGE_MS = 400;
 function createFileSession(read) {
-  const listeners6 = /* @__PURE__ */ new Set();
+  const listeners7 = /* @__PURE__ */ new Set();
   let state = { status: "loading", text: null, revision: null, base: null, baseRevision: null, reviewed: false, error: null, truncated: false, updatedAt: 0 };
   let order = 0;
   let applied = 0;
@@ -146534,7 +146330,7 @@ function createFileSession(read) {
   let running = null;
   const publish2 = (next) => {
     state = { ...state, ...next };
-    for (const listener of listeners6) listener();
+    for (const listener of listeners7) listener();
   };
   const classify2 = (error) => {
     const code = String(error?.code ?? "");
@@ -146580,8 +146376,8 @@ function createFileSession(read) {
   return {
     getSnapshot: () => state,
     subscribe: (listener) => {
-      listeners6.add(listener);
-      return () => listeners6.delete(listener);
+      listeners7.add(listener);
+      return () => listeners7.delete(listener);
     },
     poll,
     markReviewed: () => {
@@ -146591,7 +146387,7 @@ function createFileSession(read) {
     // The wait before the next read: the tick, stretched after misses.
     delay: () => Math.min(POLL_MS3 * 2 ** Math.min(failures, 4), BACKOFF_MAX_MS),
     stop: () => {
-      listeners6.clear();
+      listeners7.clear();
     }
   };
 }
@@ -147766,42 +147562,27 @@ function rectsOverlap(a, b2) {
   return a.width > 0 && a.height > 0 && b2.width > 0 && b2.height > 0 && a.left < b2.right && a.right > b2.left && a.top < b2.bottom && a.bottom > b2.top;
 }
 
-// src/client/browser-preview.js
-var PREVIEW_VIEWPORTS = [
-  ["fit", null],
-  ["desktop", 1280],
-  ["tablet", 768],
-  ["phone", 390]
-];
-var PREVIEW_APPEARANCES = ["system", "light", "dark"];
-var PREVIEW_ZOOMS = [100, 150, 200];
-var CONSOLE_ERRORS_VISIBLE_LIMIT = 8;
-function sanitizePreviewUrl(rawUrl) {
-  if (typeof rawUrl !== "string") return "";
-  const trimmed2 = rawUrl.trim();
-  if (trimmed2 === "") return "";
-  try {
-    const parsed = new URL(trimmed2);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
-    return `${parsed.origin}${parsed.pathname}`;
-  } catch {
-    return "";
-  }
+// src/shared/sidebar-link-url.js
+var LOOPBACK2 = /* @__PURE__ */ new Set(["localhost", "0.0.0.0", "[::1]", "[::]", "[::ffff:7f00:1]", "[::ffff:0:0]"]);
+var MENTION_HOSTS = /* @__PURE__ */ new Set(["bots.local", "bot.mention.invalid"]);
+var hostName = (url) => url.hostname.replace(/\.$/u, "").toLowerCase();
+function isAppHost(url, origin) {
+  if (!URL.canParse(origin)) return false;
+  const base = new URL(origin);
+  if (url.port !== base.port) return false;
+  const name = hostName(url).replace(/%[^\]]+(?=\]$)/u, "");
+  return name === hostName(base) || LOOPBACK2.has(name) || name.endsWith(".localhost") || name.startsWith("127.") || /^\[::(?:ffff:(?:0:)?)?(?:7f[0-9a-f]{2}:[0-9a-f]{1,4}|0:0)\]$/u.test(name);
 }
-function sanitizeErrorSource2(rawSource) {
-  if (typeof rawSource !== "string") return "";
-  const trimmed2 = rawSource.trim();
-  if (trimmed2 === "") return "";
-  if (/^https?:\/\//i.test(trimmed2)) return sanitizePreviewUrl(trimmed2);
-  return trimmed2.split(/[?#]/)[0];
+var credentialFree = (url) => url.username === "" && url.password === "";
+function isBlockedSidebarAddress(url, origin) {
+  return !credentialFree(url) || isAppHost(url, origin) || isMetadataHost(url.hostname);
 }
-function nextAppearance(current2) {
-  const index = PREVIEW_APPEARANCES.indexOf(current2);
-  return PREVIEW_APPEARANCES[(index + 1) % PREVIEW_APPEARANCES.length];
-}
-function nextZoom(current2) {
-  const index = PREVIEW_ZOOMS.indexOf(Number(current2));
-  return PREVIEW_ZOOMS[(index + 1) % PREVIEW_ZOOMS.length];
+function sidebarLinkUrl(raw, origin) {
+  if (!URL.canParse(origin) || typeof raw !== "string" || /[\u0000-\u001f\u007f]/u.test(raw)) return null;
+  const text = raw.trim();
+  if (!/^https?:\/\//iu.test(text) || !URL.canParse(text)) return null;
+  const url = new URL(text);
+  return !MENTION_HOSTS.has(hostName(url)) && !isBlockedSidebarAddress(url, origin) ? url.href : null;
 }
 function isLoopbackIpv4(host) {
   const match = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
@@ -147832,6 +147613,142 @@ function isLocalPreviewUrl(rawUrl) {
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (host === "localhost" || host.endsWith(".localhost") || host === "::1" || host === "0.0.0.0" || isLoopbackIpv4(host)) return true;
   return isPrivateLanIpv4(host) && parsed.port !== "" && parsed.port !== "80" && parsed.port !== "443";
+}
+
+// src/client/browser-preview.js
+var PREVIEW_VIEWPORTS = [
+  ["fit", null],
+  ["desktop", 1280],
+  ["tablet", 768],
+  ["phone", 390]
+];
+var PREVIEW_APPEARANCES = ["system", "light", "dark"];
+var PREVIEW_ZOOMS = [100, 150, 200];
+var CONSOLE_ERRORS_VISIBLE_LIMIT = 8;
+function sanitizePreviewUrl(rawUrl) {
+  if (typeof rawUrl !== "string") return "";
+  const trimmed2 = rawUrl.trim();
+  if (trimmed2 === "") return "";
+  try {
+    const parsed = new URL(trimmed2);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return "";
+  }
+}
+function sanitizeErrorSource2(rawSource) {
+  if (typeof rawSource !== "string") return "";
+  const trimmed2 = rawSource.trim();
+  if (trimmed2 === "") return "";
+  if (/^https?:\/\//i.test(trimmed2)) return sanitizePreviewUrl(trimmed2);
+  return trimmed2.split(/[?#]/)[0];
+}
+var WEB_SELECTION_SCRIPT = `(${function() {
+  const headings = "h1, h2, h3, h4, h5, h6";
+  const blocks2 = `p, li, blockquote, pre, td, th, ${headings}`;
+  const docOf = (win) => {
+    if (win === window) return document;
+    try {
+      return win?.document ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const urlOf = (win) => {
+    let href = "";
+    try {
+      href = (win === window ? location : win?.location)?.href || "";
+    } catch {
+      href = "";
+    }
+    return /^https?:\/\//i.test(href) ? href : location.href;
+  };
+  const readFrom = (win) => {
+    const doc = docOf(win);
+    if (!doc) return null;
+    let selection;
+    try {
+      selection = win.getSelection?.();
+    } catch {
+      return null;
+    }
+    const text = selection?.toString().trim();
+    if (!text || !selection.rangeCount) return null;
+    const range = selection.getRangeAt(0);
+    let first = 0;
+    let last = 0;
+    try {
+      const list = Array.from(doc.querySelectorAll(blocks2)).filter((block) => !block.querySelector(blocks2));
+      for (const [index, block] of list.entries()) {
+        if (!range.intersectsNode(block)) continue;
+        const slice = range.cloneRange();
+        const end = block.childNodes.length;
+        if (range.comparePoint(block, 0) >= 0) slice.setStart(block, 0);
+        if (range.comparePoint(block, end) <= 0) slice.setEnd(block, end);
+        if (!slice.toString().trim()) continue;
+        first ||= index + 1;
+        last = index + 1;
+      }
+    } catch {
+      first = 0;
+      last = 0;
+    }
+    let headingText;
+    try {
+      const heading = Array.from(doc.querySelectorAll(headings)).findLast((node) => node === range.startContainer || node.contains(range.startContainer) || range.comparePoint(node, 0) < 0);
+      headingText = heading?.textContent;
+    } catch {
+      headingText = void 0;
+    }
+    return { text, url: urlOf(win), first, last, heading: headingText };
+  };
+  const seen = /* @__PURE__ */ new Set();
+  const inspect = (win) => {
+    if (!win || seen.has(win)) return null;
+    seen.add(win);
+    const doc = docOf(win);
+    if (!doc) return null;
+    const active = doc.activeElement;
+    const activeTag = active?.tagName?.toUpperCase?.();
+    if (activeTag === "IFRAME" || activeTag === "FRAME") {
+      try {
+        const hit = inspect(active.contentWindow);
+        if (hit) return hit;
+      } catch {
+      }
+    }
+    const direct = readFrom(win);
+    if (direct) return direct;
+    const frames = doc.querySelectorAll?.("iframe, frame") ?? [];
+    for (const frame3 of frames) {
+      try {
+        const hit = inspect(frame3.contentWindow);
+        if (hit) return hit;
+      } catch {
+      }
+    }
+    return null;
+  };
+  return inspect(window);
+}})()`;
+function webPreviewQuote(selection) {
+  const source = sanitizePreviewUrl(selection?.url);
+  if (!source || typeof selection.text !== "string" || !selection.text.trim()) return null;
+  const { first, last } = selection;
+  const start = Number.isSafeInteger(first) && first > 0 ? first : null;
+  const end = start !== null && Number.isSafeInteger(last) && last >= start ? last : null;
+  const block = start && end > start ? `Text blocks ${start}–${end}` : start ? `Text block ${start}` : "";
+  const heading = typeof selection.heading === "string" ? selection.heading.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+  return { text: selection.text, source, location: [heading, block].filter(Boolean).join(" · ") };
+}
+function nextAppearance(current2) {
+  const index = PREVIEW_APPEARANCES.indexOf(current2);
+  return PREVIEW_APPEARANCES[(index + 1) % PREVIEW_APPEARANCES.length];
+}
+function nextZoom(current2) {
+  const index = PREVIEW_ZOOMS.indexOf(Number(current2));
+  return PREVIEW_ZOOMS[(index + 1) % PREVIEW_ZOOMS.length];
 }
 var ELEMENT_PICKER_CANCEL_SCRIPT = `(() => {
   try {
@@ -148849,7 +148766,7 @@ function shouldCheckBrowserCover(records) {
     return hasOverlayNode(record.addedNodes) || hasOverlayNode(record.removedNodes);
   });
 }
-function BrowserView({ bot, ownerId, sessionId, tabId, leaving, landed, actions, useBrowserPages, hold, browserSlot }) {
+function BrowserView({ bot, ownerId, sessionId, tabId, leaving, landed, readOnly = false, actions, useBrowserPages, hold, browserSlot }) {
   const browserId = ownerId ?? bot?.id ?? "";
   const targetSessionId = sessionId ?? bot?.id ?? ownerId ?? "";
   const page = useBrowserPages((pages) => pages[tabId ?? ""]) ?? EMPTY_PAGE2;
@@ -148870,6 +148787,7 @@ function BrowserView({ bot, ownerId, sessionId, tabId, leaving, landed, actions,
   const [picked, setPicked] = (0, import_react169.useState)(null);
   const [pickedNote, setPickedNote] = (0, import_react169.useState)("");
   const [errorsOpen, setErrorsOpen] = (0, import_react169.useState)(false);
+  const quoteRequest = (0, import_react169.useRef)(null);
   const viewport2 = page.previewViewport ?? localPreview.viewport ?? "fit";
   const appearance = page.previewAppearance ?? localPreview.appearance ?? "system";
   const zoom = page.previewZoom ?? localPreview.zoom ?? 100;
@@ -148905,6 +148823,23 @@ function BrowserView({ bot, ownerId, sessionId, tabId, leaving, landed, actions,
   const importStageKey = flow === null ? null : flow === "menu" ? "menu" : flow.stage;
   useMorph(importBoxRef, importStageKey);
   const canPickElement = typeof actions.browserExecute === "function" && Boolean(pageUrl) && !page.error && !page.loading && flow === null;
+  const canQuote = canPickElement && !readOnly && !picking && !leaving && Boolean(targetSessionId && sanitizePreviewUrl(pageUrl)) && typeof actions.attachPreviewQuote === "function";
+  (0, import_react169.useLayoutEffect)(() => () => {
+    quoteRequest.current = null;
+  }, [tabId, pageUrl, targetSessionId, canQuote]);
+  const quoteSelection = async () => {
+    const request2 = {};
+    quoteRequest.current = request2;
+    try {
+      const selection = await actions.browserExecute(tabId, WEB_SELECTION_SCRIPT);
+      if (quoteRequest.current !== request2) return;
+      const excerpt = webPreviewQuote(selection);
+      if (excerpt) await actions.attachPreviewQuote(targetSessionId, excerpt);
+      else actions.notice?.(t("Select text"));
+    } catch (error) {
+      if (quoteRequest.current === request2) actions.reportError?.(error, "browser-preview-quote");
+    }
+  };
   const canPreviewControl = Boolean(pageUrl) && !page.error && flow === null;
   const previewOpen = previewOverride !== null ? previewOverride : isLocalPreview;
   const showPreviewBar = canPreviewControl && previewOpen;
@@ -149216,6 +149151,14 @@ function BrowserView({ bot, ownerId, sessionId, tabId, leaving, landed, actions,
           }
         })
       ),
+      canQuote ? (0, import_react169.createElement)("button", {
+        type: "button",
+        className: "bt-icon-btn",
+        "aria-label": t("Quote"),
+        title: t("Quote"),
+        onMouseDown: (event) => event.preventDefault(),
+        onClick: quoteSelection
+      }, (0, import_react169.createElement)(QuoteIcon)) : null,
       canPickElement && !showPreviewBar ? (0, import_react169.createElement)("button", {
         type: "button",
         className: "bt-icon-btn bt-browser-pick-btn",
@@ -149955,7 +149898,7 @@ function BotPanel({ pane, leaving, covered, room: room2, overlay, roster, action
         })
       );
     }),
-    view === "worker" ? null : view === "workspace" ? !hasWs ? (0, import_react169.createElement)("div", { key: "workspace-empty", className: "bt-panel-view bt-panel-workspace" }) : null : view === "browser" && browserOwner ? (0, import_react169.createElement)(BrowserView, { key: `browser:${active}`, bot, ownerId: browserOwner, sessionId: pane.id, tabId: active, leaving, landed: landed && !settling, actions, useBrowserPages, hold, browserSlot: roster.plugins?.slots?.browser }) : fileTab && typeof activeFileApp?.render === "function" ? activeFileApp.render({ tab: fileTab, mode: fileTab.mode, onMode: setMode, visible: !leaving, actions: panelActions, openFile, roster, subject: pane.id }) : customSideApp ? (0, import_react169.createElement)("div", { key: `side-app:${customSideApp.id}`, className: "bt-panel-view" }, customSideApp.render({ subject: pane.id, roster, actions: panelActions, visible: !leaving, useSessions, useSessionStatus })) : view === "side" && sideChat ? (0, import_react169.createElement)("div", { key: `side:${sideChat.id}`, className: "bt-panel-view" }, (0, import_react169.createElement)(SideChatView, { subject: pane.id, chat: sideChat, roster, actions: panelActions })) : hasSubjectDetails || workspace === void 0 ? (0, import_react169.createElement)(
+    view === "worker" ? null : view === "workspace" ? !hasWs ? (0, import_react169.createElement)("div", { key: "workspace-empty", className: "bt-panel-view bt-panel-workspace" }) : null : view === "browser" && browserOwner ? (0, import_react169.createElement)(BrowserView, { key: `browser:${active}`, bot, ownerId: browserOwner, sessionId: pane.id, tabId: active, leaving, landed: landed && !settling, readOnly: Boolean(roster.readOnly), actions, useBrowserPages, hold, browserSlot: roster.plugins?.slots?.browser }) : fileTab && typeof activeFileApp?.render === "function" ? activeFileApp.render({ tab: fileTab, mode: fileTab.mode, onMode: setMode, visible: !leaving, actions: panelActions, openFile, roster, subject: pane.id }) : customSideApp ? (0, import_react169.createElement)("div", { key: `side-app:${customSideApp.id}`, className: "bt-panel-view" }, customSideApp.render({ subject: pane.id, roster, actions: panelActions, visible: !leaving, useSessions, useSessionStatus })) : view === "side" && sideChat ? (0, import_react169.createElement)("div", { key: `side:${sideChat.id}`, className: "bt-panel-view" }, (0, import_react169.createElement)(SideChatView, { subject: pane.id, chat: sideChat, roster, actions: panelActions })) : hasSubjectDetails || workspace === void 0 ? (0, import_react169.createElement)(
       "div",
       { key: `details:${subjectId}:${pane.renaming ? "rename" : ""}:${pane.tab ?? ""}`, className: "bt-panel-view" },
       (0, import_react169.createElement)(DetailsDrawer, {
@@ -150631,6 +150574,13 @@ function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useActivity
   const releaseNotesPendingHere = roster.ready === true && !roster.readOnly && rnCurrent !== null && rnPending.length > 0 && settledClaimVersion !== rnCurrent && typeof actions.claimReleaseNotes === "function";
   const showNotice = roster.ready === true && roster.telemetryPrompt === true && !noticeDismissed && !settings && !ui.settings && !ui.signIn && !owner && !ui.newChat && !ui.palette && !ui.inbox && !ui.exchange && !ui.groupSearch && !ui.groupActivity && !ui.shortcuts && !opening && !ui.releaseNotes && !releaseNotesOpen && !releaseNotesTarget && !releaseNotesPendingHere && !ui.announcements && !announcementsOpen && !announcementsTarget;
   const [noticeOpen, noticeLeaving] = useLinger(showNotice ? "notice" : null, DIALOG_EXIT_MS2);
+  const localModalOpen = Boolean(autoReleaseNotes || announcementsOpen || noticeOpen);
+  (0, import_react172.useEffect)(() => {
+    actions.setOverlayModal?.(localModalOpen);
+    return () => {
+      if (localModalOpen) actions.setOverlayModal?.(false);
+    };
+  }, [actions, localModalOpen]);
   const canAutoRelease = roster.ready === true && !roster.readOnly && pageVisible && rnCurrent !== null && rnPending.length > 0 && !settings && !ui.settings && !ui.signIn && !owner && !ui.newChat && !ui.inbox && !ui.palette && !ui.groupSearch && !ui.exchange && !ui.groupActivity && !ui.shortcuts && !opening && !noticeOpen && !ui.releaseNotes && !ui.announcements && !announcementsOpen && autoReleaseNotes === null && claimedVersionRef.current !== rnCurrent && typeof actions.claimReleaseNotes === "function";
   (0, import_react172.useEffect)(() => {
     if (!canAutoRelease) return void 0;
@@ -154272,7 +154222,7 @@ ${rules.join("\n")}` : rules.join("\n");
       priority: BOT_PRIORITY
     }, function DeepViewFenceSlot(props) {
       const sessionId = props.sessionId ?? props.session?.id ?? props.face?.sessionId;
-      return (0, import_react176.createElement)(DeepViewFence, { ...props, sessionId, t: engineT, Markdown: import_dsh_client_ui_primitives.MarkdownText });
+      return (0, import_react176.createElement)(DeepViewFence, { ...props, Dialog, sessionId, t: engineT, Markdown: import_dsh_client_ui_primitives.MarkdownText });
     }))),
     ...DEEP_VIEW_HTML_FENCE_LANGUAGES.map((fenceLang) => () => ctx.slots.inject("conversation.chat.markdown.fence", () => ctx.slots.register({
       name: "conversation.chat.markdown.fence",

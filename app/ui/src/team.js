@@ -900,6 +900,12 @@ export function createTeam({ onPluginsChange } = {}) {
     extra: {
       ...classic.extraActions,
       uploadAttachment: (file, opts) => uploadAttachmentHttp(file, opts),
+      attachPreviewQuote: async (sessionId, excerpt) => {
+        if (roster.getSnapshot().readOnly) return actions.notice(t('Read-only'))
+        const mod = await import('./preview-quote.js').catch(() => null)
+        if (!mod) return actions.notice(t(roster.getSnapshot().readOnly ? 'Read-only' : 'Failed to load'))
+        mod.dispatchPreviewQuote({ sessionId, excerpt, roster, chat, actions, currentPart, t })
+      },
       refreshLocale: () => pull().catch(() => {}),
       openShortcuts: () => ui.set(state => ({ ...state, shortcuts: true, menu: null, palette: null, groupSearch: null })),
       closeShortcuts: () => ui.set(state => (state.shortcuts ? { ...state, shortcuts: false } : state)),
@@ -1535,5 +1541,9 @@ export function createTeam({ onPluginsChange } = {}) {
     browserTabs: () => browserTabs.getSnapshot(),
     history: () => sessionHistory.snapshot(),
   }
-  return { actions, hooks, snapshots, sessionHook, chat, classic, start, attachDshSessionServices }
+  return {
+    actions, hooks, snapshots, sessionHook, chat, classic, start, attachDshSessionServices,
+    // Live stores the sidebar-link chunk subscribes to after it loads.
+    linkSources: { roster, ui, shown, surface },
+  }
 }

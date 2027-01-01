@@ -73,6 +73,7 @@ function closeCoveringOverlays(actions) {
   actions.closeSignIn?.()
   actions.closeInbox?.()
   actions.closeOverlay?.()
+  actions.setOverlayModal?.(false)
 }
 
 function LoadedSignal({ onLoaded, onMounted }) {

@@ -11,7 +11,8 @@ import { runningEnterMode } from './enter-key.js'
 import { t } from './i18n.js'
 import { ROOM_MODES, shownMode } from './room-modes.js'
 import { entityEntries, settingEntries, searchHits } from './settings-palette.js'
-import { effectsOf, flatWidthOf, layoutOf, MESSAGE_WIDTH, moveBasics, thinkingShown, themesOf, widthOf } from './themes.js'
+import { effectsOf, flatWidthOf, layoutOf, MESSAGE_WIDTH, thinkingShown, themesOf, widthOf } from './themes.js'
+import { moveBasics } from '../shared/theme-editor.js'
 
 // How many rows a half-typed sentence may bring up; a finished request shows all it needs.
 const PREVIEW_ROWS = 5

@@ -16,12 +16,13 @@ import { DotsIcon } from './icons.js'
 import { viewT } from './deep-view-copy.js'
 import { viewUnderTitle } from './deep-view-title.js'
 import { t } from './i18n.js'
+import { Dialog } from './ui/dialog.js'
 import { DeepView, setBlueprintRenderer } from './ui/deep-view.js'
 import { useOptionKeyCount, useOptionKeys } from './ui/deep-view-blocks.js'
 
 const noop = () => {}
 
-const VIEW_UI = { t: viewT, Markdown: MarkdownText }
+const VIEW_UI = { Dialog, t: viewT, Markdown: MarkdownText }
 
 const withUi = Component => props => h(ViewUi.Provider, { value: VIEW_UI }, h(Component, props))
 

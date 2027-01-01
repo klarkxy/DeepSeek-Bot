@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { contrast } from '../src/shared/appearance.js'
-import { deriveThemeMode } from '../src/client/themes.js'
+import { deriveThemeMode } from '../src/shared/theme-editor.js'
 
 // Deriving a whole palette from two colors must never strand the user with unreadable
 // text: the canvas decides the mode, the text aims at 7:1 on it, the surfaces step off

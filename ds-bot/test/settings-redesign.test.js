@@ -3023,3 +3023,66 @@ test('the look shared by settings pages leaves the Usage page as it is', async (
   const { SETTINGS_LOOK_CSS } = await import('../src/client/settings-look.js')
   assert.doesNotMatch(SETTINGS_LOOK_CSS, /\.bt-us[-\s{.>]/)
 })
+
+test('General settings shows the standalone desktop chat link switch and persists it locally', async () => {
+  const code = await loadBundle("export { GeneralPage } from './src/client/settings.js'; export { searchHits } from './src/client/settings-palette.js'; export { writeChatLinkOpening } from './src/client/chat-link-pref.js'")
+  await withGlobals(async () => {
+    const origApp = globalThis.dsBotApp
+    const origStorage = globalThis.localStorage
+    const map = new Map()
+    globalThis.localStorage = {
+      getItem: key => (map.has(key) ? map.get(key) : null),
+      setItem: (key, value) => { map.set(key, String(value)) },
+    }
+    const mount = () => {
+      const harness = makeStatefulReact()
+      const mod = { exports: {} }
+      new Function('module', 'exports', 'require', code)(mod, mod.exports, id => (
+        id === '@deepseek-ai/dsh-client-ui-primitives' ? primitivesStub : id === 'react-dom' ? { createPortal: el => el } : harness.React
+      ))
+      const Component = mod.exports.GeneralPage
+      const actions = { folders: async () => null, setPrefs: () => {} }
+      const render = (roster = baseRoster) => harness.render(harness.React.createElement(Component, { roster, actions, run: r => r, openAdvanced: 0 }))
+      const switchOf = tree => findAll(tree, n => n.props?.role === 'switch' && n.props?.['aria-label'] === 'Open chat links in the sidebar browser')[0]
+      return { mod, harness, render, switchOf }
+    }
+    try {
+      globalThis.dsBotApp = undefined
+      const plugin = mount()
+      const browserRoster = { ...baseRoster, browser: true }
+      assert.equal(plugin.switchOf(plugin.render(browserRoster)), undefined, 'hidden outside the standalone desktop app')
+      assert.equal(plugin.mod.exports.searchHits('open chat links in the sidebar browser', { roster: browserRoster }).some(h => h.id === 'chat-link-opening'), false)
+      plugin.harness.unmount()
+
+      globalThis.dsBotApp = { browser: {}, setSidebarLinkContext() {}, dataLocation: async () => null }
+      const desktop = mount()
+      const hydrated = { ...baseRoster, browser: true }
+      assert.equal(desktop.switchOf(desktop.render()), undefined, 'hidden until browser capability arrives')
+      assert.equal(desktop.mod.exports.searchHits('chat links sidebar', { roster: baseRoster }).some(h => h.id === 'chat-link-opening'), false)
+      const first = desktop.switchOf(desktop.render(hydrated))
+      assert.ok(first, 'visible with the standalone desktop browser bridge')
+      assert.equal(first.props['aria-checked'], true, 'defaults to the sidebar browser')
+      first.props.onClick()
+      const second = desktop.switchOf(desktop.render(hydrated))
+      assert.equal(map.get('ds-bot:chat-link-opening'), 'system')
+      assert.equal(second.props['aria-checked'], false)
+      assert.ok(desktop.mod.exports.searchHits('chat links sidebar', { roster: hydrated }).some(h => h.id === 'chat-link-opening'))
+      assert.equal(desktop.mod.exports.searchHits('chat links sidebar', { roster: { ...baseRoster, browser: false } }).some(h => h.id === 'chat-link-opening'), false)
+      second.props.onClick()
+      assert.equal(map.get('ds-bot:chat-link-opening'), 'sidebar')
+      // Another mounted settings surface (e.g. the search dialog) writes the same preference.
+      desktop.mod.exports.writeChatLinkOpening('system')
+      const synced = desktop.switchOf(desktop.render(hydrated))
+      assert.equal(synced.props['aria-checked'], false, 'mounted GeneralPage follows later preference writes')
+      // Device-local preference stays editable even when the host profile is read-only.
+      const readOnlySwitch = desktop.switchOf(desktop.render({ ...hydrated, readOnly: 'Profile is read-only' }))
+      assert.notEqual(readOnlySwitch.props.disabled, true, 'chat link opening switch stays enabled on read-only profiles')
+      readOnlySwitch.props.onClick()
+      assert.equal(map.get('ds-bot:chat-link-opening'), 'sidebar')
+      desktop.harness.unmount()
+    } finally {
+      globalThis.dsBotApp = origApp
+      globalThis.localStorage = origStorage
+    }
+  })
+})

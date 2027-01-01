@@ -34,7 +34,7 @@ The checkout is mounted at `/app/ds-bot`, and the web profile links to it with
 seconds, which also works with Docker Desktop bind mounts.
 
 - `src/client/`, `src/office/` and `src/shared/`: rebuild `client.js`,
-  `assets/deep-view-rich.js`, `office.js`, and `src/shared/release-notes-generated.js`
+  `assets/deep-view-rich.js`, `assets/deep-view-map.js`, `office.js`, and `src/shared/release-notes-generated.js`
   (the supervisor ignores `release-notes-generated.js` to avoid rebuild loops);
   refresh the browser to load the new bundle.
 - `src/host/`, `src/shared/`, `plugin.js`, `index.js`, `web-search.js`,

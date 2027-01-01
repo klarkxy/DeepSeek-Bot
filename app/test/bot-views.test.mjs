@@ -11,7 +11,7 @@ import { BotViews, formatDiagnosticViews, isBotId, redactDiagnosticUrl } from '.
 // symbolic link to the folder.
 const folderLink = process.platform === 'win32' ? 'junction' : 'dir'
 
-function fixture({ statePath, zoom = 1, ...extra } = {}) {
+function fixture({ statePath, zoom = 1, bootstrap, ...extra } = {}) {
   const changes = []
   const handlers = new Map()
   const views = []
@@ -51,7 +51,7 @@ function fixture({ statePath, zoom = 1, ...extra } = {}) {
     setZoomFactor(factor) { this.zoomFactor = factor }
     setZoomMode(mode) { this.zoomMode = mode }
     setAudioMuted(muted) { this.audioMuted = muted }
-    async loadURL(url) { this.url = url; this.loadedUrls.push(url) }
+    async loadURL(url) { this.url = url; this.loadedUrls.push(url); if (url === 'about:blank') await bootstrap }
     reload() { this.reloadCount += 1 }
     async executeJavaScript(script) { return script }
     setWindowOpenHandler(handler) { this.windowOpenHandler = handler }
@@ -201,6 +201,183 @@ test('CDP relay rejects invalid paths and Origin headers', async t => {
   await closed(badPath)
 })
 
+test('only a canceled download matching an opted-in navigation permits fallback', async t => {
+  let finishBootstrap
+  const bootstrap = new Promise(resolve => { finishBootstrap = resolve })
+  const { manager, handlers, views } = fixture({ bootstrap })
+  t.after(() => manager.dispose())
+  manager.create('a', { tabId: 'A' })
+  const contents = views[0].webContents
+  const url = 'https://example.com/release'
+  const abort = Object.assign(new Error('ERR_ABORTED'), { code: 'ERR_ABORTED' })
+  let prevented = 0
+  const emitDownload = chain => handlers.get('bot:a')(
+    { preventDefault() { prevented += 1 } }, { getURLChain: () => chain }, contents,
+  )
+  let navigationStarted = false
+  contents.loadURL = async () => { navigationStarted = true }
+  const pending = manager.operate('a', 'navigate', { tabId: 'A', url, downloadFallback: true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(navigationStarted, false, 'the initial blank load cannot settle the opted-in navigation')
+  finishBootstrap()
+  await pending
+  assert.equal(navigationStarted, true)
+  for (const chain of [
+    [url, 'https://example.org/release.zip'],
+    ['https://example.com/unrelated.zip'],
+    [url, 'http://169.254.169.254/'],
+    null,
+  ]) {
+    contents.loadURL = async () => {
+      if (chain) emitDownload(chain)
+      throw abort
+    }
+    const nav = manager.operate('a', 'navigate', { tabId: 'A', url: url + '#download', downloadFallback: true })
+    if (chain?.[1] === 'https://example.org/release.zip') assert.equal(await nav, 'download-canceled')
+    else await assert.rejects(nav, /ERR_ABORTED/u)
+  }
+  contents.loadURL = async () => {
+    emitDownload([url])
+    throw abort
+  }
+  await assert.rejects(manager.operate('a', 'navigate', { tabId: 'A', url }), /ERR_ABORTED/u)
+  contents.loadURL = async () => {
+    setImmediate(() => emitDownload([url]))
+    throw abort
+  }
+  assert.equal(await manager.operate('a', 'navigate', { tabId: 'A', url, downloadFallback: true }), 'download-canceled')
+  await assert.rejects(manager.operate('a', 'navigate', {
+    tabId: 'A', url: 'http://169.254.169.254/', downloadFallback: true,
+  }), /This address is not allowed/u)
+  assert.equal(prevented, 5)
+  for (const matched of [true, false]) {
+    contents.loadURL = async () => {
+      if (matched) setImmediate(() => emitDownload([url]))
+      throw Object.assign(new Error('ERR_FAILED'), matched ? { errno: -2 } : { code: 'ERR_FAILED' })
+    }
+    const nav = manager.operate('a', 'navigate', { tabId: 'A', url, downloadFallback: true })
+    if (matched) assert.equal(await nav, 'download-canceled')
+    else await assert.rejects(nav, /ERR_FAILED/u)
+  }
+})
+
+test('a committed download-fallback page resolves at commit while later navigation stays guarded', async t => {
+  const { manager, views } = fixture()
+  t.after(() => manager.dispose())
+  manager.create('a', { tabId: 'A' })
+  const contents = views[0].webContents
+  const url = 'https://example.com/start'
+  for (const [destination, isMainFrame, allowed] of [
+    ['https://example.com/next', false, false],
+    ['http://169.254.169.254/', true, false],
+    ['https://example.com/next', true, true],
+  ]) {
+    let prevented = false
+    contents.loadURL = async () => {
+      contents.emit('did-navigate', {}, url)
+      setImmediate(() => contents.emit('will-frame-navigate', {
+        url: destination,
+        isMainFrame,
+        preventDefault() { prevented = true },
+      }))
+      throw Object.assign(new Error('ERR_ABORTED'), { code: 'ERR_ABORTED' })
+    }
+    const nav = manager.operate('a', 'navigate', { tabId: 'A', url, downloadFallback: true })
+    assert.equal(await nav, true)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(prevented, isMainFrame && !allowed)
+  }
+})
+
+test('download-fallback navigation settles at main-frame commit before loadURL finishes', async t => {
+  const { manager, views } = fixture()
+  t.after(() => manager.dispose())
+  manager.create('a', { tabId: 'A' })
+  const contents = views[0].webContents
+  const url = 'https://example.com/slow'
+  let finishLoad
+  let loadCalled
+  const loadStarted = new Promise(resolve => { loadCalled = resolve })
+  contents.loadURL = () => {
+    loadCalled()
+    return new Promise(resolve => { finishLoad = resolve })
+  }
+  const nav = manager.operate('a', 'navigate', { tabId: 'A', url, downloadFallback: true })
+  await loadStarted
+  let settled = false
+  void nav.then(() => { settled = true }, () => { settled = true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(settled, false, 'a slow document stays pending until its main frame commits')
+  contents.emit('did-navigate', {}, url)
+  assert.equal(await nav, true, 'commit resolves the open without waiting for did-finish-load')
+  finishLoad()
+})
+
+test('download-fallback navigation ignores unrelated did-navigate, tracks redirects, and settles overlapping loads cleanly', async t => {
+  const { manager, views, handlers } = fixture()
+  t.after(() => manager.dispose())
+  manager.create('a', { tabId: 'A' })
+  const contents = views[0].webContents
+
+  // 1. An unrelated did-navigate (e.g. a previous in-flight page committing) must not settle
+  // the new download-fallback navigation before will-download arrives.
+  const fileUrl = 'https://example.com/archive.zip'
+  let loadOneReject
+  contents.loadURL = () => new Promise((_, reject) => { loadOneReject = reject })
+  const nav1 = manager.operate('a', 'navigate', { tabId: 'A', url: fileUrl, downloadFallback: true })
+  await new Promise(resolve => setImmediate(resolve))
+  contents.emit('did-navigate', {}, 'https://unrelated.example/previous')
+  await new Promise(resolve => setImmediate(resolve))
+  let prevented = false
+  handlers.get('bot:a')({ preventDefault() { prevented = true } }, {
+    getURLChain: () => [fileUrl],
+    setSavePath() { assert.fail('download fallback must cancel instead of saving') },
+  }, contents)
+  loadOneReject(Object.assign(new Error('ERR_ABORTED'), { code: 'ERR_ABORTED' }))
+  assert.equal(await nav1, 'download-canceled')
+  assert.equal(prevented, true)
+
+  // 2. An allowed main-frame will-redirect authorizes did-navigate on the redirected URL,
+  // while a subframe will-redirect (isMainFrame=false) does not.
+  const startUrl = 'https://example.com/go'
+  const redirectedUrl = 'https://cdn.example.com/landing'
+  let finishRedirectLoad
+  contents.loadURL = () => new Promise(resolve => { finishRedirectLoad = resolve })
+  const nav2 = manager.operate('a', 'navigate', { tabId: 'A', url: startUrl, downloadFallback: true })
+  await new Promise(resolve => setImmediate(resolve))
+  contents.emit('will-redirect', { preventDefault() {} }, 'https://subframe.example/ad', false, false)
+  contents.emit('did-navigate', {}, 'https://subframe.example/ad')
+  let nav2Settled = false
+  void nav2.then(() => { nav2Settled = true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(nav2Settled, false, 'subframe redirect must not authorize main-frame settlement')
+  contents.emit('will-redirect', { preventDefault() {} }, redirectedUrl, false, true)
+  contents.emit('did-navigate', {}, redirectedUrl)
+  assert.equal(await nav2, true, 'allowed main-frame redirect commits the download-fallback open')
+  finishRedirectLoad()
+
+  // 3. A second navigation immediately supersedes the first as navigation-canceled without clobbering the second.
+  const firstUrl = 'https://example.com/slow-one'
+  const secondUrl = 'https://example.com/fast-two'
+  let rejectFirst
+  let finishSecond
+  let calls = 0
+  contents.loadURL = () => {
+    calls += 1
+    if (calls === 1) return new Promise((_, reject) => { rejectFirst = reject })
+    return new Promise(resolve => { finishSecond = resolve })
+  }
+  const overlapping1 = manager.operate('a', 'navigate', { tabId: 'A', url: firstUrl, downloadFallback: true })
+  await new Promise(resolve => setImmediate(resolve))
+  const overlapping2 = manager.operate('a', 'navigate', { tabId: 'A', url: secondUrl, downloadFallback: true })
+  assert.equal(await overlapping1, 'navigation-canceled')
+  rejectFirst(Object.assign(new Error('ERR_ABORTED'), { code: 'ERR_ABORTED' }))
+  await new Promise(resolve => setImmediate(resolve))
+  contents.emit('did-navigate', {}, secondUrl)
+  assert.equal(await overlapping2, true)
+  finishSecond()
+})
+
 test('CDP download behavior saves to the Bot path and emits download events', async t => {
   const { manager, handlers, views } = fixture()
   t.after(() => manager.dispose())
@@ -242,6 +419,20 @@ test('CDP download behavior saves to the Bot path and emits download events', as
   assert.equal(events[0].params.suggestedFilename, 'report.pdf')
   assert.equal(events.some(message => message.method === 'Browser.downloadProgress' && message.params.state === 'completed'), true)
   assert.equal(sessionId.length > 0, true)
+
+  const contents = views[0].webContents
+  const url = 'https://example.com/chat-attachment'
+  let canceled = false
+  contents.loadURL = async () => {
+    handlers.get('bot:a')({ preventDefault() { canceled = true } }, {
+      ...item,
+      getURLChain: () => [url],
+      setSavePath() { assert.fail('chat attachment must not use the CDP download path') },
+    }, contents)
+    throw Object.assign(new Error('ERR_ABORTED'), { code: 'ERR_ABORTED' })
+  }
+  assert.equal(await manager.operate('a', 'navigate', { tabId: entry.tabId, url, downloadFallback: true }), 'download-canceled')
+  assert.equal(canceled, true)
 })
 
 test('CDP accepts a download root created after endpoint setup', async t => {
@@ -2276,4 +2467,85 @@ test('session-scoped Target.attachToTarget passes through to native debugger and
   // Top-level Target.attachToTarget (without sessionId) still enforces Bot tab ownership.
   const foreignAttach = await request(socket, 4, 'Target.attachToTarget', { targetId: 'sw-target-1', flatten: true })
   assert.equal(foreignAttach.error?.message, 'Browser tab does not belong to this Bot')
+})
+
+test('downloadFallback navigate suspended on bootstrapLoad cancels cleanly on Stop, newer non-fallback navigate, and close', async t => {
+  const { manager, views } = fixture()
+  t.after(() => manager.dispose())
+
+  const setupDeferredBlank = (tabId) => {
+    const entry = manager.create('a', { tabId, url: 'about:blank' })
+    const wc = views.at(-1).webContents
+    const loadedUrls = []
+    let stopped = 0
+    let releaseBlank
+    entry.bootstrapLoad = new Promise(resolve => { releaseBlank = resolve })
+    wc.stop = () => { stopped += 1 }
+    const origLoad = wc.loadURL.bind(wc)
+    wc.loadURL = (target) => {
+      loadedUrls.push(target)
+      return origLoad(target)
+    }
+    return { entry, wc, loadedUrls, releaseBlank, stopCount: () => stopped }
+  }
+
+  // 1. Stop during pending bootstrapLoad cancels stale downloadFallback without calling loadURL.
+  const s1 = setupDeferredBlank('RACE-STOP')
+  const navStop = manager.operate('a', 'navigate', { tabId: 'RACE-STOP', url: 'https://example.com/stopped', downloadFallback: true })
+  await manager.operate('a', 'command', { tabId: 'RACE-STOP', command: 'stop' })
+  s1.releaseBlank()
+  assert.equal(await navStop, 'navigation-canceled')
+  assert.equal(s1.stopCount(), 1)
+  assert.deepEqual(s1.loadedUrls, [])
+
+  // 2. Concurrent non-fallback navigate during pending bootstrapLoad wins; stale urlA cancels without clobbering urlB.
+  const s2 = setupDeferredBlank('RACE-NAV')
+  const navStale = manager.operate('a', 'navigate', { tabId: 'RACE-NAV', url: 'https://example.com/stale-a', downloadFallback: true })
+  await manager.operate('a', 'navigate', { tabId: 'RACE-NAV', url: 'https://example.com/newer-b', downloadFallback: false })
+  s2.releaseBlank()
+  assert.equal(await navStale, 'navigation-canceled')
+  assert.deepEqual(s2.loadedUrls, ['https://example.com/newer-b'])
+  assert.equal(s2.entry.lastNavigatedUrl, 'https://example.com/newer-b')
+
+  // 3. Close during pending bootstrapLoad cancels cleanly without touching closed webContents.
+  const s3 = setupDeferredBlank('RACE-CLOSE')
+  const navClose = manager.operate('a', 'navigate', { tabId: 'RACE-CLOSE', url: 'https://example.com/closed', downloadFallback: true })
+  await manager.close('a', 'RACE-CLOSE')
+  s3.releaseBlank()
+  assert.equal(await navClose, 'navigation-canceled')
+  assert.deepEqual(s3.loadedUrls, [])
+})
+
+test('synchronous loadURL throw during downloadFallback cleans up entry.downloadNavigation', async t => {
+  const { manager, handlers, views } = fixture()
+  t.after(() => manager.dispose())
+  const entry = manager.create('a', { tabId: 'SYNC-THROW' })
+  const contents = views[0].webContents
+  const url = 'https://example.com/sync-fail'
+  contents.loadURL = () => { throw new Error('webContents destroyed') }
+  await assert.rejects(
+    manager.operate('a', 'navigate', { tabId: 'SYNC-THROW', url, downloadFallback: true }),
+    /webContents destroyed/u,
+  )
+  assert.equal(entry.downloadNavigation, undefined, 'entry.downloadNavigation must be cleared on sync throw')
+
+  // Verify a subsequent CDP download for the same URL is not falsely canceled by a leaked guard.
+  const rootPath = mkdtempSync(join(tmpdir(), 'bot-views-sync-throw-'))
+  const downloadPath = join(rootPath, 'downloads')
+  t.after(() => rmSync(rootPath, { recursive: true, force: true }))
+  const socket = await openSocket(await manager.endpoint('a', { downloadRoots: [rootPath] }))
+  t.after(() => socket.close())
+  await request(socket, 1, 'Target.attachToTarget', { targetId: entry.tabId, flatten: true })
+  await request(socket, 2, 'Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath })
+  const saved = []
+  const item = Object.assign(new EventEmitter(), {
+    setSavePath(path) { saved.push(path) },
+    getURL: () => url,
+    getURLChain: () => [url],
+    getFilename: () => 'file.bin',
+    getReceivedBytes: () => 1,
+    getTotalBytes: () => 1,
+  })
+  handlers.get('bot:a')({ preventDefault() { assert.fail('leaked downloadNavigation unexpectedly canceled download') } }, item, contents)
+  assert.equal(saved.length, 1)
 })

@@ -42,7 +42,7 @@ const { outputFiles } = await build({
   write: false,
   logLevel: 'silent',
   loader: { '.css': 'empty' },
-  external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', 'react-dom/server', '@deepseek-ai/dsh-client-ui-primitives', 'qrcode-generator', '@dagrejs/dagre', 'jsonrepair', '@xyflow/react', 'mafs', 'maplibre-gl'],
+  external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', 'react-dom/server', '@deepseek-ai/dsh-client-ui-primitives', 'qrcode-generator', '@dagrejs/dagre', 'jsonrepair', 'mafs', 'maplibre-gl'],
   plugins: [{
     name: 'stub-dsh-primitives',
     setup(bundler) {

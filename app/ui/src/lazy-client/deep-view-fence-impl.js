@@ -1,6 +1,7 @@
 // Lazy-loaded implementation of desktop Deep View Markdown fences and workspace
 // image reader so cold start never bundles Deep View or its helper plumbing.
 import { createElement as h, useEffect, useMemo } from 'react'
+import { Dialog } from '../../../../ds-bot/src/client/ui/dialog.js'
 import { call } from '../../../../ds-bot/src/client/api.js'
 import { language, t } from '../../../../ds-bot/src/client/i18n.js'
 import * as dv from 'ds-bot/deep-view/react'
@@ -73,6 +74,7 @@ export function DeepViewFenceImpl({ code, language: fenceLanguage, streaming, Ma
   useEffect(() => () => scopedResolveImage?.dispose(), [scopedResolveImage])
 
   return h(dv.DeepViewFence, {
+    Dialog,
     code,
     language: fenceLanguage,
     streaming,

@@ -16,6 +16,7 @@ import { generateReleaseNotesModule, RELEASE_NOTES_OUTPUT } from './build-releas
 const PLUGIN = dirname(dirname(fileURLToPath(import.meta.url)))
 const OUTPUT = join(PLUGIN, 'client.js')
 const DEEP_VIEW_RICH_OUTPUT = join(PLUGIN, 'assets', 'deep-view-rich.js')
+const MAP_OUTPUT = join(PLUGIN, 'assets', 'deep-view-map.js')
 const RICH_LAZY_PLUGIN = join(PLUGIN, 'src', 'deep-view', 'react', 'rich-lazy-plugin.jsx')
 const PLATFORM_MODULES = ['react', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives']
 
@@ -74,6 +75,24 @@ export async function bundleClient() {
 
 const OFFICE_OUTPUT = join(PLUGIN, 'office.js')
 
+export async function bundleDeepViewMap() {
+  const result = await build({
+    absWorkingDir: PLUGIN,
+    preserveSymlinks: true,
+    entryPoints: ['src/deep-view/react/map-loader.js'],
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2022',
+    minify: true,
+    charset: 'utf8',
+    write: false,
+    logLevel: 'silent',
+  })
+  if (result.warnings.length || result.outputFiles.length !== 1) throw new Error('Unexpected Deep View map build: ' + JSON.stringify(result.warnings))
+  return '// Generated from src/deep-view/react/map-loader.js by npm run build.\n' + result.outputFiles[0].text
+}
+
 export async function bundleDeepViewRich() {
   const result = await build({
     absWorkingDir: PLUGIN,
@@ -84,6 +103,21 @@ export async function bundleDeepViewRich() {
     platform: 'browser',
     target: 'es2022',
     external: ['react', 'react-dom'],
+    plugins: [{
+      name: 'deep-view-optional-dependencies',
+      setup(bundler) {
+        bundler.onResolve({ filter: /^\.\/map-loader\.js$/ }, () => ({
+          path: join(PLUGIN, 'src/deep-view/react/map-loader-plugin.js'),
+        }))
+        // Mafs re-exports LaTeX. Its unused renderer can be dropped without
+        // affecting math plots or the separate Markdown formula renderer.
+        bundler.onResolve({ filter: /^katex$/ }, async args => {
+          if (!/[\\/]mafs[\\/]/.test(args.importer)) return
+          const resolved = await bundler.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind })
+          return { path: resolved.path, sideEffects: false }
+        })
+      },
+    }],
     minify: true,
     treeShaking: true,
     charset: 'utf8',
@@ -134,25 +168,29 @@ function writeIfChanged(path, content) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const releaseNotes = bundleReleaseNotes()
   if (process.argv.includes('--check')) {
-    let currentNotes = null, current = null, currentRich = null, currentOffice = null
+    let currentNotes = null, current = null, currentRich = null, currentMap = null, currentOffice = null
     try { currentNotes = readFileSync(RELEASE_NOTES_OUTPUT, 'utf8') } catch { /* missing counts as stale */ }
     const next = await bundleClient()
     const rich = await bundleDeepViewRich()
+    const map = await bundleDeepViewMap()
     const office = await bundleOffice()
     try { current = readFileSync(OUTPUT, 'utf8') } catch { /* missing counts as stale */ }
+    try { currentMap = readFileSync(MAP_OUTPUT, 'utf8') } catch { /* missing counts as stale */ }
     try { currentRich = readFileSync(DEEP_VIEW_RICH_OUTPUT, 'utf8') } catch { /* missing counts as stale */ }
     try { currentOffice = readFileSync(OFFICE_OUTPUT, 'utf8') } catch { /* missing counts as stale */ }
-    if (currentNotes !== releaseNotes || current !== next || currentRich !== rich || currentOffice !== office) {
-      console.error('release-notes-generated.js, client.js, assets/deep-view-rich.js or office.js is stale: run `npm run build` in ds-bot and commit the result')
+    if (currentNotes !== releaseNotes || current !== next || currentRich !== rich || currentMap !== map || currentOffice !== office) {
+      console.error('release-notes-generated.js, client.js, assets/deep-view-rich.js, assets/deep-view-map.js or office.js is stale: run `npm run build` in ds-bot and commit the result')
       process.exit(1)
     }
   } else {
     writeIfChanged(RELEASE_NOTES_OUTPUT, releaseNotes)
     const next = await bundleClient()
     const rich = await bundleDeepViewRich()
+    const map = await bundleDeepViewMap()
     const office = await bundleOffice()
     writeIfChanged(OUTPUT, next)
     writeIfChanged(DEEP_VIEW_RICH_OUTPUT, rich)
+    writeIfChanged(MAP_OUTPUT, map)
     writeIfChanged(OFFICE_OUTPUT, office)
   }
 }

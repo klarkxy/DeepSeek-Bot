@@ -86,7 +86,8 @@ function MapView({ node, lookup, setInput, t = english, editable = true, ask }) 
       return void 0;
     }
   })();
-  const selectedId = typeof selected === "string" && selected !== "" ? selected : null;
+  const [inspected, setInspected] = useState();
+  const selectedId = inspected !== undefined ? inspected : typeof selected === "string" && selected !== "" ? selected : null;
   const selectedLocation = data.locations.find((location) => location.id === selectedId) ?? null;
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
@@ -102,10 +103,12 @@ function MapView({ node, lookup, setInput, t = english, editable = true, ask }) 
   const failureRef = useRef(null);
   failureRef.current = failure;
   const choose = (location) => {
-    if (id === "" || !editable) return;
-    setInput(id, selectedId === location.id ? "" : location.id);
+    const next = selectedId === location.id ? "" : location.id;
+    if (id && editable) setInput(id, next);
+    else setInspected(next);
   };
   selectRef.current = choose;
+  useEffect(() => setInspected(undefined), [id, editable, selected]);
   const syncRoutes = () => {
     const map = mapRef.current;
     if (!map || !readyRef.current || failureRef.current !== null) return;
@@ -235,7 +238,6 @@ function MapView({ node, lookup, setInput, t = english, editable = true, ask }) 
         const button = document.createElement("button");
         button.type = "button";
         button.className = "dvui-map-pin";
-        button.disabled = !editable;
         button.setAttribute("aria-label", location.label);
         button.setAttribute("aria-pressed", location.id === selectedRef.current ? "true" : "false");
         button.setAttribute("title", location.label);
@@ -275,7 +277,7 @@ function MapView({ node, lookup, setInput, t = english, editable = true, ask }) 
         }
       }
     };
-  }, [data, editable, docScheme, cardThemeTick]);
+  }, [data, docScheme, cardThemeTick]);
   useEffect(() => {
     syncRoutes();
   }, [geo]);
@@ -286,7 +288,7 @@ function MapView({ node, lookup, setInput, t = english, editable = true, ask }) 
   }, [selectedId]);
   return <div className="dvui-map">
     {node.label !== void 0 ? <div className="dvui-input-label">{node.label}</div> : null}
-    <div className="dvui-map-frame">
+    <div className="dvui-map-frame" data-unavailable={failure !== null || undefined}>
       <div ref={hostRef} className="dvui-map-host" />
       {failure !== null ? <div className="dvui-map-notice" role="status">
         <span>{t(failure === "init" ? "Map is unavailable in this environment." : "Map failed to load.")}</span>
@@ -305,17 +307,13 @@ function MapView({ node, lookup, setInput, t = english, editable = true, ask }) 
       <AskButton ask={ask} element={{ label: selectedLocation.label, detail: selectedLocation.detail }} t={t} />
     </div> : null}
     {data.locations.length > 0 ? <div className="dvui-map-locations" role="group" aria-label={t("Locations")}>
-      {data.locations.map((location) => <span key={location.id} className="dvui-map-place">
-        <button
-    type="button"
-    className="dvui-map-location"
-    aria-pressed={location.id === selectedId}
-    title={typeof location.detail === "string" ? location.detail : void 0}
-    disabled={!editable}
-    onClick={() => choose(location)}
-  >{location.label}</button>
-        <AskButton ask={ask} element={{ label: location.label, detail: location.detail }} t={t} />
-      </span>)}
+      {data.locations.map((location) => <button key={location.id}
+          type="button"
+          className="dvui-map-location"
+          aria-pressed={location.id === selectedId}
+          title={typeof location.detail === "string" ? location.detail : void 0}
+          onClick={() => choose(location)}
+        >{location.label}</button>)}
     </div> : null}
   </div>;
 }

@@ -111,11 +111,12 @@ const appResolved = new Map([
   ['qrcode-generator', toVitePath(fileURLToPath(import.meta.resolve('qrcode-generator')))],
   ['@dagrejs/dagre', toVitePath(fileURLToPath(import.meta.resolve('@dagrejs/dagre')))],
   ['jsonrepair', toVitePath(fileURLToPath(import.meta.resolve('jsonrepair')))],
-  ['@xyflow/react', toVitePath(fileURLToPath(import.meta.resolve('@xyflow/react')))],
   ['mafs', toVitePath(fileURLToPath(import.meta.resolve('mafs')))],
   ['maplibre-gl', toVitePath(fileURLToPath(import.meta.resolve('maplibre-gl')))],
   ['ds-bot/deep-view/fence-languages', toVitePath(resolve(here, '../ds-bot/src/deep-view/fence-languages.js'))],
   ['ds-bot/deep-view/react', toVitePath(resolve(here, '../ds-bot/src/deep-view/react.js'))],
+  ['ds-bot/browser-url-policy', toVitePath(resolve(here, '../ds-bot/src/shared/browser-url-policy.js'))],
+  ['ds-bot/sidebar-link-url', toVitePath(resolve(here, '../ds-bot/src/shared/sidebar-link-url.js'))],
 ])
 const DSH_PRIMITIVES_SHIMMED_IMPORTS = new Set([
   'clsx',
@@ -128,13 +129,9 @@ const DSH_PRIMITIVES_SHIMMED_IMPORTS = new Set([
   '@shikijs/langs/json',
 ])
 
-// Scoped desktop lazy aliases: redirect heavy optional modules ONLY when imported from
-// cold-start eager files, while keeping direct imports inside lazy chunks and the DSH
-// plugin bundle (`ds-bot/client.js`) completely unchanged.
-// Note: `composer.js` and `composer-menus.js` now import pure `goal-model.js` instead of
-// `goal.js`, so they no longer need eager aliases; if either adds a lazy-aliased import
-// later, `first-load-bundle.test.mjs` and `frontend-perf-optimizations.test.mjs` catch any
-// chunk leak or eager-bundle budget regression.
+// Scope desktop lazy aliases to these importers. The composer tools load when a
+// chat mounts, but composer.js stays on this list so its speech and voice imports
+// can wait until the user requests them. The DSH plugin uses direct imports.
 const EAGER_IMPORTERS = new Set([
   'ds-bot/src/client/mark.js',
   'ds-bot/src/client/cells.js',
@@ -169,6 +166,7 @@ const SCOPED_LAZY_ALIASES = new Map([
   ['overlays.js', toVitePath(resolve(here, 'ui/src/overlays-shell.js'))],
   ['deep-view-blueprint.js', lazyTarget('deep-view-lazy.js')],
   ['widget-cell.js', lazyTarget('widget-cell-lazy.js')],
+  ['composer.js', lazyTarget('composer-tools-lazy.js')],
   ['connectors.js', lazyTarget('connectors-lazy.js')],
   ['feedback.js', lazyTarget('feedback-lazy.js')],
   ['file-save.js', lazyTarget('file-save-lazy.js')],
@@ -297,7 +295,7 @@ async function extractEagerCss() {
     write: false,
     treeShaking: true,
     logLevel: 'silent',
-    external: ['react', 'react-dom', '@deepseek-ai/*', 'qrcode-generator', '@dagrejs/dagre', 'jsonrepair', '@xyflow/react', 'mafs', 'maplibre-gl'],
+    external: ['react', 'react-dom', '@deepseek-ai/*', 'qrcode-generator', '@dagrejs/dagre', 'jsonrepair', 'mafs', 'maplibre-gl'],
     plugins: [{
       name: 'stub-deep-view-react',
       setup(bundler) {
@@ -474,8 +472,18 @@ export default defineConfig({
     emptyOutDir: true,
     chunkSizeWarningLimit: 2048,
     rolldownOptions: {
-      treeshake: { moduleSideEffects: [{ test: ON_DEMAND_CLIENT, sideEffects: false }] },
+      treeshake: {
+        moduleSideEffects: [
+          { test: ON_DEMAND_CLIENT, sideEffects: false },
+          // Drop the unused LaTeX export from Mafs. Direct Markdown imports still use KaTeX.
+          { test: /node_modules[\\/]katex[\\/]dist[\\/]katex\.mjs$/, sideEffects: false },
+        ],
+      },
       output: {
+        assetFileNames: asset => asset.originalFileNames.some(name =>
+          /(?:^|[\\/])pdfjs-dist[\\/]wasm[\\/](?:jbig2|openjpeg)_nowasm_fallback\.js$/.test(name))
+          ? 'assets/pdf-wasm/[name][extname]'
+          : 'assets/[name]-[hash][extname]',
         codeSplitting: {
           // `$initial`: a group for the first load takes only what the start code imports.
           groups: [
@@ -483,7 +491,6 @@ export default defineConfig({
             { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
             { name: 'vendor-markdown', test: /node_modules[\\/](react-markdown|remark-|rehype-|micromark(?!-util-symbol[\\/]lib[\\/]types\.js)|mdast-|hast-|unist-|unified|vfile|property-information|comma-separated-tokens|space-separated-tokens)/, priority: 25 },
             { name: 'vendor-xterm', test: /node_modules[\\/]@xterm[\\/]/, priority: 24 },
-            { name: 'vendor-xyflow', test: /node_modules[\\/]@xyflow[\\/]/, priority: 24 },
             { name: 'vendor-mafs', test: /node_modules[\\/]mafs[\\/]/, priority: 24 },
             { name: 'vendor-maplibre', test: /node_modules[\\/]maplibre-gl[\\/]/, priority: 24 },
             { name: 'vendor-deep-view', test: /node_modules[\\/](@dagrejs[\\/]dagre|jsonrepair)[\\/]/, priority: 23 },

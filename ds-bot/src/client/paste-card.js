@@ -54,17 +54,26 @@ export function putBackText({ block, inputActions, draft = '' }) {
   return true
 }
 
-// One pasted text: how long it is, and the two things the user can do with it.
-export function PasteCard({ text, onPutBack, onRemove }) {
-  return h('div', { className: 'bt-paste-card' },
-    h('span', { className: 'bt-paste-icon', 'aria-hidden': true }, h(TextIcon)),
-    h('span', { className: 'bt-paste-label' }, t('Pasted text · {count} characters', { count: visibleCharCount(text).toLocaleString() })),
-    onPutBack === undefined ? null : h('button', {
-      type: 'button', className: 'bt-paste-put', title: t('Put back into the box'), onClick: onPutBack,
-    }, t('Put back')),
-    h('button', {
-      type: 'button', className: 'bt-paste-x', 'aria-label': t('Remove pasted text'), title: t('Remove pasted text'), onClick: onRemove,
-    }, '×'))
+// One pasted text: how long it is, and the things the user can do with it (plus upload error/retry).
+export function PasteCard({ text, status = 'ready', error = '', onRetry, retryLabel, retryAriaLabel, onPutBack, onRemove }) {
+  const isError = status === 'error'
+  return h('div', {
+    className: 'bt-paste-card',
+    'data-status': status !== 'ready' ? status : undefined,
+    title: isError && error ? error : undefined,
+  },
+  h('span', { className: 'bt-paste-icon', 'aria-hidden': true }, h(TextIcon)),
+  h('span', { className: 'bt-paste-label' }, t('Pasted text · {count} characters', { count: visibleCharCount(text).toLocaleString() })),
+  isError && error ? h('span', { className: 'bt-paste-err', role: 'status' }, error) : null,
+  isError && typeof onRetry === 'function' ? h('button', {
+    type: 'button', className: 'bt-paste-put', 'aria-label': retryAriaLabel || retryLabel || t('Try again'), title: error || retryAriaLabel || retryLabel || t('Try again'), onClick: onRetry,
+  }, retryLabel || t('Try again')) : null,
+  onPutBack === undefined ? null : h('button', {
+    type: 'button', className: 'bt-paste-put', title: t('Put back into the box'), onClick: onPutBack,
+  }, t('Put back')),
+  h('button', {
+    type: 'button', className: 'bt-paste-x', 'aria-label': t('Remove pasted text'), title: t('Remove pasted text'), onClick: onRemove,
+  }, '×'))
 }
 
 export const PASTE_CSS = `
@@ -73,6 +82,8 @@ export const PASTE_CSS = `
 .bt-paste-list{display:flex;flex-direction:column;gap:6px;width:100%;box-sizing:border-box;padding:8px 10px 0}
 .bt-nc-card .bt-paste-list{flex:0 0 100%;padding:4px 4px 2px}
 .bt-paste-card{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 5px 4px 10px;border:.5px solid var(--bt-line-2);border-radius:12px;background:var(--bt-main);color:var(--bt-ink);font:inherit;font-size:13px;line-height:18px}
+.bt-paste-card[data-status=error]{border-color:var(--bt-danger)}
+.bt-paste-err{flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--bt-danger)}
 .bt-paste-icon{flex:none;display:inline-flex;width:16px;height:16px;color:var(--bt-ink-3)}
 .bt-paste-label{min-width:0;flex:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-paste-put{flex:none;border:0;border-radius:8px;background:none;color:var(--bt-accent);font:inherit;font-size:13px;line-height:18px;padding:4px 6px;cursor:pointer}

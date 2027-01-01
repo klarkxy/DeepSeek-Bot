@@ -22,6 +22,7 @@ import { sideChatsOf, stripMenuKeys } from './side-model.js'
 import { RightPanelIcon } from './icons.js'
 import { usePanelTabDrag } from './panel-tab-drag.js'
 import { DETAILS_KEY, activeTabKey, arrange, forgetTab, listPanelTabs, mergeOrder, moveKey, noteUsed, orderOf, replaceTab, saveOrder, shortAddress, tabAfterClose, trailOf, visibleUrl } from './panel-tabs.js'
+import { QuoteIcon } from './icons.js'
 import { CanvasIcon, ReaderIcon } from './side-app-icons.js'
 import { ImportCard, ImportMenu, PreviewCard, RemoteDebugCard, SafariPermissionCard, orderImportSources, siteMatchesHost, useCookieImportFlow } from './cookie-import-ui.js'
 import { attachSideAppView, defaultWidthOf, getSideApp, isFileApp, isSideAppAvailable, sideAppsVersion, subscribeSideApps, widthRangeOf } from './side-apps.js'
@@ -36,6 +37,7 @@ import {
   ELEMENT_PICKER_CANCEL_SCRIPT,
   ELEMENT_PICKER_START_SCRIPT,
   PREVIEW_VIEWPORTS,
+  WEB_SELECTION_SCRIPT,
   buildElementPickerScript,
   formatConsoleErrorsMessage,
   formatPickedElementMessage,
@@ -44,6 +46,8 @@ import {
   nextZoom,
   pickedElementLabel,
   sanitizeErrorSource,
+  sanitizePreviewUrl,
+  webPreviewQuote,
 } from './browser-preview.js'
 import { ESCAPE_PRIORITY, topEscapePriority, useEscape, useInert } from './overlay-hooks.js'
 
@@ -529,7 +533,7 @@ export { browserPaneMode }
 // The browser view: toolbar (back, forward, reload/stop, address) over the frame
 // the guest webview covers. Local dev URLs auto-enable lightweight preview tools
 // (element picker, viewport presets, appearance emulation, zoom, console errors).
-export function BrowserView({ bot, ownerId, sessionId, tabId, leaving, landed, actions, useBrowserPages, hold, browserSlot }) {
+export function BrowserView({ bot, ownerId, sessionId, tabId, leaving, landed, readOnly = false, actions, useBrowserPages, hold, browserSlot }) {
   const browserId = ownerId ?? bot?.id ?? ''
   const targetSessionId = sessionId ?? bot?.id ?? ownerId ?? ''
   const page = useBrowserPages(pages => pages[tabId ?? '']) ?? EMPTY_PAGE
@@ -550,6 +554,7 @@ export function BrowserView({ bot, ownerId, sessionId, tabId, leaving, landed, a
   const [picked, setPicked] = useState(null)
   const [pickedNote, setPickedNote] = useState('')
   const [errorsOpen, setErrorsOpen] = useState(false)
+  const quoteRequest = useRef(null)
 
   const viewport = page.previewViewport ?? localPreview.viewport ?? 'fit'
   const appearance = page.previewAppearance ?? localPreview.appearance ?? 'system'
@@ -578,6 +583,22 @@ export function BrowserView({ bot, ownerId, sessionId, tabId, leaving, landed, a
   useMorph(importBoxRef, importStageKey)
 
   const canPickElement = typeof actions.browserExecute === 'function' && Boolean(pageUrl) && !page.error && !page.loading && flow === null
+  const canQuote = canPickElement && !readOnly && !picking && !leaving && Boolean(targetSessionId && sanitizePreviewUrl(pageUrl)) && typeof actions.attachPreviewQuote === 'function'
+  useLayoutEffect(() => () => { quoteRequest.current = null }, [tabId, pageUrl, targetSessionId, canQuote])
+
+  const quoteSelection = async () => {
+    const request = {}
+    quoteRequest.current = request
+    try {
+      const selection = await actions.browserExecute(tabId, WEB_SELECTION_SCRIPT)
+      if (quoteRequest.current !== request) return
+      const excerpt = webPreviewQuote(selection)
+      if (excerpt) await actions.attachPreviewQuote(targetSessionId, excerpt)
+      else actions.notice?.(t('Select text'))
+    } catch (error) {
+      if (quoteRequest.current === request) actions.reportError?.(error, 'browser-preview-quote')
+    }
+  }
   const canPreviewControl = Boolean(pageUrl) && !page.error && flow === null
   const previewOpen = previewOverride !== null ? previewOverride : isLocalPreview
   const showPreviewBar = canPreviewControl && previewOpen
@@ -867,6 +888,14 @@ export function BrowserView({ bot, ownerId, sessionId, tabId, leaving, landed, a
             }
           },
         })),
+      canQuote ? h('button', {
+        type: 'button',
+        className: 'bt-icon-btn',
+        'aria-label': t('Quote'),
+        title: t('Quote'),
+        onMouseDown: event => event.preventDefault(),
+        onClick: quoteSelection,
+      }, h(QuoteIcon)) : null,
       canPickElement && !showPreviewBar ? h('button', {
         type: 'button',
         className: 'bt-icon-btn bt-browser-pick-btn',
@@ -1502,7 +1531,7 @@ export function BotPanel({ pane, leaving, covered, room, overlay, roster, action
     view === 'worker' ? null : view === 'workspace'
       ? (!hasWs ? h('div', { key: 'workspace-empty', className: 'bt-panel-view bt-panel-workspace' }) : null)
       : view === 'browser' && browserOwner
-        ? h(BrowserView, { key: `browser:${active}`, bot, ownerId: browserOwner, sessionId: pane.id, tabId: active, leaving, landed: landed && !settling, actions, useBrowserPages, hold, browserSlot: roster.plugins?.slots?.browser })
+        ? h(BrowserView, { key: `browser:${active}`, bot, ownerId: browserOwner, sessionId: pane.id, tabId: active, leaving, landed: landed && !settling, readOnly: Boolean(roster.readOnly), actions, useBrowserPages, hold, browserSlot: roster.plugins?.slots?.browser })
         : fileTab && typeof activeFileApp?.render === 'function'
           ? activeFileApp.render({ tab: fileTab, mode: fileTab.mode, onMode: setMode, visible: !leaving, actions: panelActions, openFile, roster, subject: pane.id })
           : customSideApp

@@ -111,7 +111,7 @@ function isMetadataIpv4(a, b, c, d) {
 export function isMetadataHost(hostname) {
   const host = canonicalizeHost(stripBrackets(hostname).replace(/%.*$/u, ''))
   if (!host) return false
-  if (host === 'metadata.google.internal') return true
+  if (host === 'metadata.google.internal' || host === 'metadata.goog') return true
   if (isIP(host) === 4) {
     const [a, b, c, d] = host.split('.').map(Number)
     return isMetadataIpv4(a, b, c, d)

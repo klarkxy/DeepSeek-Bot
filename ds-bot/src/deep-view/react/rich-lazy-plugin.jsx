@@ -1,7 +1,7 @@
 // Plugin-bundle lazy loader for heavy Deep View visual components (Flow, Math, Map).
 // `scripts/build-client.mjs` aliases `rich-lazy.jsx` to this module when building
 // `ds-bot/client.js`, loading the split `assets/deep-view-rich.js` chunk on first use
-// via `/api/bot/deep-view-rich.js` so `client.js` never pays ~3.5 MB of eager vendor cost.
+// via `/api/bot/deep-view-rich.js` with a separate ES module for the map engine.
 import React, { useEffect, useState } from 'react'
 import ReactDOM from 'react-dom'
 import { english } from './ui.jsx'

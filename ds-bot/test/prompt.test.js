@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { compileDeepUiLang, resolve, viewScope } from '../src/deep-view/core-lite.js'
 import { maintenanceProvider } from '../src/host/maintenance-skills.js'
 import { manualDirectory } from '../src/host/manual-skills.js'
 import { install } from '../src/host/prompt.js'
@@ -199,4 +200,31 @@ test('role-dependent prompt guidance stays frozen until the next turn in both di
     assert.equal(prompt().includes('create_bot'), !initial)
     emit('turn/end')
   }
+})
+
+test('Deep View guidance gives every Bot a runnable local example without asking for a reply', t => {
+  const { ctx, prompt } = start()
+  t.after(() => ctx.dispose())
+  for (const id of ['main', 'worker', 'group-worker']) {
+    const text = prompt(id)
+    assert.match(text, /proactively use Deep View.*table.*line chart.*slider/)
+    assert.match(text, /Respect requested formats.*simple answers/)
+    assert.match(text, /show_view in your own chat or an IM-origin group/)
+    assert.match(text, /ask_user question cards and view inputs also work in IM-origin groups/)
+    assert.match(text, /```deepui-html/)
+    assert.match(text, /In IM use readable text or supported tool cards/)
+    assert.match(text, /Never collect a key, token, or password.*request_secret/)
+    const fences = [...text.matchAll(/```deepui\n([\s\S]*?)\n```/g)]
+    assert.equal(fences.length, 2)
+    const chart = compileDeepUiLang(fences[0][1], true)
+    assert.equal(chart.state, 'complete')
+    assert.equal(chart.shown.view.kind, 'line')
+    assert.equal(chart.shown.interactive, false)
+    const result = compileDeepUiLang(fences[1][1], true)
+    assert.equal(result.state, 'complete')
+    const { view, interactive } = result.shown
+    assert.equal(interactive, false)
+    assert.equal(resolve(view.children[1].value, viewScope(view, { qty: 4 })), 40)
+  }
+  for (const id of ['room', 'outside']) assert.doesNotMatch(prompt(id), /deepui|show_view/)
 })

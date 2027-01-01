@@ -1139,6 +1139,7 @@ test('composer-upload lazy wrapper handles pre-staged short-circuit, AbortSignal
               return async () => fn()
             }
             export function createRetryableLazy(loader, pick) { return () => null }
+            export function createLazyGate() { return () => null }
             export function reloadWindowSafely() {}
           `,
           loader: 'js',

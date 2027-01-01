@@ -4,7 +4,8 @@ import { DEFAULT_MASK } from '../shared/characters.js'
 import { MENTION_ORIGIN } from './text.js'
 import { SPRING_SHAPE, SPRING_SLIDE, SPRING_TAP, SPRING_POP, spring } from './motion.js'
 import { DSH_NARROW } from './frame-layout.js'
-export { installStyles, installLastStyles, installCompiledStyles } from './style-install.js'
+export { installStyles, installLastStyles } from './style-install.js'
+export { installCompiledStyles } from './compiled-style.js'
 
 // The pill opens for "Memory updated" and closes on SPRING_SHAPE; its icon pops on
 // SPRING_POP.
@@ -2074,7 +2075,6 @@ body[data-bt-layout=flat] .bt-think{max-width:calc(var(--bt-flat-w) * 100%)}
 .bt-q .bt-from::after{inset:-14px 0 -12px}
 /* Side by side, the two tap areas meet and do not overlap. */
 .bt-q .bt-q-head:has(>.bt-q-x) .dv-view-tools{margin-right:12px}
-.bt-q button.react-flow__controls-button{width:36px;height:36px;min-height:0}
 .bt-q-opt-label,.bt-q .dv-q-label{white-space:normal;overflow-wrap:anywhere}
 .bt-dialog-log{padding-left:12px;padding-right:12px}
 .bt-exchange .bt-dialog-log{padding-left:12px;padding-right:12px}

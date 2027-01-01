@@ -143,6 +143,7 @@ export function DeepViewFence(props) {
         </button>
       ) : null}
       <WidgetCard
+        Dialog={props.Dialog}
         title={shown.title}
         view={shown.view}
         ButtonComponent={props.ButtonComponent}

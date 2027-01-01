@@ -897,3 +897,175 @@ test('Overlays lazy shell escalates to Reload window when async retry rejects ac
     console.error = origErr
   }
 })
+
+test('desktop Overlays lazy alias publishes setOverlayModal for auto release notes and telemetry notice, blocking and restoring sidebar link context', async () => {
+  installMiniDom()
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const contextCalls = []
+  const fakeBridge = {
+    setSidebarLinkContext(botId) { contextCalls.push(botId) },
+    onOpenSidebarLink() { return () => {} },
+  }
+  const { Overlays, watchSidebarLinks, createSource } = await loadBundledUi(`
+    export { Overlays } from './app/ui/src/overlays-shell.js'
+    export { watchSidebarLinks } from './app/ui/src/sidebar-links.js'
+    export { createSource } from './ds-bot/src/client/sources.js'
+  `, {
+    extraPlugins: [{
+      name: 'overlays-lazy-dialogs-stub',
+      setup(bundler) {
+        bundler.onResolve({ filter: /release-notes-dialog\.js$/ }, () => ({ path: 'rn.js', namespace: 'ov-dlg' }))
+        bundler.onLoad({ filter: /.*/, namespace: 'ov-dlg' }, () => ({
+          contents: `
+            const React = require('react')
+            export function ReleaseNotesDialog({ onClose }) {
+              return React.createElement('div', { 'data-dialog': 'release-notes' },
+                React.createElement('button', { className: 'close-rn', onClick: onClose }, 'Close'))
+            }
+          `,
+          loader: 'js',
+        }))
+        bundler.onResolve({ filter: /privacy-page\.js$/ }, () => ({ path: 'priv.js', namespace: 'ov-priv' }))
+        bundler.onLoad({ filter: /.*/, namespace: 'ov-priv' }, () => ({
+          contents: `
+            const React = require('react')
+            export function TelemetryNotice({ onDone }) {
+              return React.createElement('div', { 'data-dialog': 'telemetry' },
+                React.createElement('button', { className: 'close-tel', onClick: onDone }, 'Done'))
+            }
+          `,
+          loader: 'js',
+        }))
+        const noopTargets = /(?:notification-watcher|browser-pane|side-app-opens|new-chat|inbox|palette|group-search|exchange|group-activity|context-menu|memory-panel|opening|settings-entry-lazy)\.js$/
+        bundler.onResolve({ filter: noopTargets }, (args) => ({ path: args.path, namespace: 'ov-noop' }))
+        bundler.onLoad({ filter: /.*/, namespace: 'ov-noop' }, () => ({
+          contents: `
+            const Noop = () => null
+            Noop.isLoaded = () => true
+            Noop.preload = () => {}
+            export const NotificationWatcher = Noop
+            export const BotPanel = Noop
+            export const SideAppOpens = Noop
+            export const NewChat = Noop
+            export const InboxPane = Noop
+            export const CommandPalette = Noop
+            export const GroupSearch = Noop
+            export const ExchangeDialog = Noop
+            export const GroupActivityDialog = Noop
+            export const ContextMenu = Noop
+            export const MemoryDialog = Noop
+            export const OpeningCover = Noop
+            export const SettingsDialog = Noop
+            export const preloadSettingsDialog = () => {}
+          `,
+          loader: 'js',
+        }))
+      },
+    }],
+    sandboxExtras: {
+      dsBotApp: fakeBridge,
+      location: { origin: 'http://127.0.0.1:43117' },
+    },
+  })
+
+  const roster = createSource({
+    ready: true,
+    readOnly: false,
+    browser: true,
+    telemetryPrompt: false,
+    releaseNotes: { current: '1.2.3', pending: ['1.2.3'] },
+    byId: { b1: { id: 'b1', name: 'Bot' } },
+    roomsById: {},
+  })
+  const ui = createSource({ overlayModal: false })
+  const sessions = createSource({ byId: {} })
+  const shown = createSource('b1')
+  const surface = createSource({ mode: 'bot' })
+  const empty = createSource({})
+  const useSource = (source, sel = v => v) => React.useSyncExternalStore(source.subscribe, () => sel(source.getSnapshot()))
+  const useRoster = sel => useSource(roster, sel)
+  const useUi = sel => useSource(ui, sel)
+  const useSessions = sel => useSource(sessions, sel)
+  const useEmpty = sel => useSource(empty, sel)
+
+  const actions = {
+    browserOpenUrlResult: async () => ({ ok: true }),
+    setOverlayModal: (open) => ui.set(state => (state.overlayModal === Boolean(open) ? state : { ...state, overlayModal: Boolean(open) })),
+    claimReleaseNotes: async () => {
+      roster.set(r => ({ ...r, releaseNotes: { current: '1.2.3', pending: [] } }))
+      return { claimed: true }
+    },
+  }
+  const stopWatch = watchSidebarLinks({
+    snapshots: {
+      surface: () => surface.getSnapshot(),
+      roster: () => roster.getSnapshot(),
+      ui: () => ui.getSnapshot(),
+      shown: () => shown.getSnapshot(),
+    },
+    linkSources: { roster, ui, shown, surface },
+  }, actions)
+
+  assert.equal(contextCalls.at(-1), 'b1', 'initial visible Bot chat publishes sidebar link context')
+
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const overlayProps = {
+    useRoster, useUi, useSessions,
+    useSessionStatus: useEmpty, useActivity: useEmpty, useWork: useEmpty,
+    useComputer: useEmpty, useRegistry: useEmpty, useBrowserPages: useEmpty,
+    useBrowserTabs: useEmpty, useBrowserHolds: useEmpty, useBotCompletions: useEmpty,
+    actions,
+  }
+  try {
+    // 1. Automatic release notes dialog blocks native sidebar context until dismissed.
+    await React.act(async () => {
+      root.render(React.createElement(Overlays, overlayProps))
+    })
+    // Wait for desktop auto-release-notes delay (650ms) + lazy chunk mount.
+    await React.act(async () => {
+      await new Promise(r => setTimeout(r, 750))
+    })
+    const closeRn = document.body.querySelector('.close-rn')
+    assert.ok(closeRn, 'auto release notes dialog should mount via desktop Overlays')
+    assert.equal(ui.getSnapshot().overlayModal, true, 'auto release notes sets ui.overlayModal')
+    assert.equal(contextCalls.at(-1), null, 'auto release notes clears native sidebar link context')
+
+    await React.act(async () => {
+      clickEl(closeRn)
+    })
+    assert.equal(ui.getSnapshot().overlayModal, false, 'dismissing auto release notes clears ui.overlayModal')
+    assert.equal(contextCalls.at(-1), 'b1', 'dismissing auto release notes restores native sidebar link context')
+
+    // Wait for release-notes exit linger (160ms) so telemetryPrompt can display.
+    await React.act(async () => {
+      await new Promise(r => setTimeout(r, 220))
+    })
+
+    // 2. Telemetry notice dialog blocks native sidebar context until dismissed.
+    await React.act(async () => {
+      roster.set(r => ({ ...r, telemetryPrompt: true }))
+    })
+    await React.act(async () => {
+      await new Promise(r => setTimeout(r, 40))
+    })
+    const closeTel = document.body.querySelector('.close-tel')
+    assert.ok(closeTel, 'telemetry notice dialog should mount via desktop Overlays')
+    assert.equal(ui.getSnapshot().overlayModal, true, 'telemetry notice sets ui.overlayModal')
+    assert.equal(contextCalls.at(-1), null, 'telemetry notice clears native sidebar link context')
+
+    await React.act(async () => {
+      clickEl(closeTel)
+    })
+    await React.act(async () => {
+      await new Promise(r => setTimeout(r, 220))
+    })
+    assert.equal(ui.getSnapshot().overlayModal, false, 'dismissing telemetry notice clears ui.overlayModal')
+    assert.equal(contextCalls.at(-1), 'b1', 'dismissing telemetry notice restores native sidebar link context')
+  } finally {
+    await React.act(async () => { root.unmount() })
+    stopWatch()
+    container.remove()
+  }
+})

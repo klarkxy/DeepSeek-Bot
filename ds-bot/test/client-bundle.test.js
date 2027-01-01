@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { bundleClient, bundleDeepViewRich, bundleOffice, bundleReleaseNotes } from '../scripts/build-client.mjs'
+import { bundleClient, bundleDeepViewMap, bundleDeepViewRich, bundleOffice, bundleReleaseNotes } from '../scripts/build-client.mjs'
 
 const committed = () => readFileSync(new URL('../client.js', import.meta.url), 'utf8')
 const committedDeepViewRich = () => readFileSync(new URL('../assets/deep-view-rich.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -19,6 +19,17 @@ test('client.js is the build of src/client', async () => {
 
 test('office.js is the build of src/office', async () => {
   assert.equal(await bundleOffice(), committedOffice(), 'office.js is stale: run `npm run build` and commit it')
+})
+
+test('the map runtime is shipped separately and the rich entry omits unused renderers', async () => {
+  const map = readFileSync(new URL('../assets/deep-view-map.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.equal(await bundleDeepViewMap(), map)
+  assert.match(map, /maplibregl-map/)
+  assert.match(map, /loadMapLibre/)
+  const rich = committedDeepViewRich()
+  assert.match(rich, /deep-view-map\.js/)
+  assert.doesNotMatch(rich, /react-flow__|maplibregl-map|katex-display|KaTeX parse error/)
+  assert.doesNotMatch(committed(), /react-flow__|maplibregl-map\{font:12px|maplibre-gl\/dist/)
 })
 
 test('assets/deep-view-rich.js is fresh and instantiates FlowView, MathView, and MapView with react/jsx-runtime', async () => {

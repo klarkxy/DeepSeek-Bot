@@ -116,9 +116,15 @@ export function ComposerAttachments({ items, onRemove, onRetry, onZoom, onPutBac
   if (!items || items.length === 0) return null
   return h('div', { className: 'dsb-attach-rail' }, items.map((item) => {
     if (item.pastedText) {
+      const pasteStatus = item.status ?? 'ready'
       return h(PasteCard, {
         key: item.id,
         text: item.pastedText,
+        status: pasteStatus,
+        error: pasteStatus === 'error' ? (item.uploadError || t('Upload failed')) : '',
+        onRetry: pasteStatus === 'error' && typeof onRetry === 'function' ? () => onRetry(item.id) : undefined,
+        retryLabel: t('Retry'),
+        retryAriaLabel: t('Retry upload'),
         onPutBack: () => onPutBackPaste?.(item),
         onRemove: () => onRemove(item.id),
       })

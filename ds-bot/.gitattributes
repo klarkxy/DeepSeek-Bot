@@ -5,3 +5,4 @@ office.js text eol=lf
 link.js text eol=lf
 src/shared/release-notes-generated.js text eol=lf
 assets/deep-view-rich.js text eol=lf
+assets/deep-view-map.js text eol=lf

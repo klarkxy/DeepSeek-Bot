@@ -7,25 +7,15 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { isMetadataHost } from './proxy-prefs.mjs'
+import { credentialFree, isAppHost } from 'ds-bot/sidebar-link-url'
 
 const KEY_MAX = 4096
 const BLANK = 'about:blank#'
-const LOOPBACK = new Set(['localhost', '0.0.0.0', '[::1]', '[::]', '[::ffff:7f00:1]'])
 
 /** The persistent partition of a storage key: the same key keeps the same storage across restarts. */
 export const partitionOf = key => `persist:ds-bot-browser-${createHash('sha256').update(key).digest('hex').slice(0, 32)}`
 
-/** Whether a URL reaches the app's own Host: its port answers under every loopback name. */
-export function isAppHost(url, origin) {
-  if (origin === undefined) return false
-  const host = new URL(origin)
-  if (url.port !== host.port) return false
-  const name = url.hostname.replace(/\.$/u, '')
-  return name === host.hostname || LOOPBACK.has(name) || name.endsWith('.localhost') || /^127\./u.test(name)
-}
-
-const credentialFree = url => url.username === '' && url.password === ''
-
+export { isAppHost }
 async function resolveMetadataVerdict(hostname, resolveAddresses) {
   const bare = String(hostname ?? '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/u, '')
   if (!bare) return 'blocked'

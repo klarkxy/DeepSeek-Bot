@@ -5,7 +5,7 @@
 // the file is not written for is derived from a lightness-flipped canvas, so a dark VS
 // Code theme still has a matching light side.
 import { cleanTheme, contrast, luminanceOf, READABLE } from '../shared/appearance.js'
-import { deriveThemeMode, VSCODE_DEFAULTS } from './themes.js'
+import { deriveThemeMode, VSCODE_DEFAULTS } from '../shared/theme-editor.js'
 
 // One pass over JSONC text with a callback for what sits at each position. Strings are
 // read exactly, escapes included, so a comma or a comment marker inside a string is text.

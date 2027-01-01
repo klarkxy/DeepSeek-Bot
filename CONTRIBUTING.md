@@ -96,7 +96,7 @@ A clear bug report, root-cause trace, or well-reasoned idea is often as valuable
 
 ### Merge conflicts
 
-- **Generated bundles (`ds-bot/client.js`, `ds-bot/assets/deep-view-rich.js`, `ds-bot/office.js`, `ds-bot/src/shared/release-notes-generated.js`, `ds-bot/link.js`)**: never resolve them by hand. Resolve the conflicts in source files, run `npm run build` in `ds-bot/`, and commit the rebuilt outputs.
+- **Generated bundles (`ds-bot/client.js`, `ds-bot/assets/deep-view-rich.js`, `ds-bot/assets/deep-view-map.js`, `ds-bot/office.js`, `ds-bot/src/shared/release-notes-generated.js`, `ds-bot/link.js`)**: never resolve them by hand. Resolve the conflicts in source files, run `npm run build` in `ds-bot/`, and commit the rebuilt outputs.
 - **`CHANGELOG.md`**: pull requests do not change it, so it should not conflict. If it does, keep both sides.
 
 ### Releases (maintainer)
@@ -149,7 +149,7 @@ The `@deepseek-ai/*` packages are peer dependencies: in a real install, the DSH 
 |---|---|
 | `ds-bot/plugin.js`, `ds-bot/index.js`, `ds-bot/src/host/` | Server side: Bot roster and store, tools, turns and delivery, background tasks, group chats and ledger, SQLite coordination (`coordination.sqlite`), memory, capabilities/packs/plugins, connectors, IM, phone and local API/MCP gateway (`src/host/api/`) |
 | `ds-bot/src/client/`, `ds-bot/src/deep-view/`, `ds-bot/src/office/`, `ds-bot/src/shared/` | Client UI (`ui/deep-view.js`, `ui/island.js`, settings console, 8-language `locales/`), Deep View blueprint renderer, Office document tooling, shared constants & release notes |
-| `ds-bot/client.js`, `assets/deep-view-rich.js`, `office.js`, `link.js`, `src/shared/release-notes-generated.js` | Generated bundles produced by `npm run build` in `ds-bot/` and committed so Git installs need no build step |
+| `ds-bot/client.js`, `assets/deep-view-rich.js`, `assets/deep-view-map.js`, `office.js`, `link.js`, `src/shared/release-notes-generated.js` | Generated bundles produced by `npm run build` in `ds-bot/` and committed so Git installs need no build step |
 | `ds-bot/web-search.js`, `web-fetch.js`, `code-mode.js`, `bin/`, `cordis.patch.yml` | `auto` search/fetch providers, experimental code-mode executor, `ds-bot` CLI binaries, and default profile patch |
 | `ds-bot/test/`, `ds-bot/dev/` | Unit tests, browser tests, architecture/style guards, mock model, test bench, smoke test, character generator and evaluation tools |
 | `app/`, `app/engine/`, `app/ui/` | Standalone desktop app: Electron main process (`src/`), custom frontend (`ui/src/`), pinned DSH engine profile (`engine/`), installers and auto-updates |
@@ -163,9 +163,9 @@ The `@deepseek-ai/*` packages are peer dependencies: in a real install, the DSH 
 Run these in `ds-bot/`:
 
 ```sh
-npm run build                          # builds all 5 committed artifacts
+npm run build                          # builds all 6 committed artifacts
 npm test                               # unit tests + generated-bundle checks (use npm run test:windows for --test-concurrency=2)
-node scripts/build-client.mjs --check  # checks client.js, deep-view-rich.js, office.js, release-notes-generated.js
+node scripts/build-client.mjs --check  # checks client.js, deep-view-rich.js, deep-view-map.js, office.js, release-notes-generated.js
 node scripts/build-link.mjs --check    # checks link.js
 npm run lint                           # oxlint
 ```
@@ -228,7 +228,7 @@ For a change to the Bot browser, check it in DSH Desktop. On Linux, the scripts 
 ## Write a change
 
 - Keep a change to one subject.
-- Do not edit generated bundles by hand (`client.js`, `assets/deep-view-rich.js`, `office.js`, `src/shared/release-notes-generated.js`, `link.js`). Edit source files, run `npm run build` in `ds-bot/`, and commit both.
+- Do not edit generated bundles by hand (`client.js`, `assets/deep-view-rich.js`, `assets/deep-view-map.js`, `office.js`, `src/shared/release-notes-generated.js`, `link.js`). Edit source files, run `npm run build` in `ds-bot/`, and commit both.
 - Keep `ds-bot/src/host/` free of ESM import cycles (`host-cycles.test.js`) and in sync with the `rt` contract (`rt-contract.test.js`).
 - Follow the style of the code around your change. Write a comment only when the reason for the code is not clear from the code itself.
 - Write commit messages in English. Use a short subject in the imperative mood ("Keep group replies visible") and explain the reason in the body.

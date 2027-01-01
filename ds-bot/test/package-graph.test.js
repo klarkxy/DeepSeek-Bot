@@ -14,7 +14,7 @@ const PLUGIN = resolve(import.meta.dirname, '..')
 const pkg = JSON.parse(readFileSync(join(PLUGIN, 'package.json'), 'utf8'))
 
 // esbuild outputs inline their local imports, so walking them adds nothing
-const GENERATED_BUNDLES = new Set(['client.js', 'link.js', 'office.js', 'assets/deep-view-rich.js'])
+const GENERATED_BUNDLES = new Set(['client.js', 'link.js', 'office.js', 'assets/deep-view-rich.js', 'assets/deep-view-map.js'])
 const JS_FILE_RE = /\.(?:js|mjs|jsx)$/
 
 const toPosix = (p) => p.split(sep).join('/')

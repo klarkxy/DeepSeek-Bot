@@ -5,6 +5,18 @@ import { runInNewContext } from 'node:vm'
 import { build } from 'esbuild'
 
 const stubs = {
+  'pdf-selection-view.js': `
+    import { useEffect } from 'react'
+    export default function PdfSelectionView({ url, setSelection, onFailure }) {
+      useEffect(() => {
+        if (globalThis.__blockPdfSelection) onFailure(url, true)
+      }, [url, onFailure])
+      if (globalThis.__failPdfSelection) throw new Error('PDF selection failed')
+      return { type: 'selectable-pdf', props: {
+        select: text => setSelection({ url, text, first: 1, last: 1 }),
+      } }
+    }
+  `,
   'cells.js': 'export const workPhrase = () => ""\n',
   'api.js': `export const call = (...args) => globalThis.__testCall(...args)
 export const callKeepalive = (endpoint, payload) => {
@@ -85,6 +97,7 @@ const entryCode = `
   export { createSlotRegistry, RIGHT_PANE_TAB_SLOT } from './ui/src/slots.js'
   export { createTeam } from './ui/src/team.js'
   export { FolderMenu } from '../ds-bot/src/client/folder-menu.js'
+  export { PresentedFiles } from '../ds-bot/src/client/user-message.js'
   export { stepMenuFocus } from '../ds-bot/src/client/motion.js'
 `
 
@@ -99,10 +112,12 @@ const { outputFiles } = await build({
   platform: 'browser',
   write: false,
   logLevel: 'silent',
+  nodePaths: [fileURLToPath(new URL('../node_modules', import.meta.url))],
   external: ['react', 'react-dom'],
   plugins: [{
     name: 'right-panel-stubs',
     setup(bundler) {
+      bundler.onResolve({ filter: /^\.\/pdf-selection-view\.js$/ }, () => ({ path: 'pdf-selection-view.js', namespace: 'rp-stub' }))
       bundler.onResolve({ filter: /^@xterm\/(xterm|addon-fit)$/ }, args => ({ path: args.path, namespace: 'rp-stub' }))
       bundler.onResolve({ filter: /(src\/client\/(cells|api|dsh-primitives)|ui\/src\/primitives)\.js$|^\.\/(dsh-)?primitives\.js$/ }, (args) => {
         const name = args.path.split('/').pop()
@@ -135,6 +150,8 @@ class TestComponent {
 }
 const react = {
   Component: TestComponent,
+  createContext: defaultValue => ({ defaultValue }),
+  useContext: context => context.defaultValue,
   Fragment: 'fragment',
   Suspense: ({ children }) => children,
   lazy(loader) {
@@ -201,6 +218,7 @@ const sandbox = {
     throw new Error(`unexpected require ${name}`)
   },
   Blob,
+  File,
   Event,
   AbortController,
   atob: str => Buffer.from(str, 'base64').toString('binary'),
@@ -272,6 +290,7 @@ const {
   RIGHT_PANE_TAB_SLOT,
   createTeam,
   FolderMenu,
+  PresentedFiles,
   stepMenuFocus,
 } = mod.exports
 
@@ -4532,6 +4551,262 @@ test('Per-session right panel preview tabs persist across Bot switches and reloa
     assert.equal(probe.render().props.details, 'b1')
   } finally {
     probe.unmount()
+  }
+})
+
+test('preview quotes follow Bot and group foreground rollover without retargeting task or agent sessions', async () => {
+  sandbox.__testCall = async endpoint => endpoint === 'state' ? {
+    revision: 1,
+    modelsKey: 'm1',
+    bots: [{ id: 'bot', name: 'Bot', sessionId: 'bot-new', parts: ['bot-old', 'bot-new'],
+      tasks: [{ sessionId: 'task-new', parts: ['task-old', 'task-new'] }] }],
+    rooms: [{ id: 'group', name: 'Group', sessionId: 'group-new', ownParts: ['group-old', 'group-new'] }],
+    agents: [],
+  } : {}
+  const team = createTeam()
+  await team.actions.refreshLocale()
+  const targets = []
+  const off = team.chat.on((event, data) => {
+    if (event !== 'attach-preview-quote') return
+    targets.push(data.sessionId)
+    data.accept()
+  })
+  try {
+    for (const id of ['bot-old', 'group-old', 'task-old', 'agent']) {
+      await team.actions.attachPreviewQuote(id, { text: 'Snippet', source: 'sample.pdf' })
+    }
+    assert.deepEqual(targets, ['bot-new', 'group-new', 'task-old', 'agent'])
+  } finally {
+    off()
+  }
+})
+
+test('attachPreviewQuote distinguishes read-only, empty selection, and unavailable session notices', async () => {
+  const notices = []
+  let readOnly = true
+  sandbox.__testCall = async endpoint => endpoint === 'state' ? {
+    revision: 1,
+    modelsKey: 'm1',
+    readOnly,
+    bots: [{ id: 'bot', name: 'Bot', sessionId: 'bot-new', parts: ['bot-old', 'bot-new'] }],
+    rooms: [],
+    agents: [],
+  } : {}
+  const team = createTeam()
+  await team.actions.refreshLocale()
+  const origNotice = team.actions.notice
+  team.actions.notice = message => { notices.push(message); return origNotice(message) }
+  try {
+    await team.actions.attachPreviewQuote('bot-old', { text: 'Snippet', source: 'sample.pdf' })
+    assert.deepEqual(notices, ['Read-only'])
+
+    readOnly = false
+    await team.actions.refreshLocale()
+    await team.actions.attachPreviewQuote('bot-old', { text: '   ', source: 'sample.pdf' })
+    assert.deepEqual(notices, ['Read-only', 'Select text'])
+
+    await team.actions.attachPreviewQuote('bot-old', { text: 'Snippet', source: 'sample.pdf' })
+    assert.deepEqual(notices, ['Read-only', 'Select text', 'Session unavailable'])
+  } finally {
+    team.actions.notice = origNotice
+  }
+})
+
+test('WorkspacePaneBody routes quotes from stale preview entry sessions to the active chat', async () => {
+  storageMap.clear()
+  const targets = []
+  sandbox.__testCall = async (endpoint) => {
+    if (endpoint === 'state') return {
+      revision: 1,
+      modelsKey: 'm1',
+      bots: [{ id: 'bot', name: 'Bot', sessionId: 'bot-part3', parts: ['bot', 'bot-part2'] }],
+      rooms: [],
+      agents: [],
+    }
+    if (endpoint === 'workspace-read') {
+      return { kind: 'pdf', path: 'reports/summary.pdf', name: 'summary.pdf', base64: 'Zg==' }
+    }
+    return {}
+  }
+  const team = createTeam()
+  await team.actions.refreshLocale()
+  team.actions.openSession('bot')
+  const off = team.chat.on((event, data) => {
+    if (event !== 'attach-preview-quote') return
+    targets.push(data.sessionId)
+    data.accept()
+  })
+  const panel = {
+    tab: 'preview:stale',
+    tabs: ['preview:stale'],
+    previews: {
+      'preview:stale': { id: 'preview:stale', path: 'reports/summary.pdf', sessionId: 'subagent-old' },
+    },
+  }
+  const body = mount(WorkspacePaneBody, { team, sessionId: 'bot-part3', panel })
+  try {
+    body.render()
+    await tick()
+    body.render()
+    all(body.render(), n => n.type === 'button' && textOf(n) === 'Select text')[0].props.onClick()
+    body.render()
+    await tick()
+    all(body.render(), n => n.type === 'selectable-pdf')[0].props.select('Selected from stale tab')
+    all(body.render(), n => n.props?.['aria-label'] === 'Quote')[0].props.onClick()
+    await tick()
+    assert.deepEqual(targets, ['bot-part3'])
+  } finally {
+    off()
+    body.unmount()
+    storageMap.clear()
+  }
+})
+
+test('a group deliverable reads from the member session and quotes into the group composer', async () => {
+  storageMap.clear()
+  const reads = []
+  const memberSessionId = 'member-session'
+  const groupId = 'group'
+  const groupSessionId = 'group-part'
+  const path = 'reports/summary.pdf'
+  sandbox.__testCall = async (endpoint, body) => {
+    if (endpoint === 'state') return {
+      revision: 1,
+      modelsKey: 'm1',
+      bots: [{ id: 'member', name: 'Member' }],
+      rooms: [{ id: groupId, name: 'Group', sessionId: groupSessionId, members: ['member'],
+        memberSessions: { member: memberSessionId }, parts: [memberSessionId] }],
+      agents: [],
+    }
+    if (endpoint === 'workspace-read') {
+      reads.push(body)
+      return { kind: 'pdf', path, name: 'summary.pdf', base64: 'Zg==' }
+    }
+    return {}
+  }
+  const team = createTeam()
+  await team.actions.refreshLocale()
+  team.actions.openSession(groupId)
+  const deliverable = mount(PresentedFiles, {
+    files: [{ path, sessionId: memberSessionId, seq: 1, index: 0 }],
+    actions: team.actions,
+  })
+  let body
+  let acceptQuote
+  const received = new Promise(resolve => { acceptQuote = resolve })
+  const off = team.chat.on((event, data) => {
+    if (event === 'attach-preview-quote' && [groupId, groupSessionId].includes(data.sessionId)) {
+      data.accept()
+      acceptQuote(data.quote)
+    }
+  })
+  try {
+    all(deliverable.render(), n => n.props?.['aria-label'] === 'Open summary.pdf')[0].props.onClick()
+    await tick()
+    body = mount(WorkspacePaneBody, { team, sessionId: team.snapshots.shown(), panel: team.snapshots.ui().rightPanel })
+    body.render()
+    await tick()
+    assert.deepEqual(reads.map(read => [read.sessionId, read.path]), [[memberSessionId, path]])
+    body.render()
+    all(body.render(), n => n.type === 'button' && textOf(n) === 'Select text')[0].props.onClick()
+    body.render()
+    await tick()
+    all(body.render(), n => n.type === 'selectable-pdf')[0].props.select('Selected text')
+    const quote = all(body.render(), n => n.props?.['aria-label'] === 'Quote')[0]
+    assert.equal(quote.props.disabled, false)
+    quote.props.onClick()
+    const result = await Promise.race([received, tick()])
+    assert.equal(result?.text, 'Source: reports/summary.pdf (Page 1)\n\nSelected text')
+  } finally {
+    off()
+    body?.unmount()
+    deliverable.unmount()
+    storageMap.clear()
+  }
+})
+
+test('a failed PDF selection view keeps the iframe visible and can retry in place', async () => {
+  const view = mount(FilePreview, {
+    file: { kind: 'pdf', name: 'sample.pdf', base64: 'Zg==' },
+    onQuote() {},
+  })
+  const button = (tree, name) => all(tree, n => n.type === 'button' && textOf(n) === name)[0]
+  const settle = () => new Promise(resolve => setImmediate(resolve))
+  const log = console.error
+  console.error = () => {}
+  sandbox.__failPdfSelection = true
+  try {
+    view.render()
+    button(view.render(), 'Select text').props.onClick()
+    view.render()
+    await settle()
+    const failed = view.render()
+    assert.equal(all(failed, n => n.type === 'iframe').length, 1)
+    sandbox.__failPdfSelection = false
+    button(failed, 'Retry').props.onClick()
+    view.render()
+    await settle()
+    assert.equal(all(view.render(), n => n.type === 'selectable-pdf').length, 1)
+  } finally {
+    view.unmount()
+    delete sandbox.__failPdfSelection
+    console.error = log
+  }
+})
+
+test('PdfPreview resets selection mode when switching to another PDF file with identical base64 content', async () => {
+  const fileA = { kind: 'pdf', path: 'a.pdf', name: 'a.pdf', base64: 'Zg==' }
+  const fileB = { kind: 'pdf', path: 'b.pdf', name: 'b.pdf', base64: 'Zg==' }
+  const view = mount(FilePreview, { file: fileA, onQuote() {} })
+  const button = (tree, name) => all(tree, n => n.type === 'button' && textOf(n) === name)[0]
+  try {
+    view.render()
+    button(view.render(), 'Select text').props.onClick()
+    await tick()
+    assert.equal(all(view.render(), n => n.type === 'selectable-pdf').length, 1)
+
+    view.render({ file: fileB, onQuote() {} })
+    await tick()
+    const switched = view.render({ file: fileB, onQuote() {} })
+    assert.equal(all(switched, n => n.type === 'selectable-pdf').length, 0, 'switching PDF path must leave selection mode even when base64/blobUrl is reused')
+    assert.equal(all(switched, n => n.type === 'iframe').length, 1)
+  } finally {
+    view.unmount()
+  }
+})
+
+test('a PDF that forbids copying shows a specific notice that can be dismissed to retry', async () => {
+  const view = mount(FilePreview, {
+    file: { kind: 'pdf', name: 'protected.pdf', base64: 'Zg==' },
+    onQuote() {},
+  })
+  const button = (tree, name) => all(tree, n => n.type === 'button' && textOf(n) === name)[0]
+  const settle = () => new Promise(resolve => setImmediate(resolve))
+  sandbox.__blockPdfSelection = true
+  try {
+    view.render()
+    button(view.render(), 'Select text').props.onClick()
+    view.render()
+    await settle()
+    let tree = view.render()
+    assert.equal(all(tree, n => n.type === 'iframe').length, 1, 'iframe preview stays visible')
+    assert.match(textOf(tree), /This PDF does not allow copying text\./)
+    assert.doesNotMatch(textOf(tree), /This view could not be shown\./)
+
+    sandbox.__blockPdfSelection = false
+    const close = all(tree, n => n.type === 'button' && n.props?.['aria-label'] === 'Close')[0]
+    assert.ok(close, 'notice offers a dismiss control')
+    close.props.onClick()
+    tree = view.render()
+    assert.doesNotMatch(textOf(tree), /This PDF does not allow copying text\./)
+
+    button(tree, 'Select text').props.onClick()
+    view.render()
+    await settle()
+    assert.equal(all(view.render(), n => n.type === 'selectable-pdf').length, 1, 'Select text can be retried after dismissing')
+  } finally {
+    view.unmount()
+    delete sandbox.__blockPdfSelection
   }
 })
 

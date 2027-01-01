@@ -39,7 +39,6 @@ async function loadViteConfigUnderWin32() {
     ['qrcode-generator', 'file:///C:/repo/app/node_modules/qrcode-generator/qrcode.js'],
     ['@dagrejs/dagre', 'file:///C:/repo/app/node_modules/@dagrejs/dagre/dist/dagre.esm.js'],
     ['jsonrepair', 'file:///C:/repo/app/node_modules/jsonrepair/lib/esm/index.js'],
-    ['@xyflow/react', 'file:///C:/repo/app/node_modules/@xyflow/react/dist/esm/index.mjs'],
     ['mafs', 'file:///C:/repo/app/node_modules/mafs/build/index.js'],
     ['maplibre-gl', 'file:///C:/repo/app/node_modules/maplibre-gl/dist/maplibre-gl.js'],
     ['@deepseek-ai/dsh-client-ui-primitives', 'file:///C:/repo/app/node_modules/@deepseek-ai/dsh-client-ui-primitives/dist/index.js'],
@@ -133,6 +132,8 @@ test('vite.config.js emits POSIX forward-slash IDs under Windows path.win32 + fi
     // UI lazy aliases
     { source: './classic-adapter.js', importers: ['C:\\repo\\app\\ui\\src\\team.js', 'C:/repo/app/ui/src/team.js'], expected: 'C:/repo/app/ui/src/lazy-client/classic-adapter-lazy.js' },
     { source: './tool-card.js', importers: uiImporters, expected: 'C:/repo/app/ui/src/lazy-client/tool-card-lazy.js' },
+    { source: '../../../ds-bot/src/client/composer.js', importers: ['C:\\repo\\app\\ui\\src\\composer-area.js', 'C:/repo/app/ui/src/composer-area.js'], expected: 'C:/repo/app/ui/src/lazy-client/composer-tools-lazy.js' },
+    { source: './modal-primitive.js', importers: ['C:\\repo\\app\\ui\\src\\primitives.js', 'C:/repo/app/ui/src/primitives.js'], expected: 'C:/repo/app/ui/src/lazy-client/modal-lazy.js' },
     { source: '.\\upload.js', importers: uiImporters, expected: 'C:/repo/app/ui/src/lazy-client/upload-lazy.js' },
     { source: 'C:\\repo\\app\\ui\\src\\tool-card.js', importers: uiImporters, expected: 'C:/repo/app/ui/src/lazy-client/tool-card-lazy.js' },
     // appResolved bare package aliases

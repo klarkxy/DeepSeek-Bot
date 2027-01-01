@@ -27,6 +27,7 @@ const DESKTOP_ACTION_ALLOWLIST = {
 }
 
 const PLUGIN_ACTION_ALLOWLIST = {
+  attachPreviewQuote: 'Desktop-only preview quote intake through the standalone composer attachment pipeline.',
   createClassicSession: 'Desktop-only Classic Agent session creator used by CommandPalette in the standalone window.',
   hasPluginMic: 'Desktop-only composer capability check; plugin mode inspects ctx.get("remote.speech") via actions.speech.',
   openFile: 'Desktop-only right-panel preview opener; plugin mode receives openFile from DSH slot props.',
