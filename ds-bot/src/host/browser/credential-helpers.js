@@ -210,13 +210,17 @@ export function inspectCredentialTarget(el, { field }) {
       const closestLabel = el.closest?.('label')
       if (closestLabel) labelText += ' ' + (closestLabel.innerText || closestLabel.textContent || '')
       const labelledBy = String(el.getAttribute('aria-labelledby') ?? '').trim()
-      if (labelledBy && el.ownerDocument?.getElementById) {
+      const root = el.getRootNode?.() ?? el.ownerDocument
+      if (labelledBy && root?.getElementById) {
         for (const lid of labelledBy.split(/\s+/)) {
-          const refNode = el.ownerDocument.getElementById(lid)
+          const refNode = root.getElementById(lid)
           if (refNode) labelText += ' ' + (refNode.innerText || refNode.textContent || '')
         }
       }
-      const formCtx = el.closest?.('form, fieldset, [role="dialog"]')
+      let formCtx
+      for (let node = el; node && !formCtx; node = node.getRootNode?.()?.host) {
+        formCtx = node.closest?.('form, fieldset, [role="dialog"]')
+      }
       let formText = ''
       if (formCtx?.querySelectorAll) {
         formText = Array.from(formCtx.querySelectorAll('legend, h1, h2, h3, h4'))
@@ -243,12 +247,11 @@ export function inspectCredentialTarget(el, { field }) {
           }
         }
         const explicitRecoveryRe = /(?:recovery|backup|scratch|emergency|2fa|mfa|totp|otp|one.?time|passcode|security.?code|auth(?:enticat\w*)?.?code|verif(?:y|ication).?code|恢复码|备用码|备用|验证码|动态码|安全码|两步|双因素)/i
-        const genericCodeRe = /\bcode\b/i
         const hasExplicitRecovery = acTokens.includes('one-time-code')
           || explicitRecoveryRe.test(attrsText)
           || explicitRecoveryRe.test(labelText)
-        const hasGenericCode = (genericCodeRe.test(attrsText) || genericCodeRe.test(labelText))
-          && !nonAuthFormRe.test(formText)
+        const hasGenericCode = /\bcode\b/i.test(`${attrsText} ${labelText}`)
+          && explicitRecoveryRe.test(formText) && !nonAuthFormRe.test(formText)
         const isNonAuthInput = nonAuthAttrRe.test(attrsText)
           || (!hasExplicitRecovery && nonAuthLabelRe.test(labelText))
         const hasRecoverySemantics = !isNonAuthInput && (hasExplicitRecovery || hasGenericCode)
@@ -285,12 +288,12 @@ export function inspectCredentialTarget(el, { field }) {
           || /\[0-9\]|\\d/.test(pattern)
         const nonOtpShortRe = /zip|postal|postcode|phone|mobile|card|cvv|cvc|cc-|expir|year|birth|dob|ssn|邮编|电话|手机|卡号|有效期/i
         const hasShortNumericOtp = maxLen >= 6 && maxLen <= 8 && isNumericHint
-          && !nonOtpShortRe.test(`${attrsText} ${labelText}`)
+          && !`${attrsText} ${labelText}`.trim() && !nonOtpShortRe.test(formText) && !nonAuthFormRe.test(formText)
         const hasExplicitOtp = acTokens.includes('one-time-code')
           || explicitOtpRe.test(attrsText)
           || explicitOtpRe.test(labelText)
         const hasGenericOtp = (genericOtpRe.test(attrsText) || genericOtpRe.test(labelText))
-          && !nonAuthFormRe.test(formText)
+          && explicitOtpRe.test(formText) && !nonAuthFormRe.test(formText)
         const isNonAuthInput = nonAuthAttrRe.test(attrsText)
           || (!hasExplicitOtp && nonAuthLabelRe.test(labelText))
         const hasOtpSemantics = !isNonAuthInput && (
@@ -366,13 +369,14 @@ const BASE32_CONTINUOUS_RE = /(?<![A-Za-z0-9/_-])([A-Za-z2-7]{16,128}=*)(?![A-Za
  * Extract a TOTP otpauth:// URI or Base32 setup key from text.
  * Returns `{ kind: 'uri', parsed }` or `{ kind: 'text', secret }` or null.
  */
-export function extractTotpFromText(rawText) {
+export function extractTotpFromText(rawText, { requireContext = false } = {}) {
   if (typeof rawText !== 'string' || !rawText.trim()) return null
   const uriMatch = OTPAUTH_URI_RE.exec(rawText)
   if (uriMatch) {
     const parsed = parseOtpauthTotpUri(uriMatch[0])
     if (parsed) return { kind: 'uri', parsed }
   }
+  if (requireContext && !/setup[ _-]?key|authenticator|totp|2fa|otp[ _-]?secret|验证器|设置密钥/i.test(rawText)) return null
   // Check grouped 4-char Base32 setup keys first (e.g. "JBSW Y3DP EHPK 3PXP").
   // Require both Base32 letters and digits (2-7), or uppercase Base32 with explicit '=' padding,
   // so ordinary ALL-CAPS phrases like "CODE BREAK TEST UNIT" are never captured as 2FA seeds.
@@ -418,7 +422,7 @@ function isLikelyRecoveryCode(token) {
   const value = token.trim()
   if (!value || value.length < 6 || value.length > 40) return false
   if (ISO_DATE_RE.test(value)) return false
-  if (PROSE_HYPHEN_BLACKLIST.has(value.toLowerCase())) return false
+  if (PROSE_HYPHEN_BLACKLIST.has(value.toLowerCase()) || /^(?:2fa|mfa|otp|totp|one-time|verification|security|authenticator)-codes?$/i.test(value)) return false
   if (HYPHEN_CODE_RE.test(value)) {
     const parts = value.split('-')
     const hasDigit = /\d/.test(value)

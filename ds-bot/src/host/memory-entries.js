@@ -456,6 +456,7 @@ function parseReviewJson(candidate) {
   const hasChanges = Array.isArray(value.changes)
   const hasProfilePatches = Array.isArray(value.profilePatches)
   if (!hasChanges && (Object.hasOwn(value, 'changes') || !hasProfilePatches)) return undefined
+  if (Object.hasOwn(value, 'profilePatches') && !hasProfilePatches) return undefined
   const changes = []
   const leftOut = []
   if (hasChanges) {

@@ -139,7 +139,7 @@ const SECRET_KEY_SEGMENTS = new Set([
   'backup_code', 'backup_codes', 'api_key', 'apikey', 'access_token',
   'refresh_token', 'auth_token', 'bearer_token', 'private_key',
   'secret_key', 'client_secret', 'passphrase', 'password', 'passwd',
-  'pwd', 'pin', 'cvv', 'cvc', 'ssn',
+  'pwd', 'pin', 'cvv', 'cvc', 'ssn', 'token', 'ssh_key',
 ])
 const OTPAUTH_URI_RE = /otpauth:\/\/(?:totp|hotp)\//i
 const TOTP_RECOVERY_GIVEN_RE = /(?:\b(?:totp|hotp|2fa|mfa|otp)(?:\s+(?:secret|seed|key|uri))?\b|\b(?:recovery|backup)\s+codes?\b|恢复码|备用码|两步验证(?:密钥|种子))[^\n.。;；,，]{0,30}?(?:is|are|=|:|：|为|是)\s*\S/i
@@ -633,7 +633,10 @@ export function install(rt) {
     }
     if (typeof key === 'string' && key !== '') {
       const segments = key.toLowerCase().split('.')
-      if (segments.some(seg => SECRET_KEY_SEGMENTS.has(seg) || SECRET_KEY_SEGMENTS.has(seg.replace(/-/g, '_')))) {
+      if (segments.some(seg => {
+        const words = seg.replace(/-/g, '_').split('_')
+        return words.some((_, index) => SECRET_KEY_SEGMENTS.has(words.slice(index).join('_')))
+      })) {
         throw invalid('Refused: User Profile never stores passwords, API keys, tokens, TOTP secrets, recovery codes, or credentials. Use Account Vault / Secrets instead.', 'user-profile/secret-refused')
       }
     }
@@ -923,6 +926,7 @@ export function install(rt) {
       if (target === undefined) {
         throw invalid('That User Profile change was not found in journal.jsonl.', 'user-profile/not-found')
       }
+      if (target.op === 'undo') throw invalid('Undo records cannot themselves be undone.')
       if (rows.some(row => row.undoes === id)) {
         throw invalid('That User Profile change has already been undone.', 'user-profile/already-undone')
       }
@@ -931,7 +935,8 @@ export function install(rt) {
       const map = await loadEntriesMap()
       const current = map.get(key) ?? null
       const undone = new Set(rows.map(row => row.undoes).filter(Boolean))
-      if (rows.slice(rows.indexOf(target) + 1).some(row => row.key === key && row.op !== 'undo' && !undone.has(row.id))) {
+      const affected = new Set([key, target.mergedFrom?.key].filter(Boolean))
+      if (rows.slice(rows.indexOf(target) + 1).some(row => (affected.has(row.key) || affected.has(row.mergedFrom?.key)) && row.op !== 'undo' && !undone.has(row.id))) {
         throw invalid(`User Profile key "${key}" has changed since that record; undo the newer change first.`, 'user-profile/conflict')
       }
       const expectedAfter = target.after ?? null

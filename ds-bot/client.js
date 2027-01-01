@@ -76506,8 +76506,9 @@ function buildAccountTree(accounts, collapsedIds) {
       collapsed,
       parent: acct.parentAccountId ? byId.get(acct.parentAccountId) ?? null : null
     });
-    if (!collapsed) {
-      for (const child of kids) visit(child, depth + 1);
+    for (const child of kids) {
+      if (collapsed) countDescendants(child.id, visited);
+      else visit(child, depth + 1);
     }
   };
   for (const root of roots) visit(root, 0);
@@ -76776,7 +76777,7 @@ function AccountEditForm({ account, accounts, roster, actions, run: run2, disabl
       parentAccountId: parentAccountId || null,
       scope
     };
-    if (password !== "") patch.password = password;
+    if (authMethod !== "oauth" && password !== "") patch.password = password;
     const trimmedTotp = totpInput.trim();
     if (trimmedTotp !== "") {
       if (trimmedTotp.toLowerCase().startsWith("otpauth://")) patch.totpUri = trimmedTotp;

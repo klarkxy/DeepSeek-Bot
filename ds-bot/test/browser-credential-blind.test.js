@@ -358,6 +358,13 @@ test('Layer 1 + Layer 2 + Layer 5: origin, frame chain, DOM semantics, payment, 
   assert.equal(inspectCredentialTarget(fakeEl('input', { type: 'tel', name: 'postal_code', maxlength: '6' }), { field: 'totp' }).ok, false)
   assert.equal(inspectCredentialTarget(fakeEl('input', { type: 'tel', name: 'phone', maxlength: '8' }), { field: 'totp' }).ok, false)
 
+  for (const field of ['totp', 'recovery_code']) {
+    for (const label of ['Area code', 'Country code', 'Tracking code', 'Order code', 'Booking code', 'PIN', 'Date']) {
+      const el = fakeEl('input', { type: 'text', 'aria-label': label, inputmode: 'numeric', maxlength: '6' })
+      assert.equal(inspectCredentialTarget(el, { field }).ok, false, label)
+    }
+  }
+
   // recovery_code semantics: reject non-auth types and arbitrary text inputs; allow recovery/backup/2FA/OTP inputs.
   assert.equal(inspectCredentialTarget(fakeEl('input', { type: 'text', name: 'recovery_code' }), { field: 'recovery_code' }).ok, true)
   assert.equal(inspectCredentialTarget(fakeEl('input', { type: 'text', autocomplete: 'one-time-code' }), { field: 'recovery_code' }).ok, true)
@@ -423,6 +430,24 @@ test('Layer 1 + Layer 2 + Layer 5: origin, frame chain, DOM semantics, payment, 
   assert.doesNotMatch(snap, /SuperSecret!99/)
 
   await session.close()
+})
+
+test('OTP and group username echoes stay masked in subsequent snapshots', async () => {
+  for (const field of ['totp', 'username']) {
+    const value = field === 'totp' ? String(100000 + Math.floor(Math.random() * 900000)) : 'demo@example.test'
+    const { page, context } = mockCredentialPage({ yaml: `- textbox "Login" [ref=e1]: ${value}` })
+    const session = createSession({
+      context, page, botId: 'b1', downloadGraceMs: 10,
+      resolveCredential: async () => ({ ok: true, value, field, maskIdentifier: field === 'username' }),
+    })
+    try {
+      await session.fillCredential('e1', { accountId: 'acct_1', field })
+      assert.equal((await session.snapshotText()).includes(value), false)
+      if (field === 'username') await assert.rejects(session.shot(), /credential setup page/)
+    } finally {
+      await session.close()
+    }
+  }
 })
 
 test('Layer 3: error scrubbing, snapshot scrubbing, ARIA masking, and temporary screenshot CSS masking', async () => {
@@ -1478,6 +1503,7 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   const otpPage = await session.open(`${mainOrigin}/otp-csp`)
   const otpResult = await session.fillCredential(refOf(otpPage, 'Authenticator'), { accountId: 'acct_e2e', field: 'totp' })
   assert.equal(otpResult.includes(oneTime), false)
+  assert.equal((await session.tabs()).some(tab => tab.title.includes(oneTime)), false)
   assert.equal((await session.snapshotText()).includes(oneTime), false)
   assert.equal((await session.runScript('return await snapshot()')).includes(oneTime), false)
   await assert.rejects(session.shot(), /could not mask/i)
@@ -1490,6 +1516,8 @@ test('Real Chromium E2E: blind password fill, show-password eye attack blocked i
   assert.equal(totpSvg.secret, 'JBSWY3DPEHPK3PXP')
   assert.equal(totpSvg.issuer, 'LocalTest')
 
+  await assert.rejects(session.shot(), /credential setup page/)
+  await assert.rejects(session.frame(), /credential setup page/)
   const recoveryAuto = await session.captureRecovery()
   assert.deepEqual(recoveryAuto, { ok: true, codes: ['ab12c-de34f', '99887-66554', 'cafe1-babe2'], pageOrigin: mainOrigin, frameOrigin: mainOrigin })
   assert.equal(totpSvg.pageOrigin, mainOrigin)
@@ -1555,6 +1583,9 @@ test('parseOtpauthTotpUri tolerates malformed percent-encoding in URI path witho
   assert.equal(parseOtpauthTotpUri(`otpauth://totp/App:user?secret=${TEST_B32_SEED}&period=3`).period, 3)
   assert.deepEqual(extractRecoveryCodesFromText('12345678\n20260101'), [])
   assert.deepEqual(extractRecoveryCodesFromText('Order1234'), [])
+  assert.deepEqual(extractRecoveryCodesFromText('2FA-CODE\nONE-TIME-CODE'), [])
+  assert.equal(extractTotpFromText(TEST_B32_SEED, { requireContext: true }), null)
+  assert.ok(extractTotpFromText(`Setup key: ${TEST_B32_SEED}`, { requireContext: true }))
   assert.deepEqual(extractRecoveryCodesFromText('20260101', { labelled: true }), [])
   assert.equal(extractRecoveryCodesFromText('12345678', { labelled: true }).length, 1)
   const parsed1 = parseOtpauthTotpUri(`otpauth://totp/100%App:user?secret=${TEST_B32_SEED}`)

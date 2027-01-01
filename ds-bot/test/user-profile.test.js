@@ -388,6 +388,9 @@ test('anti-secret hard gate blocks looksSecret(), vault plaintext, and secret re
     'facts.api.refresh_token',
     'facts.ssh.private_key',
     'facts.vault.secret_key',
+    'facts.wifi_password',
+    'facts.gh_token',
+    'facts.ssh_key',
     'facts.server.passphrase',
   ]) {
     await assert.rejects(
@@ -709,6 +712,10 @@ test('memory-tidy retires expired until entries to retired.jsonl and normalizes 
   const journal = readJsonl('journal.jsonl')
   const mergeRow = journal.find(row => row.op === 'tidy-merge' && row.key === 'identity.location')
   assert.ok(mergeRow)
+  const stackMerge = journal.find(row => row.mergedFrom?.key === 'work.tech_stack')
+  await callRoute('user-profile-set', { key: 'work.tech_stack', value: ['SQL'] })
+  await callRoute('user-profile-delete', { key: 'work.tech_stack' })
+  await assert.rejects(callRoute('user-profile-undo', { journalId: stackMerge.id }), { code: 'user-profile/conflict' })
   await callRoute('user-profile-undo', { journalId: mergeRow.id })
   const afterUndo = readJson('profile.json')
   assert.equal(afterUndo.entries['identity.location'], undefined)

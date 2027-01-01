@@ -1087,9 +1087,19 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
   const unknownPageOrigins = new WeakMap()
   const crashedPages = new WeakSet()
   const secretMaskedPages = new WeakSet()
+  const setupPages = new WeakSet()
+  function protectSetupPage(target) {
+    // Setup QR codes and recovery lists may be rendered on canvas. CSS input
+    // masks cannot safely cover their pixels or a cached pre-capture image.
+    lastImage = ''
+    if (setupPages.has(target)) return
+    setupPages.add(target)
+    target.once?.('domcontentloaded', () => setupPages.delete(target))
+  }
   // Scope echoed OTPs to this browser session. Global masking of six-digit
   // numbers would redact unrelated order numbers in other Bots' chats.
   const recentOtps = new Set()
+  const groupIdentifiers = new Set()
   const downloadNotices = new WeakMap()
   const snapshotRefs = new WeakMap()
   const snapshotRefUrls = new WeakMap()
@@ -1362,6 +1372,9 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
   async function redactPageText(text, { always = false } = {}) {
     if (typeof text !== 'string' || text === '') return text
     for (const code of recentOtps) text = scrubSecretText(text, code)
+    for (const id of groupIdentifiers) {
+      text = id.length < 4 ? text.replaceAll(id, '[redacted]') : scrubSecretText(text, id)
+    }
     if (typeof redactScriptText !== 'function') return text
     if (!always && inScriptDepth <= 0) return text
     const redacted = await redactScriptText(text)
@@ -2625,6 +2638,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
   }
 
   async function maskedScreenshot(target, quality) {
+    if (setupPages.has(target)) throw new Error('Screenshots are unavailable on a credential setup page. Navigate away first.')
     return withMaskedScreenshotCss(target, () => {
       const mask = []
       for (const frame of framesOf(target)) {
@@ -3066,7 +3080,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
       let secretValue = resolved.value
       let fillSucceeded = false
       let finalizeWarning = ''
-      const isSensitiveSecret = field !== 'username'
+      const isSensitiveSecret = field !== 'username' || resolved.maskIdentifier === true
       const scrub = value => {
         if (!isSensitiveSecret) return value
         if (typeof value === 'string') return scrubSecretText(value, secretValue)
@@ -3092,6 +3106,11 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
           if (markSecret) el.setAttribute('data-dsbot-blind-secret', '1')
         }, { nonce: fillNonce, markSecret: isSensitiveSecret }))
         if (isSensitiveSecret) secretMaskedPages.add(target)
+        if (resolved.maskIdentifier && secretValue) {
+          groupIdentifiers.add(secretValue)
+          if (groupIdentifiers.size > 32) groupIdentifiers.delete(groupIdentifiers.values().next().value)
+          protectSetupPage(target)
+        }
         if (field === 'totp') {
           recentOtps.add(secretValue)
           if (recentOtps.size > 16) recentOtps.delete(recentOtps.values().next().value)
@@ -3175,6 +3194,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
       if (signal?.aborted) return { ok: false, message: 'Browser capture was cancelled.' }
       const target = activePage()
       if (!target) return { ok: false, message: 'The browser has no open tabs.' }
+      protectSetupPage(target)
       try {
         await waitForPageReady(target, signal)
       } catch (error) {
@@ -3233,7 +3253,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
             }
             if (!candidate && !signal?.aborted) {
               for (const txt of info.texts ?? []) {
-                const hit = extractTotpFromText(txt, { strict: false })
+                const hit = extractTotpFromText(txt)
                 if (hit?.kind === 'uri') { candidate = { ...hit.parsed, source: 'uri' }; break }
                 if (hit?.kind === 'text') {
                   candidate = { secret: hit.secret, algorithm: 'SHA1', digits: 6, period: 30, source: 'text' }
@@ -3318,7 +3338,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
           }
           if (!candidate && !signal?.aborted) {
             for (const entry of scanned.secretTexts ?? []) {
-              const hit = extractTotpFromText(entry.text, { strict: !entry.explicit })
+              const hit = extractTotpFromText(entry.text, { requireContext: !entry.explicit })
               if (hit?.kind === 'uri') { candidate = { ...hit.parsed, source: 'uri' }; break }
               if (hit?.kind === 'text') {
                 candidate = { secret: hit.secret, algorithm: 'SHA1', digits: 6, period: 30, source: 'text' }
@@ -3351,6 +3371,7 @@ export function createSession({ context, browser, page, botId, userDataDir, cook
       if (signal?.aborted) return { ok: false, message: 'Browser capture was cancelled.' }
       const target = activePage()
       if (!target) return { ok: false, message: 'The browser has no open tabs.' }
+      protectSetupPage(target)
       try {
         await waitForPageReady(target, signal)
       } catch (error) {
