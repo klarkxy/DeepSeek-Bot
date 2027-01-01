@@ -32,8 +32,12 @@ function harness({ enabled = true, bot = true, extras = [], home, sessionFolder,
   const services = new Map()
   services.set('approval', approval ?? { request: async () => outcome })
   if (sandboxPolicy !== undefined) services.set('sandboxPolicy', sandboxPolicy)
+  let disposeAgent
   const ctx = {
-    on(name, listener) { if (name === 'tools/execute') listeners.push(listener) },
+    on(name, listener) {
+      if (name === 'tools/execute') listeners.push(listener)
+      if (name === 'agent/disposed') disposeAgent = listener
+    },
     effect(run) { run() },
     systemPrompt: { section(spec) { sections.push(spec) } },
     get(name) { return services.get(name) },
@@ -67,6 +71,8 @@ function harness({ enabled = true, bot = true, extras = [], home, sessionFolder,
     asked,
     sections,
     run: listeners[0],
+    services,
+    disposeAgent,
     stop: () => {
       try {
         rmSync(realpathSync(home), { recursive: true, force: true, maxRetries: 5 })
@@ -1558,6 +1564,28 @@ test('pending terminal capacity never evicts a live prefix and failed sends rele
   assert.equal((await send('0', blocked, 'm notes.txt', true)).isError, true)
   await env.run(execOf('terminal_close', env.workspace, { sessionId: '0' }), ok)
   assert.equal((await send('overflow', ok)).isError, false)
+})
+
+test('terminal capacity reclaims only ended PTYs and disposed owners', async t => {
+  const env = harness({ platform: 'linux' })
+  t.after(env.stop)
+  const owner = execOf('terminal_send', env.workspace, {}).agent
+  const send = (sessionId, text = 'r', submit = false) => env.run(
+    { ...execOf('terminal_send', env.workspace, { sessionId, text, submit }), agent: owner },
+    async () => ({ isError: false }),
+  )
+  const sessions = Array.from({ length: 256 }, (_, i) => ({ sessionId: String(i), status: { kind: 'running' } }))
+  for (const session of sessions) assert.equal((await send(session.sessionId)).isError, false)
+  env.services.set('terminals', { list: agent => agent === owner ? sessions : [] })
+  assert.equal((await send('overflow')).isError, true)
+  sessions[1].status.kind = 'exited'
+  assert.equal((await send('replacement')).isError, false)
+  assert.equal((await send('0', 'm notes.txt', true)).isError, true)
+  env.services.delete('terminals')
+  env.disposeAgent({ agent: { ...owner } })
+  assert.equal((await send('overflow')).isError, true)
+  env.disposeAgent({ agent: owner })
+  assert.equal((await send('overflow')).isError, false)
 })
 
 test('terminal sends refuse deletes in pending input without consuming the pending text', async t => {

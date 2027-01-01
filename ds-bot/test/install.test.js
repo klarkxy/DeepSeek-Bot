@@ -231,6 +231,7 @@ test('apply registers listeners and effects in a fixed order', (t) => {
     'on tools/execute',
     'on llm/stream',
     'effect ds-bot: load secrets',
+    'on agent/disposed',
     'on tools/execute',
     'effect ds-bot: recycle bin section',
     'prompt bot-recycle-bin 10316',

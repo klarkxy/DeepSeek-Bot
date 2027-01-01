@@ -3685,6 +3685,26 @@ export function install(rt, { platform = process.platform } = {}) {
   const trashRoot = () => trashRootOf(rt.home)
   const pendingTerminals = new Map()
   const terminalLocks = new Map()
+  ctx.on('agent/disposed', ({ agent }) => {
+    for (const [key, entry] of pendingTerminals) {
+      if (entry.owner === agent) pendingTerminals.delete(key)
+    }
+  })
+  const reclaimTerminals = () => {
+    const terminals = ctx.get?.('terminals')
+    if (!terminals?.list) return
+    // DSH lists all PTYs for the exact owner. Keep live prefixes and any
+    // reservations whose send is still in flight, even under capacity pressure.
+    const snapshots = new Map()
+    for (const [key, { owner, id }] of pendingTerminals) {
+      if (!owner || terminalLocks.has(key)) continue
+      if (!snapshots.has(owner)) snapshots.set(owner, terminals.list(owner))
+      const sessions = snapshots.get(owner)
+      if (Array.isArray(sessions) && !sessions.some(s => s.sessionId === id && s.status?.kind !== 'exited')) {
+        pendingTerminals.delete(key)
+      }
+    }
+  }
   const withTerminalLock = async (key, signal, fn) => {
     const prev = terminalLocks.get(key)
     let release
@@ -3754,7 +3774,7 @@ export function install(rt, { platform = process.platform } = {}) {
         // explicit bash tool stays bash.
         const tool = name === 'pwsh' || (name !== 'bash' && platform === 'win32') ? 'pwsh' : 'bash'
         const incoming = commandText(name, exec.arguments, tool)
-        const pending = name === 'terminal_send' && terminalKey !== undefined ? (pendingTerminals.get(terminalKey) ?? '') : ''
+        const pending = name === 'terminal_send' && terminalKey !== undefined ? (pendingTerminals.get(terminalKey)?.text ?? '') : ''
         if (incoming === undefined && pending === '') return next()
         const submit = exec.arguments?.submit !== false
         const terminalInput = name === 'terminal_send' ? processTerminalInput(pending, incoming ?? '', submit) : undefined
@@ -3767,22 +3787,22 @@ export function install(rt, { platform = process.platform } = {}) {
           }
           // Reserve before yielding. Evicting a live prefix could turn the next
           // harmless-looking suffix into a delete in the terminal.
-          const reserve = terminalInput?.nextPendingInput && !pendingTerminals.has(terminalKey)
-          if (reserve) {
+          if (!terminalInput || terminalKey === undefined) return next()
+          let entry = pendingTerminals.get(terminalKey)
+          if (!entry && terminalInput.nextPendingInput) {
+            if (pendingTerminals.size >= MAX_PENDING_TERMINALS) reclaimTerminals()
             if (pendingTerminals.size >= MAX_PENDING_TERMINALS) {
               return fail('Too many terminals have pending input. Clear or close one before sending more partial input.')
             }
-            pendingTerminals.set(terminalKey, '')
+            entry = { owner: exec.agent, id: terminalId, text: '' }
+            pendingTerminals.set(terminalKey, entry)
           }
           try {
             const result = await next()
-            if (terminalInput !== undefined && !result?.isError && terminalKey !== undefined) {
-              if (terminalInput.nextPendingInput === '') pendingTerminals.delete(terminalKey)
-              else pendingTerminals.set(terminalKey, terminalInput.nextPendingInput)
-            }
+            if (entry && !result?.isError) entry.text = terminalInput.nextPendingInput
             return result
           } finally {
-            if (reserve && pendingTerminals.get(terminalKey) === '') pendingTerminals.delete(terminalKey)
+            if (entry?.text === '') pendingTerminals.delete(terminalKey)
           }
         }
         if (decision.action === 'refuse') {

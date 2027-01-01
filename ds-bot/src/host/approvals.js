@@ -741,9 +741,10 @@ export function install(rt) {
       const original = request.signal
       const captured = executions.get(keyOf(request.agent, request.callId))
       const execution = captured?.evidence.tool === request.toolName ? captured.evidence : undefined
-      const nativeTool = ['bash', 'pwsh', VAULT_SHELL_TOOL].includes(request.toolName) || isFileTool(request.toolName)
-      // Guards (privacy, recycle bin) can ask before a native shell or file tool runs;
-      // keep its host-captured execution scope and target bindings attached for review.
+      // Recycle-bin patches need native target bindings. Other file guards
+      // keep their own evidence shape, including protected privacy payloads.
+      const nativeTool = ['bash', 'pwsh', VAULT_SHELL_TOOL].includes(request.toolName)
+        || (explicit?.kind === 'recycle-bin-delete' && isFileTool(request.toolName))
       const evidence = explicit && nativeTool ? { ...explicit, execution } : explicit ?? execution
       // The drift re-check exists only where the capture kept its producer: the
       // "Always allow" capture carries bare arguments for eligibility evaluation
